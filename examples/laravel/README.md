@@ -11,6 +11,7 @@ features against a real Laravel installation.
 - **Computed attributes.** Column suggestions distinguish stored values from accessors, while assignment suggestions include attributes with setters. See `Demo::computedAttributes()`.
 - **Model factories.** Convention-based factories (no `@extends Factory<Model>` needed) get `create()`/`make()` returning the model, plus the dynamic `has{Relationship}()` / `for{Relationship}()` methods synthesized from the model's relationships, and `trashed()` when the model uses `SoftDeletes` — all chaining fluently (e.g. `BlogAuthor::factory()->hasPosts(3)->create()`). See `Demo::factories()`.
 - **Config and env navigation.** Go-to-definition and find-references for `config('app.name')` keys (resolves to `config/app.php`) and `env('APP_KEY')` vars (resolves to `.env`).
+- **Modules.** What the service provider of a module under `app/Modules/` registers is known although no list names the provider: `.phpantom.toml` says where the modules are. See `config('reviews.per_page')` in `Demo::laravelConfig()`.
 - **Authorization abilities.** Complete a policy ability or jump to its declaration inside a typed customer's `can()` call. See `Demo::authorizationAbilities()`.
 - **Typed connection names.** Completion, hover, navigation, references, and diagnostics follow the database, queue, or broadcasting receiver and model or job properties. See `Demo::typedConnections()`.
 - **Queue names.** Complete the queue in `Demo::queueNames()` or jump to its use in `SendBakeryReport`.

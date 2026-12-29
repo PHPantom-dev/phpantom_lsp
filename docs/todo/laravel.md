@@ -634,35 +634,28 @@ Larastan types each of these as `view-string` since `3b73cd5a`, whose
 
 ---
 
-#### L94. Module directories are not read for config, providers and Livewire namespaces
+#### L94. Module layouts are not detected, nor read beyond their providers
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low · Complexity: Low-Medium**
 
-Modular monoliths (`nwidart/laravel-modules`, or hand-rolled
-`app/Modules/*` layouts) keep a service provider, a `config/` folder,
-views and Livewire components per module, and register the providers at
-run time: nwidart lists them in each module's `module.json`, other setups
-in a per-module `composer.json` merged by `composer-merge-plugin`.
-PHPantom reads the providers `bootstrap/providers.php` and
-`config/app.php` list, the root package's own `extra.laravel.providers`
-(`e1ba6655b`) and those vendor packages auto-discover. A module's provider
-is none of these, so its `mergeConfigFrom()`, `loadViewsFrom()`,
-`loadTranslationsFrom()`, Blade component namespaces and
-`Livewire::component()` registrations are never scanned: every
-`config('module.key')`, `view('module::page')` and component from a
-module is unknown. `Livewire::addNamespace()` is not read even from a
-listed provider.
+`[laravel.modules] paths` names the module directories of a modular
+monolith, and the `*ServiceProvider` classes inside them join the provider
+scan. What a module says elsewhere is not read:
+
+- `nwidart/laravel-modules` keeps its modules in `Modules/*` and lists each
+  one's providers in `module.json`. The setting could default to that
+  directory when the package is installed.
+- `module_path('Shop', 'resources/views')`, the path helper its generated
+  providers register their resources with, is not folded, so those views
+  and translations stay unknown.
+- A module's `config/*.php` counts only when its provider merges it by a
+  path the scan can read. The generated provider merges every file in the
+  folder in a loop.
+- `Livewire::addNamespace()` is not read, from a module's provider or a
+  listed one.
 
 Booting the app or reading the module activator's state is out (see
-the philosophy above). A `[laravel.modules]` `paths` setting in
-`.phpantom.toml` (globs naming module directories, like
-`[laravel.migrations]`) could feed each directory's providers (from
-`module.json`, its `composer.json` `extra.laravel.providers`, or
-`*ServiceProvider.php` files) into the provider scan, and its
-`config/*.php` into the config reader for a module whose provider does
-not merge it. (Module migrations are already found: the migration walk
-takes every `database/migrations` folder in the workspace.) nwidart's default `Modules/*` could be the fallback when the
-package is installed. zed-laravel added the same as an opt-in setting in
+the philosophy above). zed-laravel added the same as an opt-in setting in
 `e8b3c818`, with precedence and containment fixes in `4c831276`.
 
 #### L95. String action forms the route index does not yet read

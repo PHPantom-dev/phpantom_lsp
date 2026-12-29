@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **Service providers of application modules.** `[laravel.modules] paths = ["modules/*"]` in `.phpantom.toml` names the module directories of a modular application. The config, views, translations, bindings and macros their service providers register are then known, even when the application registers the providers in a loop. Contributed by @saeedhosseiinii.
 - **Config keys on the repository from the container.** Keys in `$this->app['config']->get('app.name')`, `app('config')` and `$app->make('config')` complete, navigate, and are reported when unknown, and a key such a call sets counts as declared. Contributed by @saeedhosseiinii.
 - **Service providers that keep their namespace in a property.** `$this->mergeConfigFrom($path, $this->name)`, `loadViewsFrom()` and `loadTranslationsFrom()` now register under the string the property or constant holds. Contributed by @saeedhosseiinii.
 - **Translation keys in `Lang::string()`.** Complete a key, hover over it to read the translation or jump to its definition, just as in `Lang::get()`. PHPantom also suggests locales and replacement keys and flags missing translations. Contributed by @lleviathe.

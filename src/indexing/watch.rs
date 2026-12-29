@@ -411,7 +411,7 @@ impl Backend {
 
             // Followed whether the file is loaded or not: re-indexing it
             // does not refresh the registries.
-            if change.kind == FileChangeType::Changed && laravel.is_some() {
+            if change.kind != FileChangeType::Deleted && laravel.is_some() {
                 self.note_watched_laravel_registry_file(&uri_str, &file_path, &mut batch.laravel);
             }
 
@@ -519,6 +519,7 @@ impl Backend {
         let previous_inputs = self.discovery_inputs();
         let was_diagnosing = self.diagnostics_enabled();
         let previous_hint_kinds = self.inlay_hint_kinds();
+        let previous_module_paths = self.laravel_module_paths();
         let previous_php_setting = self.workspace.config.lock().php.version.clone();
         let previous_diagnostic_excludes = self.workspace.config.lock().diagnostics.exclude.clone();
 
@@ -587,6 +588,10 @@ impl Backend {
         // changes what belongs in the index, not merely what the next scan
         // will see.
         self.reconcile_index_for_input_change(&previous_inputs);
+
+        if self.laravel_module_paths() != previous_module_paths {
+            self.rebuild_laravel_providers();
+        }
     }
 
     /// Rewrite the paths in a watched-file batch into the spellings the

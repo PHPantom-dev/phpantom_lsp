@@ -1315,6 +1315,9 @@ class Demo
         // Try: complete the keys in these config writes.
         Config::set(['app.timezone' => 'UTC']);
         config(['app.name' => 'PHPantom Demo']);
+        // Merged by the provider of the app/Modules/Reviews module.
+        // Try: Ctrl+Click the key to reach the module's config.php.
+        config('reviews.per_page');
     }
 
 

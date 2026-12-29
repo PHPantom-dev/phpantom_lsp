@@ -460,6 +460,17 @@ Set `lint` or `analyze` explicitly to override all of this in either direction.
 | `enabled` | bool     | `true`  | Enable Laravel migration scanning for Eloquent model property inference. |
 | `paths`   | string[] | unset   | Migration files or directories to scan. Defaults to non-vendor `database/migrations` directories. |
 
+#### `[laravel.modules]`
+
+| Key     | Type     | Default | Description |
+| ------- | -------- | ------- | ----------- |
+| `paths` | string[] | unset   | Globs naming the module directories of a modular application, relative to the workspace root unless absolute. The `*ServiceProvider` classes inside them are read as if `bootstrap/providers.php` listed them, which covers an application that registers its modules in a loop. |
+
+```toml
+[laravel.modules]
+paths = ["modules/*"]
+```
+
 ### `[trust]`
 
 Only read from the global config. A `[trust]` table in a project's `.phpantom.toml` is ignored with a warning, since a repository cannot vouch for itself. See [Project tools and workspace trust](#project-tools-and-workspace-trust).

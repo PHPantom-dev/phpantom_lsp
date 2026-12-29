@@ -5,3 +5,6 @@ magic-properties = true
 # misspelled names the demo's diagnostics report, so they are not checked
 # themselves.
 exclude = ["/assertions.php"]
+
+[laravel.modules]
+paths = ["app/Modules/*"]

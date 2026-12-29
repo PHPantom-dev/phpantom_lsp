@@ -794,6 +794,12 @@ impl Backend {
 
     pub(crate) fn clear_laravel_config_facts(&self) {}
 
+    pub(crate) fn laravel_module_paths(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub(crate) fn rebuild_laravel_providers(&self) {}
+
     pub(crate) fn refresh_laravel_before_parse(&self, _uri: &str, _content: &str) {}
 
     pub(crate) fn refresh_laravel_after_parse(&self, _uri: &str, _content: &str) {}

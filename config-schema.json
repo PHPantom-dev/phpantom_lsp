@@ -260,6 +260,19 @@
               }
             }
           }
+        },
+        "modules": {
+          "type": "object",
+          "description": "Tells PHPantom where a modular application keeps the modules whose service providers it registers at run time.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "description": "Globs naming the module directories, relative to the workspace root unless absolute, such as [\"modules/*\"]. The *ServiceProvider classes inside them are read as registered providers. Defaults to none.",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },

@@ -2819,6 +2819,16 @@ check(
         && $bakerySettingsClass->getMethod('getTitle')->isPublic()
 );
 
+// ─── Module service providers ──────────────────────────────────────────────
+
+$moduleContainer = new \Illuminate\Container\Container();
+$moduleContainer->instance('config', new \Illuminate\Config\Repository());
+(new \App\Modules\Reviews\ReviewsServiceProvider($moduleContainer))->register();
+check(
+    'The Reviews module merges its config under the name its property holds',
+    $moduleContainer->make('config')->get('reviews.per_page') === 20
+);
+
 // ─── Summary ────────────────────────────────────────────────────────────────
 
 echo "\n";

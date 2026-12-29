@@ -7,6 +7,16 @@ use Illuminate\Support\ServiceProvider;
 
 class RouteServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // Which modules exist is only known at run time, so PHPantom is told
+        // where they are by `[laravel.modules]` in .phpantom.toml.
+        foreach (glob(app_path('Modules/*'), GLOB_ONLYDIR) as $directory) {
+            $module = basename($directory);
+            $this->app->register("App\\Modules\\{$module}\\{$module}ServiceProvider");
+        }
+    }
+
     public function boot(): void
     {
         // Routes registered with the fluent `Route::…->group(base_path(…))`

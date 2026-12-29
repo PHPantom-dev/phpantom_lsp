@@ -7,6 +7,7 @@ use serde::Deserialize;
 pub struct LaravelConfig {
     pub schema: LaravelSchemaConfig,
     pub migrations: LaravelMigrationsConfig,
+    pub modules: LaravelModulesConfig,
     /// Show the startup notice about `barryvdh/laravel-ide-helper` when
     /// `composer.json` lists it. Defaults to enabled.
     #[serde(rename = "ide-helper-notice")]
@@ -48,4 +49,12 @@ impl LaravelMigrationsConfig {
     pub fn enabled(&self) -> bool {
         self.enabled.unwrap_or(true)
     }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct LaravelModulesConfig {
+    /// Globs naming the directories of modules whose service providers the
+    /// application registers at run time. Defaults to none.
+    pub paths: Vec<String>,
 }

@@ -376,6 +376,8 @@ mod laravel_middleware;
 #[cfg(feature = "laravel")]
 mod laravel_migration_columns;
 #[cfg(feature = "laravel")]
+mod laravel_modules;
+#[cfg(feature = "laravel")]
 mod laravel_morph_columns;
 #[cfg(feature = "laravel")]
 mod laravel_morph_map;
