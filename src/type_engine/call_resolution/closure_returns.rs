@@ -542,31 +542,59 @@ impl Backend {
             })
             .flatten();
         }
-
-        // Read before the walk below, which suspends the scope they are
-        // read from.
-        let mut paths = Vec::new();
-        crate::type_engine::scope_paths::collect_paths(text, &mut paths);
-        let mut held: HashMap<String, Vec<ResolvedType>> = HashMap::new();
-        for path in &paths {
-            crate::type_engine::scope_paths::for_each_prefix(path, |prefix| {
-                if !held.contains_key(prefix) {
-                    let types = crate::type_engine::resolver::lookup_scope_for_subject(prefix, ctx)
-                        .unwrap_or_default();
-                    held.insert(prefix.to_string(), types);
-                }
-            });
-        }
-        let resolver = |name: &str| held.get(name).cloned().unwrap_or_default();
-        with_walked_closure(
-            &format!("fn() => {text}"),
-            &[],
-            &HashMap::new(),
-            ctx,
-            |scope, returns, _, fw_ctx| resolve_returns_in_ast(returns, &resolver, &scope, fw_ctx),
-        )
-        .flatten()
+        walk_branching_text(text, ctx)
     }
+
+    /// The type of the argument `text` when it is a ternary or a `match`,
+    /// whose condition narrows what the branches read.
+    ///
+    /// `None` when it is neither, or when a branch may be `mixed`: the walk
+    /// answers that for one nothing resolves too, which is no type to bind a
+    /// template to, so reading the operands on their own has to tell them
+    /// apart.
+    pub(in crate::type_engine) fn resolve_narrowed_branches(
+        text: &str,
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        // The walk binds `static` to the class, which a caller that wants the
+        // keyword kept must not get.
+        if ctx.preserve_static
+            || !super::return_types::condition_narrows_branches(text)
+            || has_elided_operand(text)
+        {
+            return None;
+        }
+        walk_branching_text(text, ctx)
+            .filter(|ty| !ty.union_members().iter().any(|member| member.is_mixed()))
+    }
+}
+
+/// The type of the `??`, ternary or `match` that `text` is, with its
+/// condition narrowing what the branches read.
+fn walk_branching_text(text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    // Read before the walk below, which suspends the scope they are
+    // read from.
+    let mut paths = Vec::new();
+    crate::type_engine::scope_paths::collect_paths(text, &mut paths);
+    let mut held: HashMap<String, Vec<ResolvedType>> = HashMap::new();
+    for path in &paths {
+        crate::type_engine::scope_paths::for_each_prefix(path, |prefix| {
+            if !held.contains_key(prefix) {
+                let types = crate::type_engine::resolver::lookup_scope_for_subject(prefix, ctx)
+                    .unwrap_or_default();
+                held.insert(prefix.to_string(), types);
+            }
+        });
+    }
+    let resolver = |name: &str| held.get(name).cloned().unwrap_or_default();
+    with_walked_closure(
+        &format!("fn() => {text}"),
+        &[],
+        &HashMap::new(),
+        ctx,
+        |scope, returns, _, fw_ctx| resolve_returns_in_ast(returns, &resolver, &scope, fw_ctx),
+    )
+    .flatten()
 }
 
 /// Whether `text` has a `...` standing for something the symbol map had no

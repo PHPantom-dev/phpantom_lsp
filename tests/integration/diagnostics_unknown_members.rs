@@ -21421,3 +21421,71 @@ function f(bool $c, ?A $a, B $b, A|B $either, int $n, string $name): void {
         assert!(text.contains(message), "{text} / {message}");
     }
 }
+
+/// The condition of a ternary or a `match` narrows its branches when it is
+/// an argument of a call that is itself a receiver.
+#[test]
+fn a_chained_call_reads_a_branching_argument_with_its_condition() {
+    let backend = create_test_backend_with_full_stubs();
+    let mut config = backend.config();
+    config.diagnostics.partial_union_members = Some(true);
+    backend.set_config(config);
+    let text = r#"<?php
+namespace App;
+class A { public function onA(): void {} }
+class B { public function onB(): void {} }
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same(mixed $value): mixed { return $value; }
+/**
+ * @template T
+ * @param array<T> $values
+ * @return T
+ */
+function first(array $values): mixed { return reset($values); }
+/** @return ($value is A ? A : B) */
+function pick(mixed $value): object { return $value; }
+class Tools {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    public static function same(mixed $value): mixed { return $value; }
+}
+/** @param A|list<A> $many */
+function f(A|B $either, A|array $many, bool $c): void {
+    same($either instanceof A ? $either : new A())->onA();
+    same($either instanceof A ? $either : new A())->onB(); // A::onB() not found
+    same(($either instanceof A ? $either : new A()))->onA();
+    same($either instanceof A ? new B() : $either)->onB();
+    same(match (true) { $either instanceof A => $either, default => new A() })->onA();
+    same(match (true) { $either instanceof A => $either, default => new A() })->onB(); // A::onB() not found
+    same(same($either instanceof A ? $either : new A()))->onA();
+    Tools::same($either instanceof A ? $either : new A())->onA();
+    Tools::same($either instanceof A ? $either : new A())->onB(); // A::onB() not found
+    first(is_array($many) ? $many : [$many])->onA();
+    first(is_array($many) ? $many : [$many])->onB(); // A::onB() not found
+    pick($either instanceof A ? $either : new A())->onA();
+    pick($either instanceof A ? $either : new A())->onB(); // A::onB() not found
+    same($c ? $either : new A())->onA(); // but not on
+    same($c ? unknown() : new A())->onB(); // T could not be resolved
+}
+"#;
+    let expected: Vec<(u32, &str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(number, line)| Some((number as u32, line.split_once("; // ")?.1)))
+        .collect();
+    let found = unknown_member_diagnostics(&backend, "file:///test.php", text);
+    let lines: Vec<u32> = found.iter().map(|d| d.range.start.line).collect();
+    let wanted: Vec<u32> = expected.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, wanted, "{found:?}");
+    for (diag, (_, message)) in found.iter().zip(expected) {
+        let text = message_text(&diag.message);
+        assert!(text.contains(message), "{text} / {message}");
+    }
+}

@@ -100,30 +100,18 @@ called as is. The `const` and property branches go through the same entry
 point and need the same check. An anonymous class inside a method must keep
 its completions.
 
-### B1244. A chained call binds its template from a branching argument without the condition's narrowing
+### B1245. `analyze --resolutions` takes minutes on code that `analyze` checks in seconds
 
 **Impact: Low · Complexity: Low**
 
-```php
-/**
- * @template T
- * @param T $value
- * @return T
- */
-function same(mixed $value): mixed { return $value; }
+On `phpstan-src`, `analyze` finishes in seconds while `analyze --resolutions`
+runs for minutes. A single file shows it: with a debug build,
+`src/Testing/TypeInferenceTestCase.php` takes about 5 seconds to analyze and
+35 to dump.
 
-function f(A|B $either): void {
-    same($either instanceof A ? $either : new A())->onA(); // onA() exists on A but not on B; should be A
-    $x = same($either instanceof A ? $either : new A());
-    $x->onA();                                             // A
-}
-```
-
-A `match` argument does the same. `text_or_walker`
-(`src/type_engine/call_resolution/template_binding.rs`) asks the walker first
-for an argument whose condition narrows its branches, but a call that is
-itself a receiver has no walker, and `resolve_arg_text_to_type` reads each
-branch without the condition. `resolve_operator_receiver`
-(`closure_returns.rs`, next to it) already narrows from the text alone. It
-answers `mixed` beside the known branches where `resolve_arg_text_to_type`
-answers nothing, which a template must not bind.
+`export_document` (`src/semantic_export/mod.rs`) activates the class, chain
+and type-engine caches but never the diagnostic scope cache, so resolving each
+variable receiver likely walks its function again (not profiled). Find
+References fills that cache first, through `with_diagnostic_scope_cache` and
+`build_diagnostic_scopes` (`src/references/receivers.rs`). The dump must stay
+identical on the sample projects.

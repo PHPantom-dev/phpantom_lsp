@@ -105,10 +105,13 @@ impl Backend {
         // A `??`, a ternary or a `match`, checked before anything that reads the text
         // as one term, which would take the whole expression for its first
         // or last operand.
-        if let Some(ty) = branch_expression_type(
-            crate::type_engine::type_ops::const_fold::strip_wrapping_parens(trimmed),
-            &|operand| Self::resolve_arg_text_to_type(operand, ctx),
-        ) {
+        let unwrapped = crate::type_engine::type_ops::const_fold::strip_wrapping_parens(trimmed);
+        if let Some(ty) = Self::resolve_narrowed_branches(unwrapped, ctx) {
+            return Some(ty);
+        }
+        if let Some(ty) = branch_expression_type(unwrapped, &|operand| {
+            Self::resolve_arg_text_to_type(operand, ctx)
+        }) {
             return ty;
         }
         // A pipe into a first-class callable (`$x |> f(...)`) also ends in

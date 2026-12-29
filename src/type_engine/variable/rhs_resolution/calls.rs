@@ -367,6 +367,9 @@ pub(crate) fn resolve_arg_iterable_raw_type(
     arg_text: &str,
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
 ) -> Option<PhpType> {
+    if let Some(ty) = Backend::resolve_narrowed_branches(arg_text.trim(), rctx) {
+        return Some(ty);
+    }
     // Each operand of a `??` or a ternary may itself be one of these.
     if let Some(ty) =
         crate::type_engine::call_resolution::branch_expression_type(arg_text.trim(), &|operand| {
