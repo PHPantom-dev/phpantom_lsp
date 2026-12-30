@@ -23,6 +23,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::Backend;
+use crate::type_engine::resolver::LendsLoaders;
 
 use calls::export_calls;
 use declarations::export_declarations;
@@ -348,7 +349,6 @@ pub(crate) fn export_document(
     source: &str,
     declarations_and_calls: bool,
 ) -> ExportDocument {
-    let _parse_guard = crate::parser::with_parse_cache(source);
     let _class_guard =
         crate::virtual_members::with_active_resolved_class_cache(&backend.resolved_class_cache);
     let _chain_guard = crate::type_engine::resolver::with_chain_resolution_cache();
@@ -372,6 +372,34 @@ pub(crate) fn export_document(
     let paired = symbol_map
         .as_deref()
         .and_then(|map| Some((map, map.source(analysed_text)?)));
+    // Every receiver is resolved against the paired text, so that is the
+    // text to parse once and to walk once for the variables in scope.
+    // Without the walk's snapshots each receiver walks its body again.
+    let _parse_guard = crate::parser::with_parse_cache(analysed_text);
+    let _scope_guard = crate::type_engine::variable::forward_walk::with_diagnostic_scope_cache();
+    let _held_texts: Vec<_> = paired
+        .iter()
+        .flat_map(|(map, mapped_source)| {
+            std::iter::once(mapped_source.text()).chain(map.text_arenas())
+        })
+        .map(crate::type_engine::resolver::HeldText::new)
+        .collect();
+    if let Some((_, mapped_source)) = paired {
+        let class_loaders = backend.resolved_class_loaders(&context);
+        let source_class_loaders = backend.class_loaders(&context);
+        let owned_loaders = backend.diagnostic_loaders(&context);
+        crate::type_engine::variable::forward_walk::build_diagnostic_scopes(
+            mapped_source.text(),
+            &context.classes,
+            &class_loaders.as_dyn_resolved(),
+            &source_class_loaders.as_dyn(),
+            &context.block_imports(),
+            Some(backend),
+            Some(uri),
+            owned_loaders.loaders(),
+            Some(&backend.resolved_class_cache),
+        );
+    }
     let paired_for_records = paired.filter(|_| declarations_and_calls);
     let mut declarations = paired_for_records.map_or_else(Vec::new, |(map, mapped_source)| {
         export_declarations(backend, uri, mapped_source, &context, map)
@@ -552,5 +580,39 @@ mod tests {
         assert_eq!(export_with_window(0), export_with_window(1));
         assert_eq!(export_with_window(1), export_with_window(4));
         assert_eq!(export_with_window(4), export_with_window(512));
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    /// A receiver that misses the snapshots walks its whole body again, so
+    /// a long body costs a walk per access.
+    #[test]
+    fn receivers_read_the_scopes_of_one_walk() {
+        const URI: &str = "file:///Consumer.php";
+        const SOURCE: &str = r#"<?php
+class Order { public function save(): void {} }
+function persist(Order $order): void {
+    $order->save();
+    $order->save();
+    $order->save();
+}
+"#;
+        let backend = Backend::new_test();
+        backend.update_ast(URI, SOURCE);
+
+        crate::type_engine::variable::resolution::reset_test_scope_cache_hits();
+        let document = export_document(&backend, URI, SOURCE, false);
+
+        let resolved = document
+            .occurrences
+            .iter()
+            .filter(|occurrence| occurrence.resolved_symbol.as_deref() == Some("Order::save"))
+            .filter(|occurrence| !occurrence.is_definition)
+            .count();
+        assert_eq!(resolved, 3);
+        assert!(crate::type_engine::variable::resolution::test_scope_cache_hits() >= 3);
     }
 }

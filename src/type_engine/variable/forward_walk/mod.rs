@@ -215,6 +215,9 @@ pub(crate) fn walk_body_forward<'b>(
             if let Some(at_cursor) = at_cursor.take() {
                 *scope = at_cursor;
             }
+            if try_enter_closure_from_reached_scope(stmt, scope, &ctx.with_cursor_scope(None)) {
+                return;
+            }
         } else {
             process_statement(stmt, scope, ctx);
         }

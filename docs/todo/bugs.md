@@ -77,18 +77,61 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1245. `analyze --resolutions` takes minutes on code that `analyze` checks in seconds
+### B1246. A `static` callback hides `$this` from the other arguments of its call
 
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
-On `phpstan-src`, `analyze` finishes in seconds while `analyze --resolutions`
-runs for minutes. A single file shows it: with a debug build,
-`src/Testing/TypeInferenceTestCase.php` takes about 5 seconds to analyze and
-35 to dump.
+Hover, completion and go-to-definition inside a `static` closure type its
+parameters without the array the call hands it, when that array is read
+through `$this->`:
 
-`export_document` (`src/semantic_export/mod.rs`) activates the class, chain
-and type-engine caches but never the diagnostic scope cache, so resolving each
-variable receiver likely walks its function again (not profiled). Find
-References fills that cache first, through `with_diagnostic_scope_cache` and
-`build_diagnostic_scopes` (`src/references/receivers.rs`). The dump must stay
-identical on the sample projects.
+```php
+/** @var Ext[] */
+private array $items = [];
+
+public function run(): array {
+    return array_map(static fn(Node $n) => $n->more(), $this->items);
+    //                                         ^ Node, should be Ext
+}
+```
+
+An untyped `$n` gets no type at all. Without `static`, or with the array in a
+local variable first, it is `Ext`. Diagnostics and Find References are right,
+since they read the whole-file walk's snapshots.
+
+`infer_callable_params_from_function_fw`
+(`src/type_engine/variable/forward_walk/callable_inference.rs`) resolves the
+sibling arguments with the request's cursor offset, which is inside the
+closure. `resolve_this_subject` (`src/type_engine/resolver/variable_subjects.rs`)
+then asks `find_closure_this_types` whether there is a `$this` at that offset
+and is told there is none. The question has to be asked where the argument is
+written. The method and static-call variants of the inference build their
+context the same way (`TrinaryLogic::lazyMaxMin($this->methods, static fn …)`
+in `phpstan-src` fails too).
+
+### B1247. Diagnostics lose a variable a closure captures in a loop head
+
+**Impact: Low · Complexity: Medium**
+
+A closure written in a `do … while` condition, a `for` head or a later
+`echo` value captures what ran before it in the same statement, but the
+whole-file walk that diagnostics, Find References and
+`analyze --resolutions` read gives it the scope from before the statement:
+
+```php
+do {
+    $node = new Node();
+} while (check(fn() => $node->id()));   // $node has no type in the closure
+
+for ($node = new Node(); ; check(fn() => $node->id())) {}   // nor here
+echo $node = new Node(), check(fn() => $node->id());        // nor here
+```
+
+Hover, completion and go-to-definition are right: they enter the closure from
+the scope the walk reached it with (`try_enter_closure_from_reached_scope` in
+`src/type_engine/variable/forward_walk/closures.rs`). `walk_body_forward`
+(`forward_walk/mod.rs`) and `walk_top_level_statements`
+(`forward_walk/diagnostic_walk.rs`) call `walk_closures_in_statement` with the
+pre-statement scope for every part of the statement. The closures in these
+parts have to be walked where `process_for`, `process_do_while` and the `echo`
+arm reach them.

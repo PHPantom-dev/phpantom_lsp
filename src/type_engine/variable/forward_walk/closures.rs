@@ -803,7 +803,7 @@ pub(crate) fn try_enter_closure<'b>(
     {
         return try_enter_closure_expr(val, scope, ctx, None);
     }
-    // Closures/arrow functions can appear inside if/while/for/switch
+    // Closures/arrow functions can appear inside if/while/switch
     // conditions (e.g. `if (array_any($items, fn($x) => $x->...))`).
     // Recurse into these condition expressions so the forward walker
     // can enter the closure scope.
@@ -834,13 +834,6 @@ pub(crate) fn try_enter_closure<'b>(
     {
         return true;
     }
-    if let Statement::For(for_stmt) = stmt {
-        for cond in for_stmt.conditions.iter() {
-            if try_enter_closure_expr(cond, scope, ctx, None) {
-                return true;
-            }
-        }
-    }
     if let Statement::Switch(switch) = stmt {
         if try_enter_closure_expr(switch.expression, scope, ctx, None) {
             return true;
@@ -854,6 +847,36 @@ pub(crate) fn try_enter_closure<'b>(
         }
     }
     false
+}
+
+/// Enter the closure holding the cursor in the part of `stmt` that runs
+/// after something else in it: a loop's head, or an echoed value.
+///
+/// Such a closure captures what ran before it (`do { $n = next(); } while
+/// (check(fn() => $n->ok()));`), so `scope` is the one the walk of `stmt`
+/// reached the cursor with, where [`try_enter_closure`] takes the scope
+/// before the statement.
+pub(crate) fn try_enter_closure_from_reached_scope<'b>(
+    stmt: &'b Statement<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    let mut enter = |expr: &'b Expression<'b>| {
+        span_holds_cursor(expr, ctx) && try_enter_closure_expr(expr, scope, ctx, None)
+    };
+    match stmt {
+        Statement::DoWhile(do_while) => enter(do_while.condition),
+        Statement::Foreach(foreach) => enter(foreach.expression),
+        Statement::For(for_stmt) => for_stmt
+            .initializations
+            .iter()
+            .chain(for_stmt.conditions.iter())
+            .chain(for_stmt.increments.iter())
+            .any(|part| enter(part)),
+        Statement::Echo(echo) => echo.values.iter().any(|value| enter(value)),
+        Statement::EchoTag(echo) => echo.values.iter().any(|value| enter(value)),
+        _ => false,
+    }
 }
 
 /// Whether the cursor sits inside `closure`'s body.
@@ -1177,17 +1200,64 @@ pub(crate) fn try_enter_closure_expr<'b>(
             },
             Expression::Array(Array { elements, .. })
             | Expression::LegacyArray(LegacyArray { elements, .. }) => {
-                for elem in elements.iter() {
-                    let elem_expr = match elem {
-                        ArrayElement::KeyValue(kv) => kv.value,
-                        ArrayElement::Value(val) => val.value,
-                        ArrayElement::Variadic(v) => v.value,
-                        ArrayElement::Missing(_) => continue,
-                    };
-                    if try_enter_closure_expr(elem_expr, scope, ctx, None) {
-                        return true;
+                return elements.iter().any(|elem| {
+                    [
+                        crate::parser::array_element_key(elem),
+                        crate::parser::array_element_value(elem),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|part| try_enter_closure_expr(part, scope, ctx, None))
+                });
+            }
+            Expression::Instantiation(inst) => {
+                return inst.argument_list.as_ref().is_some_and(|args| {
+                    args.arguments
+                        .iter()
+                        .any(|arg| try_enter_closure_expr(arg.value(), scope, ctx, None))
+                });
+            }
+            // Only the constructor's arguments run in this scope: the class
+            // body is its own.
+            Expression::AnonymousClass(anon) => {
+                return anon.argument_list.as_ref().is_some_and(|args| {
+                    args.arguments
+                        .iter()
+                        .filter_map(PartialArgument::value)
+                        .any(|arg| try_enter_closure_expr(arg, scope, ctx, None))
+                });
+            }
+            Expression::UnaryPrefix(prefix) => {
+                expr = prefix.operand;
+                inferred_params = None;
+                continue;
+            }
+            Expression::Throw(throw) => {
+                expr = throw.exception;
+                inferred_params = None;
+                continue;
+            }
+            Expression::Clone(clone) => {
+                expr = clone.object;
+                inferred_params = None;
+                continue;
+            }
+            Expression::Yield(r#yield) => {
+                expr = match r#yield {
+                    Yield::Value(value) => match value.value {
+                        Some(value) => value,
+                        None => return false,
+                    },
+                    Yield::Pair(pair) => {
+                        if try_enter_closure_expr(pair.key, scope, ctx, None) {
+                            return true;
+                        }
+                        pair.value
                     }
-                }
+                    Yield::From(from) => from.iterator,
+                };
+                inferred_params = None;
+                continue;
             }
             // A closure literal on the right of `|>` receives the piped
             // value.

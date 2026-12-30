@@ -2695,3 +2695,63 @@ async fn test_goto_definition_conditional_does_not_override_outer() {
         other => panic!("Expected Scalar location, got: {:?}", other),
     }
 }
+
+/// A closure's parameters and captures are typed wherever the closure is
+/// written, not only when it is a call's argument.
+#[tokio::test]
+async fn test_goto_definition_in_closure_nested_in_any_expression() {
+    let bodies = [
+        "$v = new Holder(function (Node $n): void { $n->id(); });",
+        "$v = new Holder(b: static fn(Node $n) => $n->id());",
+        "return new Holder(array_map(static fn(Node $n) => $n->id(), []));",
+        "Holder::make(new Holder(static fn(Node $n) => $n->id()));",
+        "$n = new Node(); $v = new Holder(function () use ($n): void { $n->id(); });",
+        "$v = new class(static fn(Node $n) => $n->id()) extends Holder {};",
+        "$v = !array_map(static fn(Node $n) => $n->id(), []);",
+        "$v = (array) array_map(static fn(Node $n) => $n->id(), []);",
+        "$v = clone Holder::make(static fn(Node $n) => $n->id());",
+        "$v = $x ?? throw Holder::make(static fn(Node $n) => $n->id());",
+        "yield static fn(Node $n) => $n->id();",
+        "yield 'a' => static fn(Node $n) => $n->id();",
+        "yield array_map(static fn(Node $n) => $n->id(), []) => 1;",
+        "yield from array_map(static fn(Node $n) => $n->id(), []);",
+        "$v = [Holder::key(static fn(Node $n) => $n->id()) => 1];",
+        "echo Holder::key(static fn(Node $n) => $n->id());",
+        "?><?= Holder::key(static fn(Node $n) => $n->id()) ?><?php",
+        "foreach (array_map(static fn(Node $n) => $n->id(), []) as $v) {}",
+        "do {} while (Holder::key(static fn(Node $n) => $n->id()));",
+        "for ($v = Holder::key(static fn(Node $n) => $n->id()); ; ) {}",
+        "for (; ; $v = Holder::key(static fn(Node $n) => $n->id())) {}",
+        "do { $n = new Node(); } while (Holder::key(fn() => $n->id()));",
+        "do { $n = new Node(); } while (Holder::key(function () use ($n) { $n->id(); }));",
+        "for ($n = new Node(); ; Holder::key(fn() => $n->id())) {}",
+        "for ($n = new Node(); Holder::key(fn() => $n->id()); ) {}",
+        "echo $n = new Node(), Holder::key(fn() => $n->id());",
+    ];
+    for (index, body) in bodies.iter().enumerate() {
+        let backend = create_test_backend();
+        let uri = Uri::parse(&format!("file:///nested{index}.php")).unwrap();
+        let text = format!(
+            "<?php\n\
+             class Node {{\n\
+             public function id(): int {{ return 1; }}\n\
+             }}\n\
+             class Holder {{\n\
+             public function __construct(mixed $a = null, mixed $b = null) {{}}\n\
+             public static function make(mixed $a): self {{ return new self($a); }}\n\
+             public static function key(mixed $a): string {{ return ''; }}\n\
+             }}\n\
+             function run($x) {{\n\
+             {body}\n\
+             }}\n"
+        );
+        open_php(&backend, &uri, &text).await;
+
+        let column = body.find("->id()").unwrap() as u32 + 3;
+        let result = goto_definition_at(&backend, &uri, 10, column).await;
+        let Some(DefinitionResponse::Definition(Definition::Location(location))) = result else {
+            panic!("`$n->id()` should resolve in: {body}");
+        };
+        assert_eq!(location.range.start.line, 2, "in: {body}");
+    }
+}
