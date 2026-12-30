@@ -1431,12 +1431,17 @@ fn filter_union_members(ty: &PhpType, keep: impl Fn(&PhpType) -> bool) -> Option
 
 /// Report whether a union member describes one of the surviving
 /// classes.  An intersection member counts when any of its parts does:
-/// `Foo&Countable` is still a `Foo`.
+/// `Foo&Countable` is still a `Foo`.  A closure signature
+/// (`Closure(int): string`) is the class `Closure`, which it carries no
+/// base name for.
 fn union_member_names_class(member: &PhpType, survives: &impl Fn(&str) -> bool) -> bool {
-    if let TypeKind::Intersection(parts) = member.kind() {
-        return parts.iter().any(|p| union_member_names_class(p, survives));
+    match member.kind() {
+        TypeKind::Intersection(parts) => {
+            parts.iter().any(|p| union_member_names_class(p, survives))
+        }
+        TypeKind::Callable(callable) if callable.is_closure() => survives("Closure"),
+        _ => member.base_name().is_some_and(survives),
     }
-    member.base_name().is_some_and(survives)
 }
 
 /// Whether an array-like `covered` is already covered by a parameterised

@@ -19775,3 +19775,34 @@ function test(State $state, ?State $maybe, A|B $either, View $view, int $n): voi
     let diags = collect(php);
     assert!(!has_type_error(&diags), "got: {diags:?}");
 }
+
+// ─── Values a check leaves ──────────────────────────────────────────────────
+
+/// A `Closure(): string` in a union is the class `Closure`, so an
+/// `instanceof` check takes it out of the union as it does a bare one.
+#[test]
+fn an_instanceof_closure_check_rules_out_a_closure_signature() {
+    let php = r#"<?php
+function take(string $s): void {}
+function takeClosure(\Closure $c): void {}
+/**
+ * @param string|\Closure(): string $v
+ * @param string|callable(): string $w
+ */
+function test($v, $w): void {
+    take($v instanceof \Closure ? $v() : $v);
+    if ($v instanceof \Closure) {
+        takeClosure($v);
+        return;
+    }
+    take($v);
+    take($w instanceof \Closure ? 'a' : $w);
+}
+"#;
+    let messages = messages_with_code(&collect_with_full_stubs(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "only a `callable`, which need not be a closure, is left: {messages:?}"
+    );
+}
