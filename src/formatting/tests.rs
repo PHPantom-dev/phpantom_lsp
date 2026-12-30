@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
+use crate::Backend;
 use crate::config::FormattingConfig;
 
 use super::external::write_sibling_temp_file;
-use super::mago::{format_with_mago, load_mago_format_settings, to_mago_php_version};
+use super::mago::{MagoExcludes, format_with_mago, load_mago_format_settings, to_mago_php_version};
 use super::{
     FormattingStrategy, Language, Tool, compute_edits, compute_range_edits, execute_strategy,
     resolve_strategy, resolve_strategy_with,
@@ -244,6 +245,102 @@ fn mago_toml_settings_are_loaded_for_embedded_formatter() {
     let settings = load_mago_format_settings(&config_path).unwrap();
     assert_eq!(settings.print_width, 80);
     assert!(settings.use_tabs);
+}
+
+/// Which of `files` a project with this `mago.toml` excludes from the PHP
+/// formatter.
+fn excluded<'a>(mago_toml: &str, files: &[&'a str]) -> Vec<&'a str> {
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("mago.toml");
+    std::fs::write(&config_path, mago_toml).unwrap();
+    for file in files {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "<?php\n").unwrap();
+    }
+    let excludes = MagoExcludes::load(&config_path, Language::Php)
+        .unwrap()
+        .expect("expected excludes");
+    files
+        .iter()
+        .copied()
+        .filter(|file| excludes.contains(&dir.path().join(file)))
+        .collect()
+}
+
+#[test]
+fn mago_excludes_match_the_way_mago_matches_them() {
+    let files = ["a/b.php", "a/c/d.php", "ab/e.php"];
+
+    // A path is a file or a directory, never a part of a name.
+    for entry in ["a", "a/", "./a", "a/*", "a/**", "./a/**"] {
+        assert_eq!(
+            excluded(&format!("source.excludes = [\"{entry}\"]"), &files),
+            ["a/b.php", "a/c/d.php"],
+            "{entry}"
+        );
+    }
+    assert_eq!(
+        excluded("formatter.excludes = [\"a/b.php\"]", &files),
+        ["a/b.php"]
+    );
+    // Mago reads the types of these and formats none of them.
+    assert_eq!(excluded("source.includes = [\"ab\"]", &files), ["ab/e.php"]);
+}
+
+#[test]
+fn mago_excludes_follow_the_glob_options() {
+    let files = ["a/b.php", "a/c/d.php"];
+    let with = |option: &str, exclude: &str| {
+        excluded(
+            &format!("[source]\nexcludes = [\"{exclude}\"]\n[source.glob]\n{option} = true\n"),
+            &files,
+        )
+    };
+
+    assert_eq!(with("empty-alternates", "a/*.php"), files);
+    assert_eq!(with("literal-separator", "a/*.php"), ["a/b.php"]);
+    // Mago does not walk into a directory whose contents are all named.
+    assert_eq!(with("literal-separator", "a/*"), files);
+    assert!(with("literal-separator", "A/*").is_empty());
+    assert_eq!(with("case-insensitive", "A/*"), files);
+
+    // Unless it is one the project tells it to walk.
+    assert_eq!(
+        excluded(
+            "[source]\npaths = [\"a\"]\nexcludes = [\"a/*\"]\nglob.literal-separator = true\n",
+            &files
+        ),
+        ["a/b.php"]
+    );
+}
+
+/// The editor asks for one file at a time, or for a selection in it.
+#[test]
+fn the_editor_leaves_files_the_mago_toml_excludes_alone() {
+    let dir = project_with("mago.toml", "[formatter]\nexcludes = [\"generated\"]\n");
+    let backend = Backend::new_headless();
+    let strategy = FormattingStrategy::BuiltIn(Some(dir.path().join("mago.toml")));
+    let content = "<?php\necho   'hello' ;\n";
+    let range = Range {
+        start: Position {
+            line: 1,
+            character: 0,
+        },
+        end: Position {
+            line: 1,
+            character: 5,
+        },
+    };
+
+    for (file, formats) in [("generated/a.php", false), ("src/a.php", true)] {
+        let path = dir.path().join(file);
+        let cancelled = AtomicBool::new(false);
+        let whole = backend.format_content(&strategy, &path, content, &cancelled);
+        assert_eq!(whole.unwrap().is_some(), formats, "{file}");
+        let part = backend.format_range_content(&strategy, &path, content, range, &cancelled);
+        assert_eq!(part.unwrap().is_some(), formats, "{file}");
+    }
 }
 
 #[test]

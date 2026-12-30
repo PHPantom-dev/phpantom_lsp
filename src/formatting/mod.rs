@@ -210,6 +210,33 @@ pub enum FormattingStrategy {
     Unavailable(Tool),
 }
 
+impl FormattingStrategy {
+    /// The files of `language` that this strategy leaves alone, or `None`
+    /// when it formats them all.
+    ///
+    /// Only the built-in formatter goes by the excludes in `mago.toml`; an
+    /// external tool has its own.  Reads that file, so a run over many files
+    /// calls this once.
+    pub(crate) fn excludes(
+        &self,
+        language: Language,
+    ) -> Result<Option<mago::MagoExcludes>, String> {
+        match self {
+            FormattingStrategy::BuiltIn(Some(config_path)) => {
+                mago::MagoExcludes::load(config_path, language)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether this strategy leaves the one file at `path` alone.
+    pub(crate) fn is_excluded(&self, language: Language, path: &Path) -> Result<bool, String> {
+        Ok(self
+            .excludes(language)?
+            .is_some_and(|excludes| excludes.contains(path)))
+    }
+}
+
 /// The config files php-cs-fixer reads from the project root.
 const PHP_CS_FIXER_CONFIGS: [&str; 2] = [".php-cs-fixer.php", ".php-cs-fixer.dist.php"];
 
@@ -453,8 +480,8 @@ impl Backend {
     ///
     /// `file_path` is the file's real location, which external tools use
     /// to discover their project config.  Returns the formatted text, or
-    /// `None` when formatting is disabled or the content is already
-    /// formatted.  `cancelled` aborts a running external tool when set.
+    /// `None` when formatting is disabled, the project excludes the file, or
+    /// the content is already formatted.  `cancelled` aborts a running external tool when set.
     pub(crate) fn format_content(
         &self,
         strategy: &FormattingStrategy,
@@ -463,6 +490,9 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
         self.warn_unavailable(strategy);
+        if strategy.is_excluded(Language::Php, file_path)? {
+            return Ok(None);
+        }
         let inputs = self.formatting_inputs();
         format_content(
             strategy,
@@ -492,7 +522,8 @@ impl Backend {
 
     /// Format the part of `content` that `range` selects with `strategy`
     /// and return the whole text with that part formatted, or `None` when
-    /// formatting is disabled or nothing changed.
+    /// formatting is disabled, the project excludes the file, or nothing
+    /// changed.
     ///
     /// The built-in formatter formats only the smallest construct
     /// enclosing the range, so changes elsewhere in the file (an import
@@ -512,6 +543,9 @@ impl Backend {
         let FormattingStrategy::BuiltIn(config_path) = strategy else {
             return self.format_content(strategy, file_path, content, cancelled);
         };
+        if strategy.is_excluded(Language::Php, file_path)? {
+            return Ok(None);
+        }
         let start = crate::text_position::position_to_offset(content, range.start);
         let end = crate::text_position::position_to_offset(content, range.end);
         let formatted = mago::format_range_with_mago(

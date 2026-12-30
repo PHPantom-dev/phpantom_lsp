@@ -102,27 +102,28 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1251. Files a `mago.toml` keeps out of formatting are formatted
+### B1253. A Mago config spread over several files is only read in part
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
-The built-in formatters follow the `[formatter]` and `[twig.formatter]`
-tables of a `mago.toml`, except for their `excludes`, and `[source]
-excludes`, which applies to every Mago tool, is not read either:
+Mago merges the files a `mago.toml` names in `extends` into it, parents
+first, and also accepts the config as YAML or JSON (`mago.yaml`,
+`mago.yml`, `mago.json`) and as a `mago.dist.*` file. PHPantom reads the
+one `mago.toml` at the workspace root:
 
 ```toml
-[source]
-excludes = ["cache/**"]
-
-[formatter]
-excludes = ["src/Generated"]
+# mago.toml
+extends = "vendor/acme/standards/mago.toml"
 ```
 
-Files under both paths are still reformatted by the editor and by
-`phpantom_lsp format`, and `format --check` reports them, where `mago fmt
---check` passes.
+A `[formatter]` table, `excludes`, or `[linter]` table in the extended
+file is not seen, so the built-in formatter falls back to PER-CS,
+excluded files are formatted, and Mago's diagnostics stay off.
 
-A pattern is a path prefix or a glob, read with the options in
-`[source.glob]`. `load_mago_format_settings` (`src/formatting/mago.rs`)
-and `mago_twig_formatter_table` (`src/twig/formatting/mod.rs`) read the
-tables.
+Relative `extends` entries resolve against the file that has them, a
+directory means the config file in it, and lists such as `excludes` are
+concatenated. `probe_mago_toml` (`src/mago.rs`),
+`load_mago_format_settings` and `MagoExcludes::load`
+(`src/formatting/mago.rs`), and `mago_twig_formatter_table`
+(`src/twig/formatting/mod.rs`) each parse the file on their own and should
+share one merged reading of it.

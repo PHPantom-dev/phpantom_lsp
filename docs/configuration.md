@@ -603,6 +603,8 @@ For the full list of `[formatter]` options (presets, brace placement, blank-line
 
 A `[twig.formatter]` table does the same for Twig templates: their tags are then written the way `mago twig:fmt` writes them, which wraps a tag wider than `print-width` and joins one that fits. A `tab-width` or `use-tabs` set there also decides how the template's lines are indented, ahead of the editor's setting, and `enabled = false` leaves the project's Twig templates alone. See the [Twig formatter documentation](https://mago.carthage.software/latest/en/tools/formatter/twig) for its options.
 
+Files that `mago.toml` keeps out of formatting are left alone, in the editor and by `phpantom_lsp format`, even when named on the command line. For PHP files that is what `[source]` and `[formatter]` list under `excludes`, for Twig templates what `[source]` and `[twig.formatter]` list, and for both the `includes` of `[source]`. Blade templates are not affected, since Mago does not format them, and neither is a project that formats with an external tool, which has excludes of its own.
+
 ## Indexing Strategy
 
 By default, PHPantom builds a full workspace index: it discovers PHP files, then background-parses user files to populate symbol maps and the reference candidate index. This gives complete cross-file references, implementation lookup, and workspace-wide navigation without per-feature scanning.

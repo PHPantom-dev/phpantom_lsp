@@ -24,7 +24,7 @@ use serde::Deserialize;
 
 use crate::Backend;
 use crate::config::FormattingConfig;
-use crate::formatting::{FormattingStrategy, external};
+use crate::formatting::{FormattingStrategy, Language, external};
 use crate::template::TemplateFormatOptions;
 
 mod layout;
@@ -213,8 +213,8 @@ fn mago_twig_formatter_table(config_path: &Path) -> Result<Option<MagoTwigFormat
 }
 
 impl Backend {
-    /// Format one Twig template's `content` with `strategy`; see
-    /// [`format_twig_content`].
+    /// Format one Twig template's `content` with `strategy`, unless the
+    /// project excludes it; see [`format_twig_content`].
     pub(crate) fn format_twig_content(
         &self,
         strategy: &FormattingStrategy,
@@ -224,6 +224,9 @@ impl Backend {
         cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
         self.warn_unavailable(strategy);
+        if strategy.is_excluded(Language::Twig, file_path)? {
+            return Ok(None);
+        }
         let inputs = self.formatting_inputs();
         format_twig_content(
             strategy,

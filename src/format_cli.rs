@@ -48,7 +48,7 @@ use crate::analyse::{
 };
 use crate::blade::formatting::BladeFormattingStrategy;
 use crate::config::{Config, FormattingConfig};
-use crate::formatting::{FormattingStrategy, Tool};
+use crate::formatting::{FormattingStrategy, Language, Tool};
 use crate::template::TemplateFormatOptions;
 use crate::types::PhpVersion;
 use crate::{Backend, composer, formatting};
@@ -189,16 +189,23 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
         .map(|path| (Kind::of(&path), path))
         .collect();
 
-    let formatters = keep_formatted(&mut files, &strategies);
-    if files.is_empty() {
+    let excludes_failure = drop_excluded(&mut files, &strategies);
+    if files.is_empty() && excludes_failure.is_none() {
+        eprintln!("Note: mago.toml excludes every file found, nothing to do.");
         return None;
     }
-    eprintln!(
-        "Formatting {} {}: {}.",
-        files.len(),
-        plural(files.len()),
-        formatters.join(", "),
-    );
+    let formatters = keep_formatted(&mut files, &strategies);
+    if files.is_empty() && excludes_failure.is_none() {
+        return None;
+    }
+    if !files.is_empty() {
+        eprintln!(
+            "Formatting {} {}: {}.",
+            files.len(),
+            plural(files.len()),
+            formatters.join(", "),
+        );
+    }
 
     // ── 4. Format every file (parallel) ─────────────────────────────
     let template_options = TemplateFormatOptions::with_indent(options.indent.clone());
@@ -213,6 +220,7 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
     };
     let show_progress = options.use_colour && options.output_format == OutputFormat::Table;
     let (mut reformatted, mut failures) = format_files(&context, &files, show_progress);
+    failures.extend(excludes_failure);
     reformatted.sort_by(|a, b| a.display_path.cmp(&b.display_path));
     failures.sort_by(|a, b| a.display_path.cmp(&b.display_path));
 
@@ -350,6 +358,39 @@ impl Strategies {
                 .join(" and "),
         }
     }
+}
+
+/// Leave the files that the project's `mago.toml` excludes out of the run.
+///
+/// When that file cannot be read, which files it excludes is unknown, so
+/// none of those it is about are formatted and the reason is returned.
+///
+/// Blade templates stay: Mago does not format them, so excluding them from
+/// Mago says nothing about the formatter they do have.
+fn drop_excluded(files: &mut Vec<(Kind, PathBuf)>, strategies: &Strategies) -> Option<Failure> {
+    let mut failure = None;
+    for (kind, language, strategy) in [
+        (Kind::Php, Language::Php, &strategies.php),
+        (Kind::Twig, Language::Twig, &strategies.twig),
+    ] {
+        if !files.iter().any(|(file_kind, _)| *file_kind == kind) {
+            continue;
+        }
+        match strategy.excludes(language) {
+            Ok(None) => {}
+            Ok(Some(excludes)) => {
+                files.retain(|(file_kind, path)| *file_kind != kind || !excludes.contains(path));
+            }
+            Err(message) => {
+                files.retain(|(file_kind, _)| *file_kind != kind);
+                failure = Some(Failure {
+                    display_path: "mago.toml".to_string(),
+                    message,
+                });
+            }
+        }
+    }
+    failure
 }
 
 /// Leave the files that nothing formats out of the run, so that its summary

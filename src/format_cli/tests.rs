@@ -297,6 +297,88 @@ fn templates_can_be_left_out_in_the_mago_toml() {
     assert_eq!(outcomes.file_count, 1);
 }
 
+const UNFORMATTED_CLASS: &str = "<?php\nnamespace App;\nclass Foo    {}\n";
+
+/// A `mago.toml` keeps files out of formatting whether the run covers the
+/// project or names them, as it does for `mago fmt`.
+#[test]
+fn files_the_mago_toml_excludes_are_left_alone() {
+    let dir = workspace(&[
+        ("src/Foo.php", UNFORMATTED_CLASS),
+        ("src/Generated/Foo.php", UNFORMATTED_CLASS),
+        ("src/GeneratedToo/Foo.php", UNFORMATTED_CLASS),
+        ("src/Cache/Deep/Foo.php", UNFORMATTED_CLASS),
+        (
+            "mago.toml",
+            "[source]\nexcludes = [\"src/Cache/**\"]\n\
+             [formatter]\nexcludes = [\"src/Generated\"]\n",
+        ),
+    ]);
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["src/Foo.php", "src/GeneratedToo/Foo.php"]
+    );
+
+    let mut named = options(dir.path(), false);
+    named.path_filters = vec![PathBuf::from("src/Generated/Foo.php")];
+    assert_eq!(run(named), 0);
+    assert_eq!(
+        read_file(dir.path(), "src/Generated/Foo.php"),
+        UNFORMATTED_CLASS
+    );
+}
+
+/// Projects keep Blade templates from Mago because it cannot read them.
+#[cfg(feature = "laravel")]
+#[test]
+fn blade_templates_the_mago_toml_excludes_are_still_formatted() {
+    let dir = workspace(&[
+        (
+            "resources/views/a.blade.php",
+            "@if ($x)\n<p>x</p>\n@endif\n",
+        ),
+        ("mago.toml", "[source]\nexcludes = [\"resources\"]\n"),
+    ]);
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["resources/views/a.blade.php"]
+    );
+}
+
+#[cfg(feature = "twig")]
+#[test]
+fn templates_the_mago_toml_excludes_are_left_alone() {
+    let dir = workspace(&[
+        ("templates/a.html.twig", UNFORMATTED_TWIG),
+        ("templates/php/b.html.twig", UNFORMATTED_TWIG),
+        ("templates/twig/c.html.twig", UNFORMATTED_TWIG),
+        ("cache/d.html.twig", UNFORMATTED_TWIG),
+        (
+            "mago.toml",
+            "[source]\nexcludes = [\"cache\"]\n\
+             [formatter]\nexcludes = [\"templates/php\"]\n\
+             [twig.formatter]\nexcludes = [\"templates/twig/*\"]\n",
+        ),
+    ]);
+    // `[formatter]` is about PHP files.
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["templates/a.html.twig", "templates/php/b.html.twig"]
+    );
+}
+
+/// Which files a broken exclude was meant for is unknown, so the run fails
+/// instead of formatting them.
+#[test]
+fn an_invalid_exclude_fails_the_run_and_formats_nothing() {
+    let dir = workspace(&[
+        ("src/Foo.php", UNFORMATTED_CLASS),
+        ("mago.toml", "[formatter]\nexcludes = [\"src/[*\"]\n"),
+    ]);
+    assert_eq!(run(options(dir.path(), false)), 1);
+    assert_eq!(read_file(dir.path(), "src/Foo.php"), UNFORMATTED_CLASS);
+}
+
 #[test]
 fn a_template_whose_whitespace_is_output_is_left_alone() {
     // A mail template's leading spaces are Markdown, so no formatter may
