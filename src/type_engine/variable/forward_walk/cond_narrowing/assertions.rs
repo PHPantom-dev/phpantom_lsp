@@ -1158,6 +1158,10 @@ pub(crate) fn narrow_to_assertion(
                 Some(member.clone())
             } else if member.is_mixed() || alternative.is_subtype_of(member) {
                 Some(alternative.clone())
+            } else if member.is_named_ci("non-empty-mixed") {
+                // Any truthy value: a `non-empty-string` it turns out to be
+                // is not `'0'`, and one it cannot be (`''`) drops out.
+                truthy_part(alternative)
             } else if is_value_refinement(member) && is_value_refinement(alternative) {
                 // Neither refinement implies the other, but they overlap: a
                 // `lowercase-string` asserted `non-falsy-string` is both.

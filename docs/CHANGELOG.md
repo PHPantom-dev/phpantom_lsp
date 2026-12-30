@@ -309,6 +309,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **A truthy `mixed` asserted to be a string.** `if ($row['id'] && Str::isUlid($row['id']))` no longer counts as a branch that never runs, which lost everything assigned inside it. Contributed by @saeedhosseiinii.
 - **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it. `array_filter()` treats such an entry as one it may drop.
 - **A check on an array entry allows for a missing key.** Inside `if (empty($users[$id]))` on an `array<string, User>`, `$users` keeps its type instead of turning into `never`, the entry is `null`, and what the branch assigns is known after it. The same goes for `!$users[$id]`, `is_null()`, the `else` of a type check, and objects read like arrays, such as `ArrayObject`.
 - **`is_countable()` narrows.** An `iterable` or a `Traversable` that passes is accepted by `count()`, and one that fails is no array.

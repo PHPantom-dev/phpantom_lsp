@@ -3594,3 +3594,38 @@ function probe(): void {
 "#;
     crate::common::assert_assigned_types(content, &[("$opened", "2"), ("$looped", "int")]);
 }
+
+/// A truthy `mixed` a guard then asserts `non-empty-string` is a string, so
+/// what the branch assigns is still there after it.
+#[test]
+fn a_truthy_mixed_asserted_a_non_empty_string_keeps_the_branch_reachable() {
+    for tag in ["=non-empty-string", "non-empty-string"] {
+        assert_type_error(&format!(
+            r#"<?php
+namespace Repro;
+
+class Row {{}}
+
+class Reader
+{{
+    /** @phpstan-assert-if-true {tag} $value */
+    public static function isId(mixed $value): bool {{ return is_string($value) && $value !== ''; }}
+}}
+
+function takesInt(int $value): void {{}}
+
+function f(array $params): void
+{{
+    $row = null;
+    if ($params['id'] && Reader::isId($params['id'])) {{
+        $row = new Row();
+    }}
+    if ($row === null) {{
+        return;
+    }}
+    takesInt($row);
+}}
+"#
+        ));
+    }
+}
