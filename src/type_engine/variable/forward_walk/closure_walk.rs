@@ -75,6 +75,12 @@ pub(crate) fn walk_body_for_diagnostics<'b>(
 /// condition expression, the iteration expression, echo values, etc.)
 /// are scanned for closures.  Closures inside nested block bodies will
 /// be picked up when `walk_body_forward` processes the inner statements.
+///
+/// An echoed value and the head of a `for`, `while` or `do … while` run
+/// after something else in their statement, so `outer_scope` is not what a
+/// closure there captures.  [`process_statement`] walks those where it
+/// reaches them, through [`process_expr_and_closures`] and
+/// [`HeadClosures`].
 pub(crate) fn walk_closures_in_statement<'b>(
     stmt: &'b Statement<'b>,
     outer_scope: &ScopeState,
@@ -89,16 +95,6 @@ pub(crate) fn walk_closures_in_statement<'b>(
                 walk_closures_in_expr(val, outer_scope, ctx, None);
             }
         }
-        Statement::Echo(echo) => {
-            for val in echo.values.iter() {
-                walk_closures_in_expr(val, outer_scope, ctx, None);
-            }
-        }
-        Statement::EchoTag(echo) => {
-            for val in echo.values.iter() {
-                walk_closures_in_expr(val, outer_scope, ctx, None);
-            }
-        }
         // For compound statements (if, while, foreach, etc.) only scan
         // the condition/iteration expression — not the block bodies.
         // Block bodies are walked by walk_body_forward which calls us
@@ -106,30 +102,85 @@ pub(crate) fn walk_closures_in_statement<'b>(
         Statement::If(if_stmt) => {
             walk_closures_in_expr(if_stmt.condition, outer_scope, ctx, None);
         }
-        Statement::While(while_stmt) => {
-            walk_closures_in_expr(while_stmt.condition, outer_scope, ctx, None);
-        }
-        Statement::DoWhile(dw) => {
-            walk_closures_in_expr(dw.condition, outer_scope, ctx, None);
-        }
         Statement::Foreach(foreach) => {
             walk_closures_in_expr(foreach.expression, outer_scope, ctx, None);
-        }
-        Statement::For(for_stmt) => {
-            for init in for_stmt.initializations.iter() {
-                walk_closures_in_expr(init, outer_scope, ctx, None);
-            }
-            for cond in for_stmt.conditions.iter() {
-                walk_closures_in_expr(cond, outer_scope, ctx, None);
-            }
-            for update in for_stmt.increments.iter() {
-                walk_closures_in_expr(update, outer_scope, ctx, None);
-            }
         }
         Statement::Switch(switch) => {
             walk_closures_in_expr(switch.expression, outer_scope, ctx, None);
         }
         _ => {}
+    }
+}
+
+/// Whether this walk visits the bodies of the closures it meets: it
+/// records diagnostic snapshots, or collects the calls a body makes, the
+/// ones its closures make among them.
+pub(super) fn walks_closure_bodies(ctx: &ForwardWalkCtx<'_>) -> bool {
+    is_diagnostic_scope_active() || ctx.flow.object_calls.is_some()
+}
+
+/// Apply `expr` to `scope`, and walk the closures written in it on the
+/// scope it started from.
+pub(super) fn process_expr_and_closures<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let before =
+        (walks_closure_bodies(ctx) && last_closure_end(expr).is_some()).then(|| scope.clone());
+    process_assignment_expr(expr, scope, ctx);
+    if let Some(before) = before {
+        walk_closures_in_expr(expr, &before, ctx, None);
+    }
+}
+
+/// The closures in the condition clauses of a loop, which every iteration
+/// evaluates again.
+///
+/// What they capture is only settled once the loop's types are, so each
+/// evaluation notes the scope its clauses start from, and the closures are
+/// walked once, on the last ones noted.
+pub(super) struct HeadClosures<'b> {
+    /// Each clause with the scope it was last evaluated on.  `None` when
+    /// there is no closure body to walk.
+    clauses: Option<Vec<(&'b Expression<'b>, ScopeState)>>,
+}
+
+impl<'b> HeadClosures<'b> {
+    pub(super) fn new(
+        mut clauses: impl Iterator<Item = &'b Expression<'b>>,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> Self {
+        let wanted =
+            walks_closure_bodies(ctx) && clauses.any(|clause| last_closure_end(clause).is_some());
+        Self {
+            clauses: wanted.then(Vec::new),
+        }
+    }
+
+    /// Note that `clause` is being evaluated on `scope`.
+    pub(super) fn evaluated(&mut self, clause: &'b Expression<'b>, scope: &ScopeState) {
+        let Some(clauses) = &mut self.clauses else {
+            return;
+        };
+        match clauses
+            .iter_mut()
+            .find(|(noted, _)| std::ptr::eq(*noted, clause))
+        {
+            Some((_, noted)) => *noted = scope.clone(),
+            None => clauses.push((clause, scope.clone())),
+        }
+    }
+
+    /// Walk the closures on the scopes last noted.
+    pub(super) fn walk(self, ctx: &ForwardWalkCtx<'_>) {
+        for (clause, scope) in self.clauses.into_iter().flatten() {
+            // The closure walk of the clause before puts that clause's
+            // scope back just past the closure, which can be where this
+            // one starts.
+            record_scope_snapshot(clause.span().start.offset, &scope);
+            walk_closures_in_expr(clause, &scope, ctx, None);
+        }
     }
 }
 
@@ -438,9 +489,7 @@ fn walk_closures_in_branch<'b>(
     ctx: &ForwardWalkCtx<'_>,
     narrow: impl FnOnce(&mut ScopeState),
 ) {
-    let mut last_closure_end = None;
-    mago_syntax::walker::Walker::walk_expression(&ClosureFinder, branch, &mut last_closure_end);
-    let Some(last_closure_end) = last_closure_end else {
+    let Some(last_closure_end) = last_closure_end(branch) else {
         return;
     };
     let mut branch_scope = outer_scope.clone();
@@ -470,6 +519,14 @@ fn narrow_by_condition<'b>(
     } else {
         apply_condition_narrowing_inverse(condition, scope, ctx);
     }
+}
+
+/// Where the last thing in `expr` that [`walk_closures_in_expr`] walks a
+/// body of ends, or `None` when there is no such thing.
+fn last_closure_end<'b>(expr: &'b Expression<'b>) -> Option<u32> {
+    let mut last_end = None;
+    mago_syntax::walker::Walker::walk_expression(&ClosureFinder, expr, &mut last_end);
+    last_end
 }
 
 /// Records where the last closure, arrow function or anonymous class it

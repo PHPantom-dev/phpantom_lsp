@@ -803,7 +803,7 @@ pub(crate) fn try_enter_closure<'b>(
     {
         return try_enter_closure_expr(val, scope, ctx, None);
     }
-    // Closures/arrow functions can appear inside if/while/switch
+    // Closures/arrow functions can appear inside if/switch
     // conditions (e.g. `if (array_any($items, fn($x) => $x->...))`).
     // Recurse into these condition expressions so the forward walker
     // can enter the closure scope.
@@ -828,11 +828,6 @@ pub(crate) fn try_enter_closure<'b>(
                 }
             }
         }
-    }
-    if let Statement::While(while_stmt) = stmt
-        && try_enter_closure_expr(while_stmt.condition, scope, ctx, None)
-    {
-        return true;
     }
     if let Statement::Switch(switch) = stmt {
         if try_enter_closure_expr(switch.expression, scope, ctx, None) {
@@ -865,6 +860,7 @@ pub(crate) fn try_enter_closure_from_reached_scope<'b>(
         span_holds_cursor(expr, ctx) && try_enter_closure_expr(expr, scope, ctx, None)
     };
     match stmt {
+        Statement::While(while_stmt) => enter(while_stmt.condition),
         Statement::DoWhile(do_while) => enter(do_while.condition),
         Statement::Foreach(foreach) => enter(foreach.expression),
         Statement::For(for_stmt) => for_stmt

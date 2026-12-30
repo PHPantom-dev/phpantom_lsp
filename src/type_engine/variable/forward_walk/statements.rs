@@ -261,21 +261,18 @@ pub(crate) fn process_statement<'b>(
         // to an `echo`, so a template's guards live here.
         Statement::Echo(echo) => {
             for value in echo.values.iter() {
-                process_echoed_expression(value, scope, ctx);
+                process_expr_and_closures(value, scope, ctx);
             }
         }
         Statement::EchoTag(echo) => {
             for value in echo.values.iter() {
-                process_echoed_expression(value, scope, ctx);
+                process_expr_and_closures(value, scope, ctx);
             }
         }
         _ => {}
     }
 }
 
-/// Apply one echoed expression's effects to the scope: the assignments it
-/// makes, and the narrowing its short-circuit chains, ternaries and
-/// `match (true)` arms prove for the code inside them.
 /// The CLI arguments PHP defines as globals: `$argc` and `$argv` exist in the
 /// global scope of every CLI run, so `global $argc, $argv;` imports them.
 fn cli_global_type(name: &str) -> Option<PhpType> {
@@ -284,14 +281,6 @@ fn cli_global_type(name: &str) -> Option<PhpType> {
         "$argv" => Some(PhpType::generic("non-empty-list", vec![PhpType::string()])),
         _ => None,
     }
-}
-
-fn process_echoed_expression<'b>(
-    value: &'b Expression<'b>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
-    process_assignment_expr(value, scope, ctx);
 }
 
 /// Process an expression statement: handle assignments, assert narrowing,

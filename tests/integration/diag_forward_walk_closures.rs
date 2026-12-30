@@ -2511,3 +2511,46 @@ final class ByRefClosure
     );
     assert_eq!(errors.len(), 1, "got: {errors:?}");
 }
+
+/// A closure in a loop head or an echoed value captures what ran before it
+/// in the same statement, and what the loop's earlier iterations wrote.
+#[test]
+fn closure_in_a_loop_head_or_echo_sees_what_ran_before_it() {
+    let bodies = [
+        "do { $n = new Node(); } while (check(fn() => $n->gone()));",
+        "do { $n = new Node(); } while (check(function () use ($n) { $n->gone(); }));",
+        "for ($n = new Node(); ; check(fn() => $n->gone())) {}",
+        "for ($n = new Node(); check(fn() => $n->gone()); ) {}",
+        "for ($n = new Node(), check(fn() => $n->gone()); ; ) {}",
+        "$n = null; for (; check(fn() => $n?->gone()); ) { $n = new Node(); }",
+        "$n = null; for (; ; check(fn() => $n->gone())) { $n = new Node(); }",
+        "$n = null; while (check(fn() => $n?->gone())) { $n = new Node(); }",
+        "echo $n = new Node(), check(fn() => $n->gone());",
+        "?><?= $n = new Node(), check(fn() => $n->gone()) ?><?php",
+        // What follows a closure reads its own scope, not the closure's.
+        "do { $n = new Node(); } while (check(fn() => 1, $n->gone()));",
+        "for (; $n = new Node(), fn()=>1,$n->gone(); ) {}",
+        "$n = null; for (; fn()=>1;$n->gone()) { $n = new Node(); }",
+        "echo $n = new Node(), fn()=>1,$n->gone();",
+    ];
+    for body in bodies {
+        for (open, close) in [("function run(): void {", "}"), ("", "")] {
+            let backend = create_test_backend();
+            let text = format!(
+                "<?php\nclass Node {{}}\n\
+                 function check(mixed ...$a): bool {{ return true; }}\n\
+                 {open}\n{body}\n{close}\n"
+            );
+            let diags =
+                unknown_member_diagnostics_with_scope_cache(&backend, "file:///head.php", &text);
+            let messages: Vec<&str> = diags
+                .iter()
+                .map(|diag| message_text(&diag.message))
+                .collect();
+            assert!(
+                matches!(messages[..], [message] if message.contains("Node")),
+                "`gone()` should be looked up on Node in: {open} {body}\ngot: {messages:?}"
+            );
+        }
+    }
+}

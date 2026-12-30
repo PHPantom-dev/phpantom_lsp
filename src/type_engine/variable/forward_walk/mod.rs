@@ -147,7 +147,7 @@ pub(crate) fn walk_body_forward<'b>(
     // missing assignments made inside the branch and causing false-
     // positive diagnostics.
     let record_snapshots = is_diagnostic_scope_active();
-    let walk_closures = record_snapshots || ctx.flow.object_calls.is_some();
+    let walk_closures = walks_closure_bodies(ctx);
     let mut cursor_seen = false;
 
     let mut statements = statements;
