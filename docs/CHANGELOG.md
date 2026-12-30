@@ -923,6 +923,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Imports
 
+- **An import used in another letter case is used.** `use Lib\Widget;` is no longer reported as unused, or removed by the quick fix, when the file writes the class as `new widget()`. The same goes for `use function`. Constants keep their case, as in PHP. Contributed by @saeedhosseiinii.
 - **Imports of a file with a syntax error are left alone.** "Remove all unused imports" and `fix --rule unused_import` deleted an import that only the broken part of a file uses, such as the type of a parameter that has no name yet, and "Sort use statements" moved imports into the class when the last one had no `;` yet. `fix` lists the files it skipped for this. Contributed by @whallysson.
 - **Organizing imports on save reads the last edit.** Changing the type of a parameter and saving at once could remove the import of the new type and keep the import of the old one. Contributed by @whallysson.
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
