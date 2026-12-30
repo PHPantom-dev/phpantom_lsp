@@ -1601,3 +1601,85 @@ class Consumer {
         "Carbon macro should appear in completion, got: {names:?}"
     );
 }
+
+/// The class names a macro's closure spells are the ones its own file
+/// imports, wherever the macro is then called from.
+#[tokio::test]
+async fn macro_signature_names_resolve_against_the_registering_file() {
+    let widget = "\
+<?php
+namespace App\\Models;
+class Widget {
+    public function label(): string { return ''; }
+}
+";
+    let provider = "\
+<?php
+namespace App\\Providers;
+use App\\Models\\Widget;
+use App\\Support\\WidgetMixin;
+use Illuminate\\Support\\Collection;
+class DemoServiceProvider {
+    public function boot(): void {
+        Collection::macro('firstWidget', function (): Widget { return new Widget(); });
+        Collection::macro('newWidget', function () { return new Widget(); });
+        Collection::mixin(new WidgetMixin());
+    }
+}
+";
+    let mixin = "\
+<?php
+namespace App\\Support;
+use Closure;
+use App\\Models\\Widget as Gadget;
+class WidgetMixin {
+    public function lastWidget(): Closure {
+        return function (): Gadget { return new Gadget(); };
+    }
+}
+";
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Collection;
+class Consumer {
+    public function go(Collection $c): void {
+        $c->firstWidget()->label();
+        $c->firstWidget()->missing();
+        $c->lastWidget()->label();
+        $c->lastWidget()->missing();
+        $c->newWidget()->label();
+        $c->newWidget()->missing();
+    }
+}
+";
+    let (backend, _dir) = create_psr4_workspace(
+        MIXIN_COMPOSER_JSON,
+        &[
+            ("vendor/illuminate/Support/Collection.php", COLLECTION_PHP),
+            (
+                "bootstrap/providers.php",
+                "<?php\nreturn [\n    App\\Providers\\DemoServiceProvider::class,\n];\n",
+            ),
+            ("src/Providers/DemoServiceProvider.php", provider),
+            ("src/Support/WidgetMixin.php", mixin),
+            ("src/Models/Widget.php", widget),
+            ("src/Consumer.php", consumer),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    open_php_str(&backend, "file:///src/Consumer.php", consumer).await;
+
+    let mut diags = Vec::new();
+    backend.collect_unknown_member_diagnostics("file:///src/Consumer.php", consumer, &mut diags);
+    let found: Vec<(u32, &str)> = diags
+        .iter()
+        .map(|d| (d.range.start.line, message_text(&d.message)))
+        .collect();
+    let lines: Vec<u32> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [6, 8, 10], "got: {found:?}");
+    assert!(
+        found.iter().all(|(_, message)| message.contains("Widget")),
+        "got: {found:?}"
+    );
+}

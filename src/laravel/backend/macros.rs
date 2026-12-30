@@ -96,7 +96,7 @@ impl Backend {
             if regs.is_empty() {
                 return;
             }
-            self.infer_laravel_macro_return_types(&mut regs, &uri, content);
+            self.complete_macro_signatures(&mut regs, &uri, content);
             // A macro registered through a facade also attaches to the
             // facade's concrete container-bound class.
             self.expand_facade_macros(&mut regs);
@@ -307,7 +307,7 @@ impl Backend {
         let open_calls = crate::laravel::virtual_members::extract_open_call_names(content);
         let mut regs =
             crate::laravel::virtual_members::extract_macro_registrations(content, php_version);
-        self.infer_laravel_macro_return_types(&mut regs, uri, content);
+        self.complete_macro_signatures(&mut regs, uri, content);
         // A macro registered through a facade also attaches to the facade's
         // concrete container-bound class.
         self.expand_facade_macros(&mut regs);
@@ -338,58 +338,57 @@ impl Backend {
         self.clear_resolved_member_files();
     }
 
-    fn infer_laravel_macro_return_types(
+    /// Complete the signatures of the macros registered in `uri`, each in the
+    /// file its closure is written in.
+    ///
+    /// A mixin-derived macro's closure lives in the mixin class file, not in
+    /// the registration site, and its `name_offset` points into that file.
+    /// Reading it against the registration file's content would use a
+    /// mismatched offset and the wrong scope.
+    fn complete_macro_signatures(
         &self,
         regs: &mut [crate::laravel::virtual_members::MacroRegistration],
         uri: &str,
         content: &str,
     ) {
-        let file_ctx = self.file_context(uri);
-        let loaders = self.file_loaders(&file_ctx);
+        if regs.is_empty() {
+            return;
+        }
+        let file_ctx = self.file_context_in(uri, content);
+        let mut mixins = HashMap::new();
         for reg in regs.iter_mut() {
-            if reg.method.return_type.is_some() || reg.method.native_return_type.is_some() {
+            let Some(def_uri) = reg.definition_uri.clone() else {
+                self.complete_macro_signature(reg, &file_ctx, content);
                 continue;
+            };
+            let mixin = mixins.entry(def_uri).or_insert_with_key(|def_uri| {
+                let content = self.get_file_content(def_uri)?;
+                Some((self.file_context_in(def_uri, &content), content))
+            });
+            if let Some((mixin_ctx, mixin_content)) = mixin {
+                self.complete_macro_signature(reg, mixin_ctx, mixin_content);
             }
-            if reg.closure_text.is_none() {
-                continue;
-            }
-            // A mixin-derived macro's closure lives in the mixin class file, not
-            // in the registration site, and its `name_offset` points into that
-            // file.  Resolving the closure body against the registration file's
-            // content would use a mismatched offset and the wrong scope, so
-            // route it through its own file context instead.
-            if let Some(def_uri) = reg.definition_uri.clone() {
-                self.infer_mixin_macro_return_type(reg, &def_uri);
-                continue;
-            }
-            self.infer_macro_return_type(
-                reg,
-                loaders.file_ctx_at(content, reg.name_offset),
-                loaders.ctx_loaders_at(reg.name_offset),
-            );
         }
     }
 
-    /// Infer a mixin-derived macro's return type from the closure its mixin
-    /// method returns, resolving against the mixin class file (where the closure
-    /// actually lives) rather than the `::mixin(...)` registration site.
-    ///
-    /// A no-op when the mixin file cannot be read.  `reg.name_offset` is an
-    /// offset into `def_uri`'s content, so the file context and content must
-    /// both come from that file.
-    fn infer_mixin_macro_return_type(
+    /// Qualify the class names `reg`'s closure spells in its signature, and
+    /// give a macro that declares no return type the one the closure's body
+    /// has.  `file_ctx` and `content` belong to the file the closure is
+    /// written in.
+    fn complete_macro_signature(
         &self,
         reg: &mut crate::laravel::virtual_members::MacroRegistration,
-        def_uri: &str,
+        file_ctx: &crate::types::FileContext,
+        content: &str,
     ) {
-        let Some(content) = self.get_file_content(def_uri) else {
+        Self::qualify_macro_signature(&mut reg.method, file_ctx, reg.name_offset);
+        if reg.method.return_type.is_some() || reg.method.native_return_type.is_some() {
             return;
-        };
-        let file_ctx = self.file_context_at(def_uri, reg.name_offset);
-        let loaders = self.file_loaders(&file_ctx);
+        }
+        let loaders = self.file_loaders(file_ctx);
         self.infer_macro_return_type(
             reg,
-            loaders.file_ctx_at(&content, reg.name_offset),
+            loaders.file_ctx_at(content, reg.name_offset),
             loaders.ctx_loaders_at(reg.name_offset),
         );
     }
