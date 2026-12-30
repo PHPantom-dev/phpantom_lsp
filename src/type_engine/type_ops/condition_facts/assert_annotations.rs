@@ -1712,10 +1712,11 @@ pub(in crate::type_engine) fn null_fallback_assertion_arg(
 }
 
 /// Whether a tag asserting `asserted` (ruled out when `exclude`) proves the
-/// value is not `null`.
+/// value is not `null`.  Ruling a union out rules each member out, `null`
+/// among them for the `!=null|''` of Laravel's `filled()`.
 pub(in crate::type_engine) fn assertion_rules_out_null(asserted: &PhpType, exclude: bool) -> bool {
     if exclude {
-        asserted.is_null()
+        asserted.has_null_member()
     } else {
         !asserted.accepts_null() && !asserted.is_mixed()
     }

@@ -14324,6 +14324,46 @@ useString($line);
     assert!(messages.is_empty(), "got {messages:?}");
 }
 
+/// `filled($row['name'] ?? null)` is about `$row['name']`: the fallback is
+/// `null`, which the `!=null|''` of the tag rules out.
+#[test]
+fn an_assertion_against_null_or_empty_reads_through_a_null_fallback() {
+    let php = r#"<?php
+/**
+ * @phpstan-assert-if-true !=null|'' $value
+ * @phpstan-assert-if-false !=numeric|bool $value
+ */
+function filled(mixed $value): bool { return true; }
+/** @phpstan-assert-if-false !=null|'' $value */
+function blank(mixed $value): bool { return false; }
+function take(string $s): void {}
+/** @param array<string, ?string>|null $row */
+function test(?array $row, string $key): void {
+    if (filled($row['name'] ?? null)) {
+        take($row['name']);
+    }
+    if (filled($row[$key] ?? null)) {
+        take($row[$key]);
+    }
+    if (!blank($row['title'] ?? null)) {
+        take($row['title']);
+    } else {
+        take($row['title'] ?? null);
+    }
+    if (filled($row['a'] ?? 'x')) {
+        take($row['a'] ?? null);
+    }
+}
+"#;
+    let diags = collect_slow(php);
+    let lines: Vec<u32> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(s)) if s == "type_mismatch_argument"))
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, [20, 23], "got: {diags:?}");
+}
+
 /// A type-guard call inside the assert narrows just as it would inside an
 /// `if`.
 #[test]
