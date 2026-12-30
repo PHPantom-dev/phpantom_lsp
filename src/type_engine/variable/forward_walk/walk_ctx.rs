@@ -67,6 +67,9 @@ pub(crate) struct WalkFlow {
     /// The bodies read so far for what runs after a call in them; see
     /// [`static_reads`](super::static_reads).
     pub(super) body_orders: RefCell<Vec<std::rc::Rc<super::static_reads::BodyOrder>>>,
+    /// The scopes the closures of the statement being walked are entered
+    /// from.
+    pub(super) reached: ReachedScopes,
 }
 
 impl WalkFlow {

@@ -382,6 +382,29 @@ pub(crate) fn record_scope_snapshot(offset: u32, scope: &ScopeState) {
     });
 }
 
+/// Run `walk`, which records the scopes inside a closure or class body, and
+/// have a lookup from `offset` on, just past the body, read what it read
+/// before.
+pub(crate) fn keep_scope_from(offset: u32, walk: impl FnOnce()) {
+    let kept = if snapshot_recording_suspended() {
+        None
+    } else {
+        DIAGNOSTIC_SCOPE.with(|cell| {
+            let borrow = cell.borrow();
+            let (_, snapshot) = borrow.as_ref()?.range(..=offset).next_back()?;
+            Some(snapshot.clone())
+        })
+    };
+    walk();
+    if let Some(kept) = kept {
+        DIAGNOSTIC_SCOPE.with(|cell| {
+            if let Some(map) = cell.borrow_mut().as_mut() {
+                map.insert(offset, kept);
+            }
+        });
+    }
+}
+
 /// Record the scope an expression node is evaluated on, at the node's
 /// start offset.
 ///

@@ -315,13 +315,6 @@ pub(crate) fn process_assignment_expr<'b>(
             return;
         }
 
-        if !assignment.operator.is_assign() {
-            // Compound assignment: $x op= expr.
-            // The type depends on the operator.
-            process_compound_assignment(assignment, scope, ctx, Some(&expr_types));
-            return;
-        }
-
         // Chain assignments: `$a = $b = expr` — the RHS is itself an
         // assignment expression, possibly parenthesized (`$a = ($b =
         // expr)`).  Process it first so that the inner variable (`$b`)
@@ -333,6 +326,13 @@ pub(crate) fn process_assignment_expr<'b>(
             process_assignment_expr(assignment.rhs, scope, ctx);
             let value = assignment_value_after_write(assignment.rhs, scope, ctx);
             expr_types.insert(crate::parser::unwrap_parens(assignment.rhs), value);
+        }
+
+        if !assignment.operator.is_assign() {
+            // Compound assignment: $x op= expr.
+            // The type depends on the operator.
+            process_compound_assignment(assignment, scope, ctx, Some(&expr_types));
+            return;
         }
 
         // Reference assignment: `$r = &$a;` / `$e = &$b['k'];`
@@ -638,6 +638,7 @@ fn ternary_arm_implications<'b>(
     };
     let then_expr = conditional.then?;
     let mut before = scope.clone();
+    let _pause = ctx.flow.reached.pause();
     let condition = process_condition(conditional.condition, &mut before, ctx);
     let arm = |arm_scope: &ScopeState, expr: &'b Expression<'b>| {
         if arm_scope.unreachable {
@@ -1270,7 +1271,7 @@ pub(crate) fn process_compound_assignment<'b>(
             [] => resolve_rhs_with_scope(assignment.lhs, scope, ctx),
             existing => existing.to_vec(),
         };
-        let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+        let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
         // `$x ??= throw …` on a value that is always `null` always throws,
         // so nothing runs past it.
         let always_null =
@@ -1297,7 +1298,7 @@ pub(crate) fn process_compound_assignment<'b>(
     let Some(result_type) = compound_assignment_result(
         &assignment.operator,
         || scope.get(&var_name).to_vec(),
-        || resolve_rhs_with_scope(assignment.rhs, scope, ctx),
+        || resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types),
     ) else {
         return;
     };

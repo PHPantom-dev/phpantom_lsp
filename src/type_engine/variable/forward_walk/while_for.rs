@@ -20,8 +20,6 @@ pub(crate) fn process_while<'b>(
     // it held: `while (($line = fgets($h)) !== false)` assigns `$line` and
     // strips the sentinel from it in one go, and `while (preg_match(...,
     // $matches))` seeds `$matches` for the body to read.
-    let mut head_closures = HeadClosures::new(std::iter::once(while_stmt.condition), ctx);
-    head_closures.evaluated(while_stmt.condition, scope);
     let entry = process_condition(while_stmt.condition, scope, ctx);
     *scope = entry.truthy(ctx).clone();
 
@@ -66,13 +64,11 @@ pub(crate) fn process_while<'b>(
             if point != LoopSeedPoint::Entry {
                 return;
             }
-            head_closures.evaluated(while_stmt.condition, next_scope);
             let entry = process_condition(while_stmt.condition, next_scope, ctx);
             *next_scope = entry.truthy(ctx).clone();
         },
     );
     let exits = exit_frame.pop();
-    head_closures.walk(ctx);
 
     // When the cursor is inside the loop body (completion path), keep
     // the scope with condition narrowing applied.  The post-loop
@@ -86,10 +82,11 @@ pub(crate) fn process_while<'b>(
     // the first test or on the one after an iteration: `while ($a) { $a =
     // $a->parent; }` leaves `$a` null.  The test after the last iteration
     // is the same expression at the same offsets, and what the walk
-    // recorded there (diagnostic snapshots, the scope at a cursor) already
-    // describes every time it runs.
+    // recorded there (diagnostic snapshots, the scope at a cursor, the
+    // scopes its closures capture) already describes every time it runs.
     let mut exited = {
         let _suspend = suspend_snapshot_recording();
+        let _pause = ctx.flow.reached.pause();
         let retest_ctx = ctx.with_cursor_offset(u32::MAX);
         forget_condition_calls(while_stmt.condition, scope);
         let retest = process_condition(while_stmt.condition, scope, &retest_ctx);
@@ -142,17 +139,14 @@ pub(crate) fn process_for<'b>(
 ) {
     // Process initializer expressions (e.g. `$i = 0`).
     for init_expr in for_stmt.initializations.iter() {
-        process_expr_and_closures(init_expr, scope, ctx);
+        process_assignment_expr(init_expr, scope, ctx);
     }
 
     // Process condition assignments (e.g. `for (; $x = nextItem(); )`),
     // the narrowing a clause's `&&` / `||` chain proves for its own later
     // operands (`for (; $n && $n->next(); )`), and pass-by-ref in
     // conditions (e.g. `for (; preg_match(..., $m); )`).
-    let mut head_closures = HeadClosures::new(for_stmt.conditions.iter().copied(), ctx);
-    let entry = process_for_conditions(for_stmt, scope, ctx, |clause, scope| {
-        head_closures.evaluated(clause, scope)
-    });
+    let entry = process_for_conditions(for_stmt, scope, ctx);
 
     let pre_loop_scope = scope.clone();
     let always_enters = for_condition_holds_on_entry(for_stmt, scope, ctx);
@@ -207,9 +201,7 @@ pub(crate) fn process_for<'b>(
                 process_for_updates(for_stmt, next_scope, ctx);
             }
             LoopSeedPoint::Entry => {
-                let entry = process_for_conditions(for_stmt, next_scope, ctx, |clause, scope| {
-                    head_closures.evaluated(clause, scope)
-                });
+                let entry = process_for_conditions(for_stmt, next_scope, ctx);
                 if let Some(entry) = entry {
                     *next_scope = entry.truthy(ctx).clone();
                 }
@@ -217,7 +209,6 @@ pub(crate) fn process_for<'b>(
         },
     );
     let exits = exit_frame.pop();
-    head_closures.walk(ctx);
 
     // Record a snapshot at each increment expression so that member
     // accesses in the update clause (e.g. `$p = $p->next()`, also on the
@@ -243,7 +234,7 @@ pub(crate) fn process_for<'b>(
     // check that follows the update clause, so the reassignments the update
     // clause makes are part of the post-loop state.
     for increment in for_stmt.increments.iter() {
-        process_expr_and_closures(increment, scope, ctx);
+        process_assignment_expr(increment, scope, ctx);
     }
 
     // The loop leaves when its last condition clause fails (the earlier
@@ -254,11 +245,12 @@ pub(crate) fn process_for<'b>(
     if let Some(entry) = entry {
         let mut exited = {
             let _suspend = suspend_snapshot_recording();
+            let _pause = ctx.flow.reached.pause();
             let retest_ctx = ctx.with_cursor_offset(u32::MAX);
             for cond_expr in for_stmt.conditions.iter() {
                 forget_condition_calls(cond_expr, scope);
             }
-            match process_for_conditions(for_stmt, scope, &retest_ctx, |_, _| {}) {
+            match process_for_conditions(for_stmt, scope, &retest_ctx) {
                 Some(retest) => retest.falsey(&retest_ctx).clone(),
                 None => scope.clone(),
             }
@@ -291,18 +283,15 @@ pub(crate) fn process_for<'b>(
 ///
 /// A snapshot at each clause lets member accesses in it (which live on the
 /// `for` line, before any body statement) see the variables bound by the
-/// init clause and by the clauses before it.  `evaluating` is handed each
-/// clause with that same scope.
+/// init clause and by the clauses before it.
 fn process_for_conditions<'b>(
     for_stmt: &'b For<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    mut evaluating: impl FnMut(&'b Expression<'b>, &ScopeState),
 ) -> Option<Condition<'b>> {
     let mut last = None;
     for cond_expr in for_stmt.conditions.iter() {
         record_scope_snapshot(cond_expr.span().start.offset, scope);
-        evaluating(cond_expr, scope);
         last = Some(process_condition(cond_expr, scope, ctx));
     }
     last
@@ -399,10 +388,7 @@ pub(crate) fn process_do_while<'b>(
     // where it failed: `do { $a = getA(); } while ($a !== null);` leaves
     // `$a` null.
     forget_condition_calls(dw.condition, scope);
-    let mut head_closures = HeadClosures::new(std::iter::once(dw.condition), ctx);
-    head_closures.evaluated(dw.condition, scope);
     let exit = process_condition(dw.condition, scope, ctx);
-    head_closures.walk(ctx);
     *scope = exit.falsey(ctx).clone();
 
     // A `break` leaves without re-testing the condition, so its state

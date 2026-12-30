@@ -260,7 +260,10 @@ pub(crate) fn eager_callback_arguments<'a>(
         array = inner.expression;
     }
     crate::parser::array_literal_elements(array)?;
-    if !contains_eager_callback(argument) {
+    // Most eager-load lists contain only names. Avoid resolving their
+    // receiver or constructing contextual entries when there is no callback
+    // to type.
+    if !holds_closure_literal(argument) {
         return None;
     }
     let scope_resolver = |name: &str| scope.locals.get_named(name).cloned().unwrap_or_default();
@@ -317,21 +320,6 @@ pub(crate) fn eager_callback_arguments<'a>(
     let mut entries = Vec::new();
     collect_eager_arguments(argument, None, &receivers, &var_ctx, &mut entries);
     Some(entries)
-}
-
-// Most eager-load lists contain only names. Avoid resolving their receiver
-// or constructing contextual entries when there is no callback to type.
-fn contains_eager_callback(expression: &Expression<'_>) -> bool {
-    match expression {
-        Expression::Closure(_) | Expression::ArrowFunction(_) => true,
-        Expression::Parenthesized(inner) => contains_eager_callback(inner.expression),
-        _ => crate::parser::array_literal_elements(expression).is_some_and(|elements| {
-            elements
-                .iter()
-                .filter_map(crate::parser::array_element_value)
-                .any(contains_eager_callback)
-        }),
-    }
 }
 
 fn collect_eager_arguments<'a>(

@@ -314,9 +314,8 @@ fn walk_top_level_block<'b>(
                 if stmt.span().start.offset <= last_target {
                     diag_ctx.mark_walked(stmt.span());
                     record_scope_snapshot(stmt.span().start.offset, top_level_scope);
-                    let pre_stmt_scope = top_level_scope.clone();
                     process_statement(stmt, top_level_scope, &ctx);
-                    walk_closures_in_statement(stmt, &pre_stmt_scope, &ctx);
+                    walk_closures_in_statement(stmt, &ctx);
                     record_scope_snapshot(stmt.span().end.offset, top_level_scope);
                 }
                 if diag_ctx.wants(stmt.span()) {
@@ -337,9 +336,8 @@ fn walk_top_level_block<'b>(
                 }
                 diag_ctx.mark_walked(stmt.span());
                 record_scope_snapshot(stmt.span().start.offset, top_level_scope);
-                let pre_stmt_scope = top_level_scope.clone();
                 process_statement(stmt, top_level_scope, &ctx);
-                walk_closures_in_statement(stmt, &pre_stmt_scope, &ctx);
+                walk_closures_in_statement(stmt, &ctx);
                 record_scope_snapshot(stmt.span().end.offset, top_level_scope);
             }
         }
@@ -466,13 +464,10 @@ fn walk_property_hook_bodies(
             PropertyHookConcreteBody::Block(block) => {
                 walk_body_for_diagnostics(block.statements.iter(), &mut scope, &ctx);
             }
-            // A one-line hook holds a single expression with nothing to
-            // assign into the scope, so the snapshot above already
-            // describes every point in it — except inside a closure
-            // embedded in that expression, whose parameters need their
-            // own snapshot.
+            // Walked the way an arrow function's body is.
             PropertyHookConcreteBody::Expression(expr_body) => {
-                walk_closures_in_expr(expr_body.expression, &scope, &ctx, None);
+                process_assignment_expr(expr_body.expression, &mut scope, &ctx);
+                walk_closures_in_expr(expr_body.expression, &ctx, None);
             }
         }
     }

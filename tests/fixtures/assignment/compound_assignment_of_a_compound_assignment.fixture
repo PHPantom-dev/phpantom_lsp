@@ -1,0 +1,13 @@
+// test: the target of an assignment behind a compound one is written, and counted once
+// feature: hover
+// expect: array{4, 3}
+---
+<?php
+
+function test(): void {
+    $a = 1;
+    $b = 2;
+    $a += $b += 1;
+    $r = [$a, $b];
+    $<>r;
+}

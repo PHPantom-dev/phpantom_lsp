@@ -615,9 +615,12 @@ fn forget_writable_property_reads_in_closure(
 /// `Closure::call()` runs the closure with `$this` bound to its first
 /// argument, so the closure captures that instead of the enclosing
 /// `$this`, along with nothing recorded against the old one.  `bindTo()`
-/// gives it a scope to run in later.
+/// gives it a scope to run in later.  What it is bound to is read off
+/// `call_scope`, the scope `call` is evaluated on, and `outer` is the one
+/// the closure is created on.
 pub(crate) fn closure_receiver_scope(
     call: &Call<'_>,
+    call_scope: &ScopeState,
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<(ScopeState, ClosureRun)> {
@@ -628,14 +631,14 @@ pub(crate) fn closure_receiver_scope(
         return None;
     };
     if !bytes_to_str(ident.value).eq_ignore_ascii_case("call") {
-        return closure_bind_scope(call, mc.object, outer, ctx)
+        return closure_bind_scope(call, mc.object, call_scope, outer, ctx)
             .map(|scope| (scope, ClosureRun::Later));
     }
     if !is_bindable_closure(crate::parser::unwrap_parens(mc.object)) {
         return None;
     }
     let new_this = mc.argument_list.arguments.first()?.value();
-    let bound = resolve_rhs_with_scope(new_this, outer, ctx);
+    let bound = resolve_rhs_with_scope(new_this, call_scope, ctx);
     if bound.is_empty() {
         return None;
     }
@@ -647,10 +650,11 @@ pub(crate) fn closure_receiver_scope(
 fn closure_bind_scope(
     call: &Call<'_>,
     literal: &Expression<'_>,
+    call_scope: &ScopeState,
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ScopeState> {
-    let bound = with_resolution_ctx(outer, ctx, |rctx| {
+    let bound = with_resolution_ctx(call_scope, ctx, |rctx| {
         crate::type_engine::variable::closure_resolution::closure_bind_scope_of(call, literal, rctx)
     })?;
     let mut scope = outer.clone();
@@ -659,15 +663,17 @@ fn closure_bind_scope(
 }
 
 /// The scope to enter the closure `literal`, argument `arg_idx` of `call`,
-/// from when the call binds it.
-pub(crate) fn closure_argument_scope(
+/// from when the call binds it (see [`closure_receiver_scope`] for the two
+/// scopes).
+fn closure_argument_scope(
     call: &Call<'_>,
     arg_idx: usize,
     literal: &Expression<'_>,
+    call_scope: &ScopeState,
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ScopeState> {
-    if let Some(scope) = closure_bind_scope(call, literal, outer, ctx) {
+    if let Some(scope) = closure_bind_scope(call, literal, call_scope, outer, ctx) {
         return Some(scope);
     }
     if !matches!(
@@ -676,7 +682,7 @@ pub(crate) fn closure_argument_scope(
     ) {
         return None;
     }
-    let bound = closure_this_argument_types(call, arg_idx, outer, ctx)?;
+    let bound = closure_this_argument_types(call, arg_idx, call_scope, ctx)?;
     if is_bindable_closure(literal) {
         return Some(rebind_this(outer, bound));
     }
@@ -786,7 +792,8 @@ pub(crate) fn rebind_this(outer: &ScopeState, bound: Vec<ResolvedType>) -> Scope
     scope
 }
 
-/// Try to enter a closure or arrow function if the cursor is inside one.
+/// Enter the closure or arrow function holding the cursor in one of `stmt`'s
+/// own expressions, which [`process_statement`] has just evaluated.
 ///
 /// Returns `true` if the cursor was inside a closure and the scope was
 /// updated accordingly.
@@ -795,84 +802,10 @@ pub(crate) fn try_enter_closure<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
-    if let Statement::Expression(expr_stmt) = stmt {
-        return try_enter_closure_expr(expr_stmt.expression, scope, ctx, None);
-    }
-    if let Statement::Return(ret) = stmt
-        && let Some(val) = ret.value
-    {
-        return try_enter_closure_expr(val, scope, ctx, None);
-    }
-    // Closures/arrow functions can appear inside if/switch
-    // conditions (e.g. `if (array_any($items, fn($x) => $x->...))`).
-    // Recurse into these condition expressions so the forward walker
-    // can enter the closure scope.
-    if let Statement::If(if_stmt) = stmt {
-        if try_enter_closure_expr(if_stmt.condition, scope, ctx, None) {
-            return true;
-        }
-        // Also check elseif conditions for closures.
-        match &if_stmt.body {
-            IfBody::Statement(body) => {
-                for ei in body.else_if_clauses.iter() {
-                    if try_enter_closure_expr(ei.condition, scope, ctx, None) {
-                        return true;
-                    }
-                }
-            }
-            IfBody::ColonDelimited(body) => {
-                for ei in body.else_if_clauses.iter() {
-                    if try_enter_closure_expr(ei.condition, scope, ctx, None) {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    if let Statement::Switch(switch) = stmt {
-        if try_enter_closure_expr(switch.expression, scope, ctx, None) {
-            return true;
-        }
-        for case in switch.body.cases().iter() {
-            if let Some(cond) = case.expression()
-                && try_enter_closure_expr(cond, scope, ctx, None)
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Enter the closure holding the cursor in the part of `stmt` that runs
-/// after something else in it: a loop's head, or an echoed value.
-///
-/// Such a closure captures what ran before it (`do { $n = next(); } while
-/// (check(fn() => $n->ok()));`), so `scope` is the one the walk of `stmt`
-/// reached the cursor with, where [`try_enter_closure`] takes the scope
-/// before the statement.
-pub(crate) fn try_enter_closure_from_reached_scope<'b>(
-    stmt: &'b Statement<'b>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) -> bool {
-    let mut enter = |expr: &'b Expression<'b>| {
-        span_holds_cursor(expr, ctx) && try_enter_closure_expr(expr, scope, ctx, None)
-    };
-    match stmt {
-        Statement::While(while_stmt) => enter(while_stmt.condition),
-        Statement::DoWhile(do_while) => enter(do_while.condition),
-        Statement::Foreach(foreach) => enter(foreach.expression),
-        Statement::For(for_stmt) => for_stmt
-            .initializations
-            .iter()
-            .chain(for_stmt.conditions.iter())
-            .chain(for_stmt.increments.iter())
-            .any(|part| enter(part)),
-        Statement::Echo(echo) => echo.values.iter().any(|value| enter(value)),
-        Statement::EchoTag(echo) => echo.values.iter().any(|value| enter(value)),
-        _ => false,
-    }
+    own_expressions(stmt)
+        .into_iter()
+        .find(|expr| span_holds_cursor(expr, ctx))
+        .is_some_and(|expr| try_enter_closure_expr(expr, scope, ctx, None))
 }
 
 /// Whether the cursor sits inside `closure`'s body.
@@ -990,76 +923,108 @@ fn enter_arrow_function_body<'b>(
     );
     let reached = at_cursor.take().unwrap_or(walked);
     // A closure nested in the body (an argument of a call inside it, say)
-    // that holds the cursor has a scope of its own, entered from the scope
-    // the walk reached it with.
-    let mut nested = reached.clone();
-    *scope = if try_enter_closure_expr(arrow.expression, &mut nested, ctx, None) {
-        nested
-    } else {
-        reached
-    };
+    // that holds the cursor has a scope of its own.
+    if !try_enter_closure_expr(arrow.expression, scope, ctx, None) {
+        *scope = reached;
+    }
 }
 
-/// Enter the closure holding the cursor among `call`'s arguments, with the
-/// parameter types the callee's signature gives it.
-fn try_enter_closure_in_call_args<'b>(
-    call: &'b Call<'b>,
+/// How the body of a closure handed to a call is entered.
+pub(super) struct ClosureArgumentEntry {
+    /// The parameter types the callee's signature gives it.
+    inferred: Vec<PhpType>,
+    /// The scope it is entered from, when the call binds it to another.
+    pub(super) bound: Option<ScopeState>,
+    pub(super) run: ClosureRun,
+}
+
+impl ClosureArgumentEntry {
+    pub(super) fn inferred_params(&self) -> Option<&[PhpType]> {
+        (!self.inferred.is_empty()).then_some(self.inferred.as_slice())
+    }
+}
+
+/// How the closure `argument` of `call` is entered: the call is evaluated on
+/// `call_scope`, and the closure is created on `reached`.
+pub(super) fn closure_argument_entry(
+    argument: ClosureArgument<'_, '_>,
+    call: &Call<'_>,
+    call_scope: &ScopeState,
+    reached: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> ClosureArgumentEntry {
+    let ClosureArgument {
+        literal,
+        index,
+        selector,
+    } = argument;
+    ClosureArgumentEntry {
+        inferred: infer_callable_params_for_call(call, index, call_scope, ctx),
+        bound: closure_argument_scope(call, index, literal, call_scope, reached, ctx),
+        run: closure_argument_run(call, selector, literal, reached, ctx),
+    }
+}
+
+/// Enter the closure holding the cursor among the arguments of `call`,
+/// evaluated on `call_scope`, with the parameter types the callee's
+/// signature gives it.  The counterpart of the diagnostic walk's
+/// `walk_closures_in_call_args`.
+fn try_enter_closure_in_call_args(
+    call: &Call<'_>,
+    call_scope: Option<&ScopeState>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
-    // Check if any argument is a closure containing the cursor.
-    // Infer callable parameter types from the function/method
-    // signature so closure params get generic-substituted types
-    // (mirroring the diagnostic path's walk_closures_in_call).
-    let args = match call {
-        Call::Function(fc) => &fc.argument_list,
-        Call::Method(mc) => &mc.argument_list,
-        Call::NullSafeMethod(mc) => &mc.argument_list,
-        Call::StaticMethod(sc) => &sc.argument_list,
-    };
     let mut next_positional = 0;
-    for (arg_idx, arg) in args.arguments.iter().enumerate() {
+    for (arg_idx, arg) in call.get_argument_list().arguments.iter().enumerate() {
         let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-        if let Some(entries) = crate::laravel::eager_callback_arguments(call, arg_idx, scope, ctx) {
-            for entry in entries {
-                if try_enter_closure_expr(entry.expression, scope, ctx, Some(&entry.parameters)) {
-                    return true;
-                }
-            }
+        if !span_holds_cursor(arg_expr, ctx) {
             continue;
         }
-        let inferred = infer_callable_params_for_call(call, arg_idx, scope, ctx);
-        let inferred_opt = if inferred.is_empty() {
-            None
-        } else {
-            Some(inferred.as_slice())
+        let Some(call_scope) = call_scope else {
+            return try_enter_closure_expr(arg_expr, scope, ctx, None);
         };
-        let arg_span = arg_expr.span();
-        let holds_cursor =
-            ctx.cursor_offset >= arg_span.start.offset && ctx.cursor_offset <= arg_span.end.offset;
-        let run = if holds_cursor {
-            closure_argument_run(call, &selector, arg_expr, scope, ctx)
-        } else {
-            ClosureRun::Later
-        };
-        if holds_cursor
-            && let Some(mut rebound) = closure_argument_scope(call, arg_idx, arg_expr, scope, ctx)
+        if let Some(entries) =
+            crate::laravel::eager_callback_arguments(call, arg_idx, call_scope, ctx)
         {
-            if try_enter_closure_literal(arg_expr, &mut rebound, ctx, inferred_opt, run) {
-                *scope = rebound;
-                return true;
-            }
-            continue;
+            return entries.into_iter().any(|entry| {
+                try_enter_closure_expr(entry.expression, scope, ctx, Some(&entry.parameters))
+            });
         }
-        if try_enter_closure_literal(arg_expr, scope, ctx, inferred_opt, run) {
-            return true;
+        if !matches!(
+            arg_expr,
+            Expression::Closure(_) | Expression::ArrowFunction(_)
+        ) {
+            return try_enter_closure_expr(arg_expr, scope, ctx, None);
         }
+        let Some(reached) = ctx.flow.reached.take(arg_expr) else {
+            return false;
+        };
+        let argument = ClosureArgument {
+            literal: arg_expr,
+            index: arg_idx,
+            selector: &selector,
+        };
+        let mut entry = closure_argument_entry(argument, call, call_scope, &reached, ctx);
+        let outer = entry.bound.take().unwrap_or(reached);
+        return try_enter_closure_literal(
+            arg_expr,
+            outer,
+            scope,
+            ctx,
+            entry.inferred_params(),
+            entry.run,
+        );
     }
     false
 }
 
-/// Recursively search an expression for a closure/arrow function
-/// containing the cursor.
+/// Recursively search an expression the walk has evaluated for a
+/// closure/arrow function containing the cursor, and leave the scope at the
+/// cursor in `scope` when there is one.
+///
+/// The closure is entered from the scope the expression walk reached it on
+/// (see [`ReachedScopes`]).
 ///
 /// The last sub-expression searched (a call's receiver, a property
 /// access's object) is followed in a loop rather than by recursion, so a
@@ -1068,132 +1033,46 @@ pub(crate) fn try_enter_closure_expr<'b>(
     mut expr: &'b Expression<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    mut inferred_params: Option<&[PhpType]>,
+    inferred_params: Option<&[PhpType]>,
 ) -> bool {
     loop {
-        match expr {
+        expr = match expr {
             Expression::Closure(_) | Expression::ArrowFunction(_) => {
-                return try_enter_closure_literal(
-                    expr,
-                    scope,
-                    ctx,
-                    inferred_params,
-                    ClosureRun::Later,
-                );
+                return ctx.flow.reached.take(expr).is_some_and(|reached| {
+                    try_enter_closure_literal(
+                        expr,
+                        reached,
+                        scope,
+                        ctx,
+                        inferred_params,
+                        ClosureRun::Later,
+                    )
+                });
             }
             // Recurse into sub-expressions that might contain closures.
-            Expression::Parenthesized(inner) => {
-                expr = inner.expression;
-                inferred_params = None;
-                continue;
-            }
-            Expression::Assignment(assignment) => {
-                // A closure the cursor sits in has to be written on the
-                // right-hand side, and only then is processing the assignment
-                // first (so the left-hand side is in scope for it) worth
-                // anything.  Every other cursor position would apply the
-                // assignment a second time — `process_statement` walks it too
-                // — and `$x = $x->format()` would resolve against the string
-                // the first pass already stored rather than the object.
-                let rhs_span = assignment.rhs.span();
-                if ctx.cursor_offset < rhs_span.start.offset
-                    || ctx.cursor_offset > rhs_span.end.offset
-                {
-                    return false;
-                }
-                // The same goes for a right-hand side the cursor sits in
-                // that holds no closure: its writes (`[$j => $j++]`) must
-                // land once, when `process_statement` walks it.
-                let mut entered = scope.clone();
-                process_assignment_expr(expr, &mut entered, ctx);
-                if try_enter_closure_expr(assignment.rhs, &mut entered, ctx, None) {
-                    *scope = entered;
-                    return true;
-                }
-                return false;
-            }
+            Expression::Parenthesized(inner) => inner.expression,
+            Expression::Assignment(assignment) => assignment.rhs,
             Expression::Call(call) => {
-                if let Call::Method(mc) = call
-                    && let Some((mut call_scope, run)) = closure_receiver_scope(call, scope, ctx)
-                    && try_enter_closure_literal(
-                        crate::parser::unwrap_parens(mc.object),
-                        &mut call_scope,
-                        ctx,
-                        None,
-                        run,
-                    )
+                let call_scope = ctx.flow.reached.take(call);
+                if let Some(call_scope) = &call_scope
+                    && let Some(entered) = try_enter_called_closure(call, call_scope, scope, ctx)
                 {
-                    *scope = call_scope;
-                    return true;
+                    return entered;
                 }
-                // An immediately invoked closure (`(function () { … })()`) is
-                // the callee itself, and its parameters receive the call's
-                // arguments.
-                if let Call::Function(fc) = call {
-                    let entered = match crate::parser::invoked_closure_literal(fc.function) {
-                        Some(Expression::Closure(closure))
-                            if closure_body_holds_cursor(closure, ctx) =>
-                        {
-                            let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
-                            try_enter_closure_body(
-                                closure,
-                                scope,
-                                ctx,
-                                Some(&args),
-                                ClosureRun::Here,
-                            )
-                        }
-                        Some(Expression::Closure(_)) => false,
-                        Some(literal @ Expression::ArrowFunction(arrow))
-                            if arrow_body_holds_cursor(arrow, ctx) =>
-                        {
-                            let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
-                            try_enter_closure_literal(
-                                literal,
-                                scope,
-                                ctx,
-                                Some(&args),
-                                ClosureRun::Here,
-                            )
-                        }
-                        _ => try_enter_closure_expr(
-                            crate::parser::unwrap_parens(fc.function),
-                            scope,
-                            ctx,
-                            None,
-                        ),
-                    };
-                    if entered {
-                        return true;
-                    }
-                }
-                if try_enter_closure_in_call_args(call, scope, ctx) {
+                if try_enter_closure_in_call_args(call, call_scope.as_ref(), scope, ctx) {
                     return true;
                 }
                 // A closure passed to an earlier call in a chain
                 // (`$a->with(function () { … })->run()`) sits in the receiver.
-                expr = match call {
+                match call {
+                    Call::Function(fc) => fc.function,
                     Call::Method(mc) => mc.object,
                     Call::NullSafeMethod(mc) => mc.object,
                     Call::StaticMethod(sc) => sc.class,
-                    Call::Function(_) => return false,
-                };
-                inferred_params = None;
-                continue;
+                }
             }
-            Expression::Access(access) => match access {
-                Access::Property(pa) => {
-                    expr = pa.object;
-                    inferred_params = None;
-                    continue;
-                }
-                Access::NullSafeProperty(pa) => {
-                    expr = pa.object;
-                    inferred_params = None;
-                    continue;
-                }
-                _ => {}
-            },
+            Expression::Access(Access::Property(pa)) => pa.object,
+            Expression::Access(Access::NullSafeProperty(pa)) => pa.object,
             Expression::Array(Array { elements, .. })
             | Expression::LegacyArray(LegacyArray { elements, .. }) => {
                 return elements.iter().any(|elem| {
@@ -1223,73 +1102,59 @@ pub(crate) fn try_enter_closure_expr<'b>(
                         .any(|arg| try_enter_closure_expr(arg, scope, ctx, None))
                 });
             }
-            Expression::UnaryPrefix(prefix) => {
-                expr = prefix.operand;
-                inferred_params = None;
-                continue;
+            Expression::UnaryPrefix(prefix) => prefix.operand,
+            Expression::Throw(throw) => throw.exception,
+            Expression::Clone(clone) => clone.object,
+            Expression::Yield(Yield::Value(value)) => match value.value {
+                Some(value) => value,
+                None => return false,
+            },
+            Expression::Yield(Yield::Pair(pair)) => {
+                if span_holds_cursor(pair.key, ctx) {
+                    pair.key
+                } else {
+                    pair.value
+                }
             }
-            Expression::Throw(throw) => {
-                expr = throw.exception;
-                inferred_params = None;
-                continue;
-            }
-            Expression::Clone(clone) => {
-                expr = clone.object;
-                inferred_params = None;
-                continue;
-            }
-            Expression::Yield(r#yield) => {
-                expr = match r#yield {
-                    Yield::Value(value) => match value.value {
-                        Some(value) => value,
-                        None => return false,
-                    },
-                    Yield::Pair(pair) => {
-                        if try_enter_closure_expr(pair.key, scope, ctx, None) {
-                            return true;
-                        }
-                        pair.value
-                    }
-                    Yield::From(from) => from.iterator,
-                };
-                inferred_params = None;
-                continue;
-            }
+            Expression::Yield(Yield::From(from)) => from.iterator,
+            Expression::Pipe(pipe) if span_holds_cursor(pipe.input, ctx) => pipe.input,
             // A closure literal on the right of `|>` receives the piped
-            // value.
+            // value, and `$x |> f(?, fn ($v) => …)` hands the closure what
+            // the call `f($x, fn ($v) => …)` would.
             Expression::Pipe(pipe) => {
-                if try_enter_closure_expr(pipe.input, scope, ctx, None) {
-                    return true;
+                if let Some(pipe_scope) = ctx.flow.reached.take(pipe) {
+                    if let Some(literal) = crate::parser::invoked_closure_literal(pipe.callable) {
+                        let piped = [handed_value_type(pipe.input, &pipe_scope, ctx)];
+                        return ctx.flow.reached.take(literal).is_some_and(|reached| {
+                            try_enter_closure_literal(
+                                literal,
+                                reached,
+                                scope,
+                                ctx,
+                                Some(&piped),
+                                ClosureRun::DuringCall,
+                            )
+                        });
+                    }
+                    if let Expression::PartialApplication(pa) =
+                        crate::parser::unwrap_parens(pipe.callable)
+                        && crate::call_args::with_piped_call(pa, pipe.input, |call| {
+                            try_enter_closure_in_call_args(call, Some(&pipe_scope), scope, ctx)
+                        })
+                    {
+                        return true;
+                    }
                 }
-                let literal = crate::parser::invoked_closure_literal(pipe.callable);
-                let holds_cursor = match literal {
-                    Some(Expression::Closure(closure)) => closure_body_holds_cursor(closure, ctx),
-                    Some(Expression::ArrowFunction(arrow)) => arrow_body_holds_cursor(arrow, ctx),
-                    _ => false,
+                pipe.callable
+            }
+            Expression::CompositeString(_) | Expression::Construct(_) => {
+                let Some(part) = string_or_construct_operands(expr)
+                    .into_iter()
+                    .find(|part| span_holds_cursor(part, ctx))
+                else {
+                    return false;
                 };
-                if let Some(literal) = literal.filter(|_| holds_cursor) {
-                    let piped = [handed_value_type(pipe.input, scope, ctx)];
-                    return try_enter_closure_literal(
-                        literal,
-                        scope,
-                        ctx,
-                        Some(&piped),
-                        ClosureRun::DuringCall,
-                    );
-                }
-                // `$x |> f(?, fn ($v) => …)` hands the closure what the call
-                // `f($x, fn ($v) => …)` would.
-                if let Expression::PartialApplication(pa) =
-                    crate::parser::unwrap_parens(pipe.callable)
-                    && crate::call_args::with_piped_call(pa, pipe.input, |call| {
-                        try_enter_closure_in_call_args(call, scope, ctx)
-                    })
-                {
-                    return true;
-                }
-                expr = pipe.callable;
-                inferred_params = None;
-                continue;
+                part
             }
             // With no value for its placeholders, a partial application's
             // closures are entered without parameter types.
@@ -1303,56 +1168,35 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 {
                     return true;
                 }
-                expr = match pa {
-                    PartialApplication::Function(fa) => fa.function,
-                    PartialApplication::Method(ma) => ma.object,
-                    PartialApplication::StaticMethod(sma) => sma.class,
-                };
-                inferred_params = None;
-                continue;
+                partial_application_receiver(pa)
             }
             // The immediately indexed dispatch table
             // (`['a' => fn (X $x) => …][$name]`) writes its closures inside
             // the subscripted expression, so both halves are searched.
             Expression::ArrayAccess(aa) => {
-                if try_enter_closure_expr(aa.array, scope, ctx, None) {
-                    return true;
-                }
-                expr = aa.index;
-                inferred_params = None;
-                continue;
-            }
-            // A closure in a ternary branch, a `match` arm, or the right
-            // operand of `&&` / `||` is entered from the scope that branch
-            // runs under, as the diagnostic walk's `walk_closures_in_branch`
-            // does.
-            Expression::Conditional(cond) => {
-                if span_holds_cursor(cond.condition, ctx) {
-                    expr = cond.condition;
-                } else if let Some(then_expr) = cond.then.filter(|e| span_holds_cursor(e, ctx)) {
-                    return try_enter_closure_in_branch(then_expr, scope, ctx, |s| {
-                        apply_condition_narrowing(cond.condition, s, ctx);
-                    });
+                if span_holds_cursor(aa.index, ctx) {
+                    aa.index
                 } else {
-                    return try_enter_closure_in_branch(cond.r#else, scope, ctx, |s| {
-                        apply_condition_narrowing_inverse(cond.condition, s, ctx);
-                    });
+                    aa.array
                 }
-                inferred_params = None;
-                continue;
+            }
+            Expression::Conditional(cond) => {
+                if span_holds_cursor(cond.r#else, ctx) {
+                    cond.r#else
+                } else if let Some(then_expr) = cond.then.filter(|e| span_holds_cursor(e, ctx)) {
+                    then_expr
+                } else {
+                    cond.condition
+                }
             }
             Expression::Match(m) => {
-                if span_holds_cursor(m.expression, ctx) {
-                    expr = m.expression;
-                    inferred_params = None;
-                    continue;
-                }
                 let Some(arm) = m
                     .arms
                     .iter()
                     .find(|arm| span_holds_cursor_in(arm.span(), ctx))
                 else {
-                    return false;
+                    expr = m.expression;
+                    continue;
                 };
                 if let MatchArm::Expression(expr_arm) = arm
                     && !span_holds_cursor(expr_arm.expression, ctx)
@@ -1362,58 +1206,85 @@ pub(crate) fn try_enter_closure_expr<'b>(
                         .iter()
                         .any(|condition| try_enter_closure_expr(condition, scope, ctx, None));
                 }
-                return try_enter_closure_in_branch(arm.expression(), scope, ctx, |s| {
-                    apply_match_arm_body_narrowing(m, arm, s, ctx);
-                });
+                arm.expression()
             }
             Expression::Binary(bin) => {
-                if !span_holds_cursor(bin.rhs, ctx) {
-                    expr = bin.lhs;
-                    inferred_params = None;
-                    continue;
+                if span_holds_cursor(bin.rhs, ctx) {
+                    bin.rhs
+                } else {
+                    bin.lhs
                 }
-                return match bin.operator {
-                    BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => {
-                        try_enter_closure_in_branch(bin.rhs, scope, ctx, |s| {
-                            apply_condition_narrowing(bin.lhs, s, ctx);
-                        })
-                    }
-                    BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => {
-                        try_enter_closure_in_branch(bin.rhs, scope, ctx, |s| {
-                            apply_condition_narrowing_inverse(bin.lhs, s, ctx);
-                        })
-                    }
-                    _ => try_enter_closure_expr(bin.rhs, scope, ctx, None),
-                };
             }
-            _ => {}
-        }
-        return false;
+            _ => return false,
+        };
     }
 }
 
-/// Enter `expr` as [`try_enter_closure_expr`] does, except that when it is
-/// a closure or arrow function literal it runs as `run` says.
-fn try_enter_closure_literal<'b>(
-    expr: &'b Expression<'b>,
+/// Enter the closure literal `call` runs on the spot (`(function () { …
+/// })()`) or is made on (`(function () { … })->call($obj)`) when it holds
+/// the cursor, or `None` when the cursor is elsewhere in the call.
+fn try_enter_called_closure(
+    call: &Call<'_>,
+    call_scope: &ScopeState,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<bool> {
+    match call {
+        // The closure is the callee itself, and its parameters receive the
+        // call's arguments.
+        Call::Function(fc) => {
+            let literal = crate::parser::invoked_closure_literal(fc.function)
+                .filter(|literal| span_holds_cursor(literal, ctx))?;
+            let reached = ctx.flow.reached.take(literal)?;
+            let args = immediately_invoked_arg_types(&fc.argument_list, call_scope, ctx);
+            let run = ClosureRun::Here;
+            Some(try_enter_closure_literal(
+                literal,
+                reached,
+                scope,
+                ctx,
+                Some(&args),
+                run,
+            ))
+        }
+        Call::Method(mc) => {
+            let literal = Some(crate::parser::unwrap_parens(mc.object))
+                .filter(|literal| span_holds_cursor(literal, ctx))?;
+            let reached = ctx.flow.reached.take(literal)?;
+            let (outer, run) = closure_receiver_scope(call, call_scope, &reached, ctx)
+                .unwrap_or((reached, ClosureRun::Later));
+            Some(try_enter_closure_literal(
+                literal, outer, scope, ctx, None, run,
+            ))
+        }
+        Call::NullSafeMethod(_) | Call::StaticMethod(_) => None,
+    }
+}
+
+/// Enter the closure or arrow function `literal`, created on `outer`, when
+/// its body holds the cursor, leaving the scope at the cursor in `scope`.
+fn try_enter_closure_literal(
+    literal: &Expression<'_>,
+    mut outer: ScopeState,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
     run: ClosureRun,
 ) -> bool {
-    match expr {
+    let entered = match literal {
         Expression::Closure(closure) => {
-            try_enter_closure_body(closure, scope, ctx, inferred_params, run)
+            try_enter_closure_body(closure, &mut outer, ctx, inferred_params, run)
         }
-        Expression::ArrowFunction(arrow) => {
-            if !arrow_body_holds_cursor(arrow, ctx) {
-                return false;
-            }
-            enter_arrow_function_body(arrow, scope, ctx, inferred_params, run);
+        Expression::ArrowFunction(arrow) if arrow_body_holds_cursor(arrow, ctx) => {
+            enter_arrow_function_body(arrow, &mut outer, ctx, inferred_params, run);
             true
         }
-        _ => try_enter_closure_expr(expr, scope, ctx, inferred_params),
+        _ => false,
+    };
+    if entered {
+        *scope = outer;
     }
+    entered
 }
 
 /// When the closure or arrow function `arg` passed to `call` runs.
@@ -1441,30 +1312,12 @@ pub(crate) fn closure_argument_run(
     }
 }
 
-fn span_holds_cursor(expr: &Expression<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
+pub(super) fn span_holds_cursor(expr: &Expression<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
     span_holds_cursor_in(expr.span(), ctx)
 }
 
 fn span_holds_cursor_in(span: mago_span::Span, ctx: &ForwardWalkCtx<'_>) -> bool {
     ctx.cursor_offset >= span.start.offset && ctx.cursor_offset <= span.end.offset
-}
-
-/// Enter a closure in `branch` from the scope `narrow` leaves, keeping
-/// `scope` untouched when the cursor is in no closure there (the caller
-/// goes on to walk the statement from the unnarrowed scope).
-fn try_enter_closure_in_branch<'b>(
-    branch: &'b Expression<'b>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-    narrow: impl FnOnce(&mut ScopeState),
-) -> bool {
-    let mut branch_scope = scope.clone();
-    narrow(&mut branch_scope);
-    if try_enter_closure_expr(branch, &mut branch_scope, ctx, None) {
-        *scope = branch_scope;
-        return true;
-    }
-    false
 }
 
 /// An expression inside an eager-loading array and its contextual parameters.

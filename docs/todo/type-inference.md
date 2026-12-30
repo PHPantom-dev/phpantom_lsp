@@ -34,10 +34,9 @@ A closure passed to a function's or method's typed callable parameter gets
 its parameter types from it, but `infer_callable_params_for_call`
 (`forward_walk/callable_inference.rs`) only takes a `Call`, so a
 constructor argument gets none. The diagnostic walk passes no call for an
-`Instantiation`'s arguments (`walk_closures_in_call_args` in
-`diagnostic_walk.rs`), and the cursor walk (`try_enter_closure` in
-`forward_walk/closures.rs`) only enters closures among a `Call`'s
-arguments. Completion, hover and diagnostics inside the body all see an
+`Instantiation`'s arguments (`walk_closures_in_expr` in
+`forward_walk/closure_walk.rs`), and neither does the cursor walk
+(`try_enter_closure_expr` in `forward_walk/closures.rs`). Completion, hover and diagnostics inside the body all see an
 untyped parameter. An anonymous class's constructor arguments
 (`walk_closure_in_partial_call_args`) have the same gap.
 
@@ -1335,14 +1334,13 @@ takesCb($c ? fn ($x) => $x : fn ($y) => $y);   // $x and $y: nothing, should be 
 takesClosure($maybe ?? fn ($x) => $x);         // same
 ```
 
-A closure written as a branch of a ternary or a `match` arm is entered
-with the branch's narrowing (05f5ddf00), but `try_enter_closure_in_branch`
-passes `None` for the parameter types
-(`src/type_engine/variable/forward_walk/closures.rs:1309`), so the
-callable type of the parameter the whole expression is passed to is lost.
-The right operand of `??` and `?:` takes the same path without any
-branch handling. Carry the inferred parameter types through into each
-branch, as PHPStan does (89e8a3fb1); a ternary that is not an argument
+A closure written as a branch of a ternary, a `match` arm or an operand of
+`??` is entered from the scope of that branch, but without parameter types:
+`walk_closures_in_call_args` (`forward_walk/closure_walk.rs`) and
+`try_enter_closure_in_call_args` (`forward_walk/closures.rs`) only infer them
+for an argument that is itself a closure literal, and `note_call_reached`
+only keeps the call's scope for one. Carry the inferred parameter types
+through into each branch, as PHPStan does (89e8a3fb1); a ternary that is not an argument
 still gets nothing. PHPStan's `closure-argument-in-ternary-match-coalesce.php`
 is the fixture to port.
 

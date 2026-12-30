@@ -375,6 +375,7 @@ impl<'b> ExprWalk<'b> {
                 array.or(index)
             }
             Expression::Call(call) => {
+                note_call_reached(call, scope, ctx);
                 let evaluated = self.call(expr, call, scope, ctx);
                 evaluated.or(self.effects(expr, scope, ctx))
             }
@@ -393,15 +394,26 @@ impl<'b> ExprWalk<'b> {
                     None => class,
                 }
             }
-            Expression::AnonymousClass(class) => match &class.argument_list {
-                Some(args) => self.partial_arguments(args, scope, ctx),
-                None => ExprResult::default(),
-            },
+            Expression::Closure(_) | Expression::ArrowFunction(_) => {
+                note_closure_reached(expr, scope, ctx);
+                ExprResult::default()
+            }
+            Expression::AnonymousClass(class) => {
+                let result = match &class.argument_list {
+                    Some(args) => self.partial_arguments(args, scope, ctx),
+                    None => ExprResult::default(),
+                };
+                // The scopes recorded inside the class come between this
+                // one and whatever follows it.
+                record_scope_snapshot(class.right_brace.end.offset + 1, scope);
+                result
+            }
             Expression::PartialApplication(partial) => {
                 self.partial_application(partial, scope, ctx)
             }
             Expression::Clone(clone) => self.expr(clone.object, scope, ctx),
             Expression::Pipe(pipe) => {
+                note_pipe_reached(pipe, scope, ctx);
                 let input = self.expr(pipe.input, scope, ctx);
                 input.or(self.expr(pipe.callable, scope, ctx))
             }
@@ -1606,50 +1618,6 @@ impl<'b> ArmTest<'b> {
                 );
             }
             ArmTest::True => apply_failed_match_condition_narrowing(condition, scope, ctx),
-        }
-    }
-}
-
-/// Narrow `scope` to what the body of `arm` runs under, for walks that
-/// reach into one arm without walking the `match` around it (the closures
-/// an arm holds): every condition of the arms tested before it failed, and
-/// then one of its own matched.  `default` is tested last, wherever it is
-/// written.  See [`ForwardWalker::match_arms`].
-pub(crate) fn apply_match_arm_body_narrowing<'b>(
-    match_expr: &'b Match<'b>,
-    arm: &'b MatchArm<'b>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
-    let test = if match_expr.expression.is_true() {
-        ArmTest::True
-    } else {
-        ArmTest::Subject(match_expr.expression)
-    };
-    for earlier in match_expr.arms.iter() {
-        if std::ptr::eq(earlier, arm) {
-            break;
-        }
-        if let MatchArm::Expression(expr_arm) = earlier {
-            for condition in expr_arm.conditions.iter() {
-                test.narrow_failed(condition, scope, ctx);
-            }
-        }
-    }
-    if let MatchArm::Expression(expr_arm) = arm {
-        let conditions: Vec<&'b Expression<'b>> = expr_arm.conditions.iter().copied().collect();
-        test.narrow_matched(&conditions, scope, ctx);
-    } else {
-        let after = match_expr
-            .arms
-            .iter()
-            .skip_while(|earlier| !std::ptr::eq(*earlier, arm));
-        for later in after {
-            if let MatchArm::Expression(expr_arm) = later {
-                for condition in expr_arm.conditions.iter() {
-                    test.narrow_failed(condition, scope, ctx);
-                }
-            }
         }
     }
 }

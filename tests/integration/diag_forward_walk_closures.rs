@@ -2554,3 +2554,94 @@ fn closure_in_a_loop_head_or_echo_sees_what_ran_before_it() {
         }
     }
 }
+
+/// A closure captures the variables as the expression around it left them
+/// when it is created: after the writes before it, under what the condition
+/// before it proved, and not after the writes that follow it.
+#[test]
+fn closure_sees_what_ran_before_it_in_its_expression() {
+    let bodies = [
+        "check($n = new Node(), fn() => $n->gone());",
+        "check($n = new Node(), function () use ($n) { $n->gone(); });",
+        "$r = check($n = new Node(), fn() => $n->gone());",
+        "$r = [$n = new Node(), fn() => $n->gone()];",
+        "$n = null; check($n ??= new Node(), fn() => $n->gone());",
+        "return check($n = new Node(), fn() => $n->gone());",
+        "if (($n = make()) && check(fn() => $n->gone())) {}",
+        "if (check()) {} elseif (($n = make()) && check(fn() => $n->gone())) {}",
+        "if (check()): elseif (($n = make()) && check(fn() => $n->gone())): endif;",
+        "$r = ($n = make()) ? check(fn() => $n->gone()) : null;",
+        "$r = !($n = make()) || check(fn() => $n->gone());",
+        "$r = match (true) { ($n = make()) !== null => check(fn() => $n->gone()) };",
+        "$r = match (true) { check($n = new Node(), fn() => $n->gone()) => 1 };",
+        "switch ($n = new Node()) { case check(fn() => $n->gone()): }",
+        "foreach (items($n = new Node(), fn() => $n->gone()) as $i) {}",
+        "new Box($n = new Node(), fn() => $n->gone());",
+        "(new Box($n = new Node()))->run(fn() => $n->gone());",
+        "$f = fn() => check($n = new Node(), fn() => $n->gone());",
+        "print check($n = new Node(), fn() => $n->gone());",
+        "$r = \"{$b->run($n = new Node(), fn() => $n->gone())}\";",
+        "$r .= $s = check($n = new Node(), fn() => $n->gone());",
+        // A later write does not reach back into the closure.
+        "$n = new Node(); check(fn() => $n->gone(), $n = new Box());",
+        "$n = new Node(); $n = check(fn() => $n->gone());",
+        // What follows the closure reads its own scope.
+        "check($n = new Node(), fn($n) => 1, $n->gone());",
+        "check($n = new Node(), fn($n) => 1,$n->gone());",
+        "check(fn($n) => fn() => 1, $n = new Node(), $n->gone());",
+        "$n = new Node(); $s = 0; $r = check(function () use (&$s) { $s++; }, $n->gone());",
+        // The parameter types come from the call as it was evaluated.
+        "$n = new Bag(); each($n = $n->nodes(), fn($i) => $i->gone());",
+        "($n = nodes()) && each($n, fn($i) => $i->gone());",
+        "(function ($i) { $i->gone(); })($n = new Node());",
+        "$r = ($n = new Node()) |> (fn($i) => $i->gone());",
+    ];
+    for body in bodies {
+        assert_only_gone_on_node(body);
+    }
+}
+
+/// A `@var` block above a statement holds inside the closures written in it,
+/// where an assignment's own target still has the type it came in with.
+#[test]
+fn closure_sees_the_var_block_above_its_statement() {
+    let bodies = [
+        "/** @var Node $n */\ncheck(fn() => $n->gone());",
+        "/** @var Node $n */\nreturn check(fn() => $n->gone());",
+        "/** @var Node $n */\nif (check(fn() => $n->gone())) {}",
+        "/** @var Node $n */\nforeach (items(fn() => $n->gone()) as $i) {}",
+        "/** @var Node $n */\n$r = check(fn() => $n->gone());",
+        "$n = new Node();\n/** @var Box $n */\n$n = check(fn() => $n->gone());",
+    ];
+    for body in bodies {
+        assert_only_gone_on_node(body);
+    }
+}
+
+fn assert_only_gone_on_node(body: &str) {
+    for (open, close) in [("function run(Box $b): mixed {", "}"), ("", "")] {
+        let backend = create_test_backend();
+        let text = format!(
+            "<?php\nclass Node {{}}\n\
+             class Box {{ public function __construct(mixed ...$a) {{}} public function run(mixed ...$a): string {{ return ''; }} }}\n\
+             class Bag {{ /** @return list<Node> */ public function nodes(): array {{ return []; }} }}\n\
+             function check(mixed ...$a): bool {{ return true; }}\n\
+             function items(mixed ...$a): array {{ return []; }}\n\
+             function make(): ?Node {{ return null; }}\n\
+             /** @return list<Node> */\nfunction nodes(): array {{ return []; }}\n\
+             /**\n * @template T\n * @param list<T> $l\n * @param callable(T): mixed $f\n */\n\
+             function each(array $l, callable $f): void {{}}\n\
+             {open}\n{body}\n{close}\n"
+        );
+        let diags =
+            unknown_member_diagnostics_with_scope_cache(&backend, "file:///expr.php", &text);
+        let messages: Vec<&str> = diags
+            .iter()
+            .map(|diag| message_text(&diag.message))
+            .collect();
+        assert!(
+            matches!(messages[..], [message] if message.contains("Node")),
+            "`gone()` should be looked up on Node in: {open} {body}\ngot: {messages:?}"
+        );
+    }
+}

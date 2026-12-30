@@ -423,14 +423,12 @@ fn call_static_writes(
                 object_callees_of_closures.extend(closure_object_callees(ctx, |ctx| {
                     match crate::parser::unwrap_parens(arg_expr) {
                         literal @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
-                            walk_closure_argument(
+                            let argument = ClosureArgument {
                                 literal,
-                                arg_idx,
-                                &selector,
-                                Some(call),
-                                scope,
-                                ctx,
-                            );
+                                index: arg_idx,
+                                selector: &selector,
+                            };
+                            walk_closure_argument(argument, call, scope, scope, ctx);
                         }
                         _ => with_closure_literal_at(offset, ctx, |literal| {
                             walk_closure_literal(literal, scope, ctx, None, ClosureRun::Later);

@@ -163,18 +163,7 @@ pub(crate) fn walk_body_forward<'b>(
         }
         cursor_seen |= stmt.span().end.offset >= ctx.cursor_offset;
 
-        // Check whether the cursor is inside a closure/arrow function
-        // within this statement.  If so, we need to resolve within
-        // that closure's scope instead.  The closure's body is walked
-        // with a cursor scope of its own; the statement's is not the
-        // place to record anything the search walks on the way there.
         let stmt_span = stmt.span();
-        if ctx.cursor_offset >= stmt_span.start.offset
-            && ctx.cursor_offset <= stmt_span.end.offset
-            && try_enter_closure(stmt, scope, &ctx.with_cursor_scope(None))
-        {
-            return;
-        }
 
         // A label a later `goto` jumps back to walks the rest of the list
         // itself, as a loop.
@@ -186,17 +175,6 @@ pub(crate) fn walk_body_forward<'b>(
 
         let cursor_inside_stmt = ctx.cursor_offset >= stmt_span.start.offset
             && ctx.cursor_offset <= stmt_span.end.offset;
-
-        // Snapshot the pre-statement scope for the closure walk below.
-        // References inside this statement's own expression (including
-        // closure/arrow bodies) evaluate before the statement's
-        // assignment takes effect, so they must see the pre-assignment
-        // types rather than the reassigned result.
-        let pre_stmt_scope = if walk_closures {
-            Some(scope.clone())
-        } else {
-            None
-        };
 
         if record_snapshots {
             record_scope_snapshot(stmt_span.start.offset, scope);
@@ -215,7 +193,9 @@ pub(crate) fn walk_body_forward<'b>(
             if let Some(at_cursor) = at_cursor.take() {
                 *scope = at_cursor;
             }
-            if try_enter_closure_from_reached_scope(stmt, scope, &ctx.with_cursor_scope(None)) {
+            // Inside a closure or arrow function the answer is the scope of
+            // its body, which is walked with a cursor scope of its own.
+            if try_enter_closure(stmt, scope, &ctx.with_cursor_scope(None)) {
                 return;
             }
         } else {
@@ -231,8 +211,7 @@ pub(crate) fn walk_body_forward<'b>(
         // block.  A walk collecting the calls a body makes needs the ones
         // its closures make too.
         if walk_closures {
-            let closure_scope = pre_stmt_scope.as_ref().unwrap_or(scope);
-            walk_closures_in_statement(stmt, closure_scope, ctx);
+            walk_closures_in_statement(stmt, ctx);
         }
         if record_snapshots {
             record_scope_snapshot(stmt_span.end.offset, scope);

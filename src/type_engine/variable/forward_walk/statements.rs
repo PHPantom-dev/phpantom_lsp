@@ -261,12 +261,12 @@ pub(crate) fn process_statement<'b>(
         // to an `echo`, so a template's guards live here.
         Statement::Echo(echo) => {
             for value in echo.values.iter() {
-                process_expr_and_closures(value, scope, ctx);
+                process_assignment_expr(value, scope, ctx);
             }
         }
         Statement::EchoTag(echo) => {
             for value in echo.values.iter() {
-                process_expr_and_closures(value, scope, ctx);
+                process_assignment_expr(value, scope, ctx);
             }
         }
         _ => {}

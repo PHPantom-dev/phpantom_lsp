@@ -2728,6 +2728,19 @@ async fn test_goto_definition_in_closure_nested_in_any_expression() {
         "for ($n = new Node(); Holder::key(fn() => $n->id()); ) {}",
         "echo $n = new Node(), Holder::key(fn() => $n->id());",
         "while (($n = new Node()) && Holder::key(fn() => $n->id())) {}",
+        "Holder::key($n = new Node(), fn() => $n->id());",
+        "Holder::key($n = new Node(), function () use ($n) { $n->id(); });",
+        "$v = Holder::key($n = new Node(), fn() => $n->id());",
+        "$n = new Node(); $n = Holder::key(fn() => $n->id());",
+        "if (($n = new Node()) && Holder::key(fn() => $n->id())) {}",
+        "if ($x) {} elseif (($n = new Node()) && Holder::key(fn() => $n->id())) {}",
+        "$v = ($n = new Node()) ? Holder::key(fn() => $n->id()) : null;",
+        "switch ($n = new Node()) { case Holder::key(fn() => $n->id()): }",
+        "$v = empty(array_filter([], static fn(Node $n) => $n->id()));",
+        "$v = \"{$x->key(static fn(Node $n) => $n->id())}\";",
+        "/** @var Node $n */ Holder::key(fn() => $n->id());",
+        "/** @var Node $n */ return Holder::key(fn() => $n->id());",
+        "/** @var Node $n */ if (Holder::key(fn() => $n->id())) {}",
     ];
     for (index, body) in bodies.iter().enumerate() {
         let backend = create_test_backend();
