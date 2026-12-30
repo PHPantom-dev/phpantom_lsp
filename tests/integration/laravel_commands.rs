@@ -698,6 +698,8 @@ class TypedCommand extends Command
         $limit = $this->option('limit');
         $ids = $this->option('id');
         $unknown = $this->option('nope');
+        $namedUser = $this->argument(key: 'user');
+        $namedFormat = $this->option(key: 'format');
     }
 }
 ";
@@ -762,6 +764,9 @@ async fn signature_types_argument_and_option_accessors() {
         ("$limit", "$limit = string"),
         // `{--id=*}` is an array option.
         ("$ids", "$ids = list<string>"),
+        // The name may be passed as a named argument.
+        ("$namedUser", "$namedUser = string"),
+        ("$namedFormat", "$namedFormat = ?string"),
     ] {
         let text = hover_in_typed_command(&backend, &uri, needle).await;
         assert!(

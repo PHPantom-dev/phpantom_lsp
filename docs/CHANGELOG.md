@@ -759,6 +759,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **`$this->option(key: 'name')` in an Artisan command.** `argument()` and `option()` now take their type from the command's `$signature` when the name is passed as a named argument too. Contributed by @saeedhosseiinii.
 - **Class names in a macro's signature.** `Collection::macro('firstWidget', function (): Widget { … })` returns the `Widget` its own file imports, so a call from any other file resolves, for a mixin's methods too. Contributed by @saeedhosseiinii.
 - **Custom storage drivers in a provider that is not open.** A disk whose `Storage::extend()` closure declares no return type is typed as what the closure builds, without opening the service provider first.
 - **`lock()` on a cache store.** `Cache::store('redis')->lock('import', 10)`, and the same call on an injected `Illuminate\Contracts\Cache\Repository`, is no longer reported as an unknown method. It returns a `Lock`, so the calls chained on it complete and are checked. Contributed by @saeedhosseiinii.

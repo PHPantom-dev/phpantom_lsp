@@ -356,14 +356,18 @@ pub(crate) fn try_resolve_command_accessor_type(
     if !crate::laravel::virtual_members::is_command_accessor(method_name) {
         return None;
     }
-    let arg_texts = crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast(
-        argument_list,
-        ctx.file.content,
-    );
-    let key = match arg_texts.first() {
+    let key = match crate::call_args::argument_at(argument_list, 0, b"key") {
         // A key built at runtime names no parameter we can look up.
-        Some(text) => Some(crate::util::unescape_php_string_literal(text.trim())?),
-        None => None,
+        Some(expr) => {
+            let span = expr.span();
+            let text = ctx
+                .file
+                .content
+                .get(span.start.offset as usize..span.end.offset as usize)?;
+            Some(crate::util::unescape_php_string_literal(text.trim())?)
+        }
+        None if argument_list.arguments.is_empty() => None,
+        None => return None,
     };
     let ty = crate::laravel::virtual_members::resolve_command_accessor_type(
         class,
