@@ -877,10 +877,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1252-large-functions-analyse-slower-than-in-110" class="md-nav__link">
+  <a href="#b1252-deeply-nested-loops-analyse-slower-than-in-110" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1252. Large functions analyse slower than in 1.1.0
+        B1252. Deeply nested loops analyse slower than in 1.1.0
       </span>
     </span>
   </a>
@@ -1668,10 +1668,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1252-large-functions-analyse-slower-than-in-110" class="md-nav__link">
+  <a href="#b1252-deeply-nested-loops-analyse-slower-than-in-110" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1252. Large functions analyse slower than in 1.1.0
+        B1252. Deeply nested loops analyse slower than in 1.1.0
       </span>
     </span>
   </a>
@@ -2023,10 +2023,11 @@ task, or sweeps of the sample projects under <code>projects/</code>. Entries are
 grouped by the mechanism that has to change, not by the symptom that
 surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<h3 id="b1252-large-functions-analyse-slower-than-in-110">B1252. Large functions analyse slower than in 1.1.0<a class="headerlink" href="#b1252-large-functions-analyse-slower-than-in-110" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: High · Complexity: High</strong></p>
+<h3 id="b1252-deeply-nested-loops-analyse-slower-than-in-110">B1252. Deeply nested loops analyse slower than in 1.1.0<a class="headerlink" href="#b1252-deeply-nested-loops-analyse-slower-than-in-110" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: High</strong></p>
 <p>Instructions executed by an optimized build (callgrind, so other load on the
-machine does not matter), one file at a time and PHPStan's <code>src/</code> as a whole:</p>
+machine does not matter), analysing one WordPress file from the root of the
+project:</p>
 <table>
 <thead>
 <tr>
@@ -2037,43 +2038,32 @@ machine does not matter), one file at a time and PHPStan's <code>src/</code> as 
 </thead>
 <tbody>
 <tr>
-<td><code>wp-includes/ID3/module.audio-video.matroska.php</code> (WordPress)</td>
-<td style="text-align: right;">2.0 G</td>
-<td style="text-align: right;">7.8 G</td>
-</tr>
-<tr>
-<td><code>wp-admin/includes/class-pclzip.php</code> (WordPress)</td>
-<td style="text-align: right;">6.3 G</td>
-<td style="text-align: right;">7.8 G</td>
-</tr>
-<tr>
-<td>PHPStan's <code>src/</code></td>
-<td style="text-align: right;">33.0 G</td>
-<td style="text-align: right;">42.3 G</td>
+<td><code>wp-includes/ID3/module.audio-video.matroska.php</code></td>
+<td style="text-align: right;">2.2 G</td>
+<td style="text-align: right;">2.5 G</td>
 </tr>
 </tbody>
 </table>
-<ul>
-<li><strong>Matroska</strong> nests <code>while</code> and <code>switch</code> six deep. A nested loop entered
-  with more than it was last entered with starts from what it settled on
-  then, which leaves about 1,500 loop visits where 1.1.0 made 351. The loops
-  still settle several times over because the method is walked in three
-  contexts that share nothing (for what it assigns to a property, for its
-  out-parameter, and for its own diagnostics), each with its own inference
-  budget. Within a walk, <code>join_implied_narrowings</code> takes 13% and reading an
-  unknown key of a large shape, which joins all its values anew each time
-  (<code>index_segment</code>), 9%. <code>__LINE__</code> counts lines from the start of the file on
-  every read, 2.5%.</li>
-<li><strong>Pclzip</strong> spends its time inferring return types and by-reference
-  parameters of methods that declare none, once per set of argument types.</li>
-<li><strong>PHPStan</strong> has no single cause. The scope walk of the function bodies
-  grew by about half, spread over many small steps. The largest that stand
-  alone, as shares of the whole run: loading classes by name (10%, of which a
-  third is reading the class again in <code>resolve_class_fully_inner</code>), looking
-  for what binds <code>$this</code> in a closure from the top of the file
-  (<code>find_closure_this_types</code>, 2.5%), and reading what a call writes to static
-  properties (<code>forget_static_properties_after_impure_call</code>, 1%).</li>
-</ul>
+<p>About 1 G of either is finding the project's files. The walk of the file's
+code is most of the rest: 0.9 G in 1.1.0, 1.5 G now.</p>
+<p><code>parseEBML()</code> there nests <code>while</code> and <code>switch</code> six deep. The method is walked
+for what it assigns to a property, for its out-parameter, and for its own
+diagnostics. The first of those walks settles the loops and the others start
+from its answer, so what is left is mostly the price of that one walk. A loop
+entered with more than it was last entered with starts from what it settled on
+then, which nearly always takes one walk of its body.</p>
+<p>A nested loop goes on from where its last walk left it, so it settles along
+with the loops around it, and each loop's body is walked 8 to 10 times in all.
+The largest steps are now joining the scopes of two branches (17% of the run,
+nearly half of it in <code>join_implied_narrowings</code>), writing array elements
+(<code>apply_array_write</code>, 9%), and giving the property paths and calls a condition
+names a type (<code>seed_property_keys_into_scope</code>, 6%).</p>
+<p>Lists nested one per loop are a separate cost. Past about eight levels the time
+still multiplies with each level, since the types themselves keep growing until
+they fold into a recursive one, and going on from the last walk joins those
+large types more often than starting over did: a synthetic nest of ten or
+twelve <code>while</code> loops, each filling its own list, takes 10-25% more instructions
+than when every pass started over, while up to six levels takes less.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
