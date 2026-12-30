@@ -129,7 +129,23 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B1260. An optional variable in a Tempest component's slot is reported as undefined
+
+**Impact: Low · Complexity: Low**
+
+```html
+<p>{{ $title ?? 'Home' }}</p>
+<x-card>{{ $title ?? 'Home' }}</x-card> <!-- Undefined variable $title -->
+```
+
+Checking for a variable makes it optional in the body of a template, but not
+in the content of a component tag. The lowering
+(`src/tempest/preprocessor.rs`) puts that content in a closure, since a slot
+does not see the page's local variables, and
+`src/diagnostics/undefined_variables/mod.rs` treats it like any closure, whose
+own variables no caller can pass. A slot does get the data the view was
+rendered with, so the closure the lowering adds has to be told apart from one
+the template wrote.
 
 ## Framework names in strings
 

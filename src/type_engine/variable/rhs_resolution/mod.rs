@@ -133,7 +133,6 @@ pub(crate) use array_access::{
 pub(crate) use assignment_value::{
     assignment_value, coalesce_assign_value, compound_assignment_result,
 };
-#[cfg(feature = "laravel")]
 pub(crate) use branches::static_condition_truthiness;
 pub(crate) use calls::{
     ArgWalkerTypes, ClosureReturnMemoGuard, build_function_template_subs, closure_body_type,

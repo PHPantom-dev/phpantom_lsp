@@ -1702,6 +1702,84 @@ function test(array $tokens): void {
     assert!(message_text(&diags[0].message).contains("$tokenType"));
 }
 
+/// The undefined-variable diagnostics of a loop that runs `statement` with
+/// `$last` written only at the end of the body, so it exists from the
+/// second pass on.
+fn diagnostics_before_a_loop_write(statement: &str) -> Vec<Diagnostic> {
+    undefined_var_diagnostics(&format!(
+        "<?php\nfunction test(array $rows): void {{\n    foreach ($rows as $row) {{\n        \
+         {statement}\n        $last = $row;\n    }}\n}}\n"
+    ))
+}
+
+#[test]
+fn no_diagnostic_where_a_check_proves_the_variable_exists() {
+    for statement in [
+        "echo $last ?? 1;",
+        "echo ($last) ?? 1;",
+        "echo $last?->name() ?? 1;",
+        "if ($last ?? false) { echo $last; }",
+        "if ($last ?? '') { echo $last; }",
+        "if ($last ?? []) { echo $last; }",
+        "if (!($last ?? true)) { echo $last; }",
+        "if (!empty($last->rows['id'])) { echo $last; }",
+        "if (empty($last)) { } elseif ($last) { echo $last; } else { echo $last; }",
+        "if (empty($last)): elseif ($last): echo $last; else: echo $last; endif;",
+        "if (!(empty($last) || $row)) { echo $last; }",
+        "if ($row && !(!isset($last) || !$row)) { echo $last; }",
+        "if (!(empty($last) || $row) && $last > 1) { }",
+        "if (!!isset($last)) { echo $last; }",
+        "echo empty($last) ?: $last;",
+        "$f = isset($last) ? fn() => $last : null;",
+        "$f = isset($last) ? function () use ($last) { return $last; } : null;",
+        "$f = isset($last) && array_filter($rows, fn($r) => $r === $last);",
+        "$f = isset($last) && array_filter($rows, function ($r) use ($last) { return $r === $last; });",
+    ] {
+        let diags = diagnostics_before_a_loop_write(statement);
+        assert!(diags.is_empty(), "{statement}: {diags:?}");
+    }
+}
+
+#[test]
+fn flags_a_read_no_check_proves() {
+    for statement in [
+        "if (empty($last)) { echo $last; }",
+        "if (isset($last)): echo 1; else: echo $last; endif;",
+        "if (isset($last)): echo 1; elseif ($row): echo $last; endif;",
+        "if (!empty($last) || $row) { echo $last; }",
+        "if (!(empty($last) && $row)) { echo $last; }",
+        "if (!!!isset($last)) { echo $last; }",
+        "if (isset($last) xor $row) { echo $last; }",
+        "if ($last ?? true) { echo $last; }",
+        "if ($last ?? [0]) { echo $last; }",
+        "if ($last ?? $row) { echo $last; }",
+        "echo isset($last) ?: $last;",
+        "echo $last ?: 1;",
+        "echo $last ?? $last;",
+        "if (isset($row[$last])) { }",
+        "echo $row[$last] ?? 1;",
+        "echo $last->name() ?? 1;",
+        "echo empty($last?->name());",
+        "echo $last::$count ?? 1;",
+        "if ($last && isset($last)) { }",
+        "if (isset($last)) echo 1;$last;",
+        "$f = isset($last) ? function () { return $last; } : null;",
+        "$f = isset($last) && array_filter($rows, function ($r) { return $r === $last; });",
+    ] {
+        let diags = diagnostics_before_a_loop_write(statement);
+        assert_eq!(diags.len(), 1, "{statement}: {diags:?}");
+    }
+}
+
+#[test]
+fn flags_a_coalesced_variable_never_written_in_the_scope() {
+    let diags = undefined_var_diagnostics(
+        "<?php\nfunction test(int $total): Closure {\n    echo $totl ?? 0;\n    \
+         return function () { return $total ?? 0; };\n}\n",
+    );
+    assert_eq!(diags.len(), 2, "Got: {diags:?}");
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Nested closures and arrow functions
 // ═══════════════════════════════════════════════════════════════════════════

@@ -304,6 +304,12 @@ mod tests {
             "@unless (empty($rows)) {{ count($rows) }} @endunless",
             "{{ isset($title) ? $title : 'Home' }}",
             "{{ empty($title) ? 'Home' : $title }}",
+            "{{ ($title) ?? 'Home' }}",
+            "{{ $user?->name() ?? 'Guest' }}",
+            "@if ($title ?? '') {{ $title }} @endif",
+            "@if (isset($title)) {{ (fn () => $title ?? 'Home')() }} @endif",
+            "@if (isset($rows, $id) && $rows->contains(fn ($row) => $row === $id)) yes @endif",
+            "@isset($id) {{ value(function ($row) use ($id) { return $row === $id; }) }} @endisset",
         ] {
             let undefined = undefined_variables(template).await;
             assert!(undefined.is_empty(), "{template}: {undefined:?}");
@@ -322,9 +328,29 @@ mod tests {
             "@if ($note ?? true) {{ $note }} @endif",
             "{{ isset($title) ? 'Home' : $title }}",
             "{{ 'Home' ?? $title }}",
+            "{{ [1][$title] ?? 'Home' }}",
+            "{{ $title->text() ?? 'Home' }}",
+            "{{ trim($title) ?? 'Home' }}",
+            "{{ $title::$text ?? 'Home' }}",
         ] {
             let undefined = undefined_variables(template).await;
-            assert!(!undefined.is_empty(), "{template}");
+            assert_eq!(undefined.len(), 1, "{template}: {undefined:?}");
+        }
+    }
+
+    /// A caller's variables reach the template's own scope, not that of a
+    /// closure in it or of the class a single-file component declares.
+    #[tokio::test]
+    async fn a_check_in_a_scope_of_its_own_does_not_make_a_variable_optional() {
+        for template in [
+            "{{ value(function () { return $title ?? 'Home'; }) }}",
+            "{{ value(function () { return isset($title) ? $title : 'Home'; }) }}",
+            "<?php new class extends Livewire\\Component {\n\
+             public function text() { return $title ?? 'Home'; }\n\
+             }; ?>\n<p>{{ $title ?? 'Home' }}</p>\n",
+        ] {
+            let undefined = undefined_variables(template).await;
+            assert_eq!(undefined.len(), 1, "{template}: {undefined:?}");
         }
     }
 }

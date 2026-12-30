@@ -24,7 +24,7 @@ use mago_syntax::walker::Walker;
 use crate::atom::bytes_to_str;
 use crate::docblock::VarComment;
 use crate::scope_collector::ScopeBody;
-use crate::type_engine::variable::forward_walk::is_falsy_literal;
+use crate::type_engine::variable::rhs_resolution::static_condition_truthiness;
 
 // ─── @var annotation collection ─────────────────────────────────────────────
 
@@ -170,83 +170,82 @@ impl<'ast, 'arena> Walker<'ast, 'arena, SuppressedCtx> for SuppressedWalker {
 
 // ─── isset() / empty() guarded offset collection ───────────────────────────
 
-/// Collect byte offsets of variable reads that appear inside `isset()` or
-/// `empty()` calls.  These variables are being guarded, not used.
-pub(super) fn collect_guarded_offsets(body: ScopeBody<'_, '_>) -> HashSet<u32> {
-    let mut offsets = HashSet::new();
-    body.walk_with(&GuardedWalker, &mut offsets);
+/// Byte offsets of the variable reads that only check for the variable.
+#[derive(Default)]
+pub(super) struct CheckedOffsets {
+    /// Reads inside `isset()` or `empty()`.
+    pub guarded: HashSet<u32>,
+    /// Reads on the left of a `??`, which answers with its right side for
+    /// a variable that does not exist.
+    pub coalesced: HashSet<u32>,
+}
+
+/// Collect the variable reads that check for the variable instead of
+/// using it.
+pub(super) fn collect_checked_offsets(body: ScopeBody<'_, '_>) -> CheckedOffsets {
+    let mut offsets = CheckedOffsets::default();
+    body.walk_with(&CheckWalker, &mut offsets);
     offsets
 }
 
-struct GuardedWalker;
+struct CheckWalker;
 
-impl<'ast, 'arena> Walker<'ast, 'arena, HashSet<u32>> for GuardedWalker {
-    crate::ast_walk::iterative_binary_walk!(HashSet<u32>);
+impl<'ast, 'arena> Walker<'ast, 'arena, CheckedOffsets> for CheckWalker {
+    crate::ast_walk::iterative_binary_walk!(CheckedOffsets);
 
     fn walk_in_isset_construct(
         &self,
         node: &'ast IssetConstruct<'arena>,
-        context: &mut HashSet<u32>,
+        context: &mut CheckedOffsets,
     ) {
         for value in node.values.iter() {
-            collect_guard_targets(value, context);
+            collect_check_targets(value, &mut context.guarded);
         }
     }
 
     fn walk_in_empty_construct(
         &self,
         node: &'ast EmptyConstruct<'arena>,
-        context: &mut HashSet<u32>,
+        context: &mut CheckedOffsets,
     ) {
-        collect_guard_targets(node.value, context);
-    }
-
-    stop_at_named_scopes!(HashSet<u32>);
-}
-
-/// Collect byte offsets of variable reads on the left of a `??`, which
-/// answers with its right side for a variable that does not exist.
-pub(super) fn collect_coalesced_offsets(body: ScopeBody<'_, '_>) -> HashSet<u32> {
-    let mut offsets = HashSet::new();
-    body.walk_with(&CoalesceWalker, &mut offsets);
-    offsets
-}
-
-struct CoalesceWalker;
-
-impl<'ast, 'arena> Walker<'ast, 'arena, HashSet<u32>> for CoalesceWalker {
-    crate::ast_walk::iterative_binary_walk!(HashSet<u32>);
-
-    fn walk_in_binary(&self, node: &'ast Binary<'arena>, context: &mut HashSet<u32>) {
-        if matches!(node.operator, BinaryOperator::NullCoalesce(_)) {
-            collect_guard_targets(node.lhs, context);
+        // `empty()` evaluates a call like any other expression.
+        if !matches!(node.value, Expression::Call(_)) {
+            collect_check_targets(node.value, &mut context.guarded);
         }
     }
 
-    stop_at_named_scopes!(HashSet<u32>);
+    fn walk_in_binary(&self, node: &'ast Binary<'arena>, context: &mut CheckedOffsets) {
+        if matches!(node.operator, BinaryOperator::NullCoalesce(_)) {
+            collect_check_targets(node.lhs, &mut context.coalesced);
+        }
+    }
+
+    stop_at_named_scopes!(CheckedOffsets);
 }
 
-/// Collect all variable offsets within an expression that is a target
-/// of `isset()` or `empty()`.  This handles simple variables,
-/// array access chains (`$arr['key']`), and property chains
-/// (`$obj->prop`).
-fn collect_guard_targets(expr: &Expression<'_>, offsets: &mut HashSet<u32>) {
+/// Collect the offset of the variable a checked expression starts from:
+/// the variable itself, or the base of an array access (`$arr['key']`) or
+/// property (`$obj->prop`) chain.
+///
+/// PHP evaluates everything else in the expression normally and warns
+/// about an undefined variable there: an array index, a dynamic property
+/// name, the object of a method call, and the class of a static property.
+/// The exception is a nullsafe call made on the variable itself.
+fn collect_check_targets(expr: &Expression<'_>, offsets: &mut HashSet<u32>) {
     match expr {
         Expression::Variable(Variable::Direct(dv)) => {
             offsets.insert(dv.span().start.offset);
         }
-        Expression::ArrayAccess(aa) => {
-            collect_guard_targets(aa.array, offsets);
-            // Don't mark the index expression as guarded.
-        }
-        Expression::Access(Access::Property(pa)) => {
-            collect_guard_targets(pa.object, offsets);
-        }
+        Expression::Parenthesized(inner) => collect_check_targets(inner.expression, offsets),
+        Expression::ArrayAccess(aa) => collect_check_targets(aa.array, offsets),
+        Expression::Access(Access::Property(pa)) => collect_check_targets(pa.object, offsets),
         Expression::Access(Access::NullSafeProperty(pa)) => {
-            collect_guard_targets(pa.object, offsets);
+            collect_check_targets(pa.object, offsets)
         }
-        Expression::Access(Access::StaticProperty(spa)) => {
-            collect_guard_targets(spa.class, offsets);
+        Expression::Call(Call::NullSafeMethod(call)) => {
+            if let Expression::Variable(Variable::Direct(dv)) = call.object {
+                offsets.insert(dv.span().start.offset);
+            }
         }
         _ => {}
     }
@@ -256,7 +255,7 @@ fn collect_guard_targets(expr: &Expression<'_>, offsets: &mut HashSet<u32>) {
 
 /// Collect byte offsets of variable reads that are guarded by an
 /// `isset()`/`!isset()` check (or another [existence
-/// check](existence_guard_names)) earlier in the same short-circuiting `&&`
+/// check](collect_proven_names)) earlier in the same short-circuiting `&&`
 /// or `||` chain, e.g. `isset($x) && $x > 1` or `!isset($x) || $x > 1`.
 /// The right-hand side only evaluates once the left-hand side has
 /// established that the variable exists, so a read there is not a use
@@ -312,16 +311,12 @@ impl<'ast, 'arena> Walker<'ast, 'arena, ShortCircuitState> for ShortCircuitWalke
             spine = inner.lhs;
         }
 
-        // `&&` only guards later operands with a positive `isset()`;
-        // `||` only guards later operands with a negated `!isset()`
-        // (the right-hand side runs only when the left-hand side, and
-        // therefore the isset() check, was false).
+        // A later operand of `&&` runs only once the earlier ones held,
+        // and one of `||` only once they failed.
         let mut guarded: HashSet<String> = HashSet::new();
         for operand in &operands {
             mark_guarded_reads(operand, &guarded, &mut context.offsets);
-            for name in existence_guard_names(operand, is_or) {
-                guarded.insert(name);
-            }
+            collect_proven_names(operand, !is_or, &mut guarded);
         }
     }
 
@@ -387,15 +382,15 @@ fn push_chain_operand<'e>(
 
 // ─── isset()-guarded branch regions ────────────────────────────────────────
 
-/// A source region in which an [existence check](existence_guard_names) has
+/// A source region in which an [existence check](collect_proven_names) has
 /// proven a set of variables to exist.
 pub(super) struct IssetGuardedRegion {
     /// Byte offset of the start of the guarded region.
     pub start: u32,
-    /// Byte offset of the end of the guarded region.
+    /// Byte offset just past the guarded region.
     pub end: u32,
     /// Variable names (including the `$` sigil) the check proves exist.
-    pub names: Vec<String>,
+    pub names: HashSet<String>,
 }
 
 /// Collect the branches that an existence check guards.
@@ -432,18 +427,8 @@ impl IssetRegionWalker {
         end: u32,
         regions: &mut Vec<IssetGuardedRegion>,
     ) {
-        let (condition, negated) = crate::parser::unwrap_negation(condition);
-        let holds = holds != negated;
-
-        // Every operand of an `&&` chain holds when the chain does, and
-        // every operand of an `||` chain fails when the chain does.
-        let mut operands = Vec::new();
-        collect_chain_operands(condition, !holds, &mut operands);
-
-        let mut names = Vec::new();
-        for operand in &operands {
-            names.extend(existence_guard_names(operand, !holds));
-        }
+        let mut names = HashSet::new();
+        collect_proven_names(condition, holds, &mut names);
         if !names.is_empty() {
             regions.push(IssetGuardedRegion { start, end, names });
         }
@@ -530,30 +515,51 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Vec<IssetGuardedRegion>> for IssetRegion
     stop_at_named_scopes!(Vec<IssetGuardedRegion>);
 }
 
-/// The base names of the variables an existence check proves to exist when
-/// it passes, or with `want_negated`, when it fails: `isset($x)`,
-/// `!empty($x)`, and `$x ?? false`, whose fallback never passes.
-fn existence_guard_names(expr: &Expression<'_>, want_negated: bool) -> Vec<String> {
-    let (inner, negated) = crate::parser::unwrap_negation(expr);
-    let passes = negated == want_negated;
+/// Collect the base names of the variables `condition` proves to exist
+/// when it comes out as `holds`: a passed `isset($x)`, a failed
+/// `empty($x)`, and a `$x ?? …` that came out the way its fallback cannot
+/// (`$x ?? false` passed, `$x ?? true` failed).
+///
+/// Every operand of an `&&` chain holds when the chain does, and every
+/// operand of an `||` chain fails when the chain does.  The other outcome
+/// of either proves nothing.
+fn collect_proven_names(condition: &Expression<'_>, holds: bool, names: &mut HashSet<String>) {
+    let (inner, negated) = crate::parser::unwrap_negation(condition);
+    let holds = holds != negated;
     match inner {
-        Expression::Construct(Construct::Isset(isset)) if passes => isset
-            .values
-            .iter()
-            .filter_map(|value| base_variable_name(value))
-            .collect(),
-        Expression::Construct(Construct::Empty(empty)) if !passes => {
-            base_variable_name(empty.value).into_iter().collect()
+        Expression::Binary(chain) if joins_chain(&chain.operator, !holds) => {
+            let mut operands = Vec::new();
+            collect_chain_operands(inner, !holds, &mut operands);
+            for operand in operands {
+                collect_proven_names(operand, holds, names);
+            }
         }
         Expression::Binary(coalesce)
-            if passes
-                && matches!(coalesce.operator, BinaryOperator::NullCoalesce(_))
-                && is_falsy_literal(coalesce.rhs) =>
+            if matches!(coalesce.operator, BinaryOperator::NullCoalesce(_))
+                && fallback_truthiness(coalesce.rhs) == Some(!holds) =>
         {
-            base_variable_name(coalesce.lhs).into_iter().collect()
+            names.extend(base_variable_name(coalesce.lhs));
         }
-        _ => Vec::new(),
+        Expression::Construct(Construct::Isset(isset)) if holds => {
+            names.extend(
+                isset
+                    .values
+                    .iter()
+                    .filter_map(|value| base_variable_name(value)),
+            );
+        }
+        Expression::Construct(Construct::Empty(empty)) if !holds => {
+            names.extend(base_variable_name(empty.value));
+        }
+        _ => {}
     }
+}
+
+/// The truthiness of a `??` fallback that is a literal.
+fn fallback_truthiness(fallback: &Expression<'_>) -> Option<bool> {
+    static_condition_truthiness(fallback).or_else(|| {
+        crate::parser::array_literal_elements(fallback).map(|elements| !elements.is_empty())
+    })
 }
 
 /// Resolve the base variable name of an `isset()` guard target, e.g.
@@ -561,6 +567,7 @@ fn existence_guard_names(expr: &Expression<'_>, want_negated: bool) -> Vec<Strin
 fn base_variable_name(expr: &Expression<'_>) -> Option<String> {
     match expr {
         Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name).to_string()),
+        Expression::Parenthesized(inner) => base_variable_name(inner.expression),
         Expression::ArrayAccess(aa) => base_variable_name(aa.array),
         Expression::Access(Access::Property(pa)) => base_variable_name(pa.object),
         Expression::Access(Access::NullSafeProperty(pa)) => base_variable_name(pa.object),
@@ -570,7 +577,9 @@ fn base_variable_name(expr: &Expression<'_>) -> Option<String> {
 }
 
 /// Mark the byte offsets of every read of a variable named in `names`
-/// found anywhere within `expr`.
+/// found anywhere within `expr`, which includes the arrow functions in it
+/// and what its closures capture: both take the variable's value when they
+/// are created.
 fn mark_guarded_reads(expr: &Expression<'_>, names: &HashSet<String>, offsets: &mut HashSet<u32>) {
     if names.is_empty() {
         return;
@@ -604,5 +613,11 @@ impl<'ast, 'arena, 'n> Walker<'ast, 'arena, VarNameOffsetCtx<'n>> for VarNameOff
         }
     }
 
-    stop_at_inner_scopes!(VarNameOffsetCtx<'n>);
+    fn walk_closure(&self, node: &'ast Closure<'arena>, context: &mut VarNameOffsetCtx<'n>) {
+        if let Some(use_clause) = &node.use_clause {
+            self.walk_closure_use_clause(use_clause, context);
+        }
+    }
+
+    stop_at_named_scopes!(VarNameOffsetCtx<'n>);
 }

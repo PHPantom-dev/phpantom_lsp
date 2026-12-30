@@ -32,10 +32,13 @@
 //! - **`isset($var)` / `empty($var)`** — the variable is being
 //!   guarded, not used.  Reads inside `isset()` and `empty()` are
 //!   suppressed.
-//! - **`$var ?? …` in a Blade template**, and what runs once a check found
-//!   the variable there (`@isset($var)`, `@if (! empty($var))`) — a
-//!   template declares nothing, so checking for a variable is how it says
-//!   that a caller may leave it out.
+//! - **What runs once a check found the variable** (`isset($var)`,
+//!   `!empty($var)`, `$var ?? false`), and the left of a `??`, as long as
+//!   the scope writes the variable somewhere: with no write at all the
+//!   check can never pass.
+//! - **The same in the body of a Blade or Tempest template**, without the
+//!   write: a template's variables come from its caller, so checking for
+//!   one is how it says that the caller may leave it out.
 //! - **`compact('var')`** — `$var` is referenced by string name.
 //!   All variable names mentioned in `compact()` calls are treated
 //!   as defined in the scope the call is in.
@@ -111,8 +114,8 @@ pub(crate) use feature_guards::{
 };
 use includes::{ANY_VARIABLE, IncludeResolver};
 use offset_guards::{
-    collect_coalesced_offsets, collect_error_suppressed_offsets, collect_guarded_offsets,
-    collect_isset_guarded_regions, collect_short_circuit_guarded_offsets, collect_var_annotations,
+    collect_checked_offsets, collect_error_suppressed_offsets, collect_isset_guarded_regions,
+    collect_short_circuit_guarded_offsets, collect_var_annotations,
 };
 
 /// Diagnostic code used for undefined-variable diagnostics so that
@@ -326,7 +329,10 @@ fn collect_from_statement(
                 &scope,
                 ScopeBody::Statements(func.body.statements.as_slice()),
                 ctx,
-                false, // not a method
+                ScopeTraits {
+                    this_is_defined: false,
+                    is_template_body: is_template_wrapper(func.name.value),
+                },
             );
         }
         Statement::Class(class) => {
@@ -402,7 +408,15 @@ fn collect_from_class_members(
                     class_name.map(|s| s.to_string()),
                 );
 
-                check_scope(&scope, body, ctx, !is_static);
+                check_scope(
+                    &scope,
+                    body,
+                    ctx,
+                    ScopeTraits {
+                        this_is_defined: !is_static,
+                        is_template_body: is_template_wrapper(method.name.value),
+                    },
+                );
             }
             ClassLikeMember::Property(Property::Hooked(hooked)) => {
                 check_property_hooks(&hooked.hook_list, ctx, resolver, class_name);
@@ -437,11 +451,33 @@ fn check_property_hooks(
             class_name.map(|s| s.to_string()),
         );
 
-        check_scope(&scope, body, ctx, true);
+        check_scope(
+            &scope,
+            body,
+            ctx,
+            ScopeTraits {
+                this_is_defined: true,
+                is_template_body: false,
+            },
+        );
     }
 }
 
 // ─── Scope analysis ─────────────────────────────────────────────────────────
+
+/// What [`check_scope`] needs to know about a scope besides its body.
+struct ScopeTraits {
+    this_is_defined: bool,
+    /// Whether the scope is the function a template's body is lowered
+    /// into, rather than PHP the template declares, such as the class of a
+    /// single-file component.
+    is_template_body: bool,
+}
+
+/// Whether `name` is the function template lowering wraps a body in.
+fn is_template_wrapper(name: &[u8]) -> bool {
+    name == crate::template::WRAPPER_FUNCTION.as_bytes()
+}
 
 /// Check a single scope (function/method body) for undefined variable reads.
 ///
@@ -456,7 +492,7 @@ fn check_scope(
     scope: &ScopeMap,
     body: ScopeBody<'_, '_>,
     ctx: &mut DiagnosticCtx<'_>,
-    this_is_defined: bool,
+    traits: ScopeTraits,
 ) {
     if scope.frames.is_empty() {
         return;
@@ -484,15 +520,9 @@ fn check_scope(
     // Collect byte offsets of variables inside `isset()` and `empty()`,
     // plus reads guarded by an `isset()`/`!isset()` earlier in the same
     // short-circuiting `&&`/`||` chain.
-    let mut guarded_offsets = collect_guarded_offsets(body);
+    let checked = collect_checked_offsets(body);
+    let mut guarded_offsets = checked.guarded;
     guarded_offsets.extend(collect_short_circuit_guarded_offsets(body));
-
-    // A Blade template is handed its variables, so one it checks for is one
-    // a caller may leave out rather than one nothing ever defines.
-    let is_template = ctx.backend.is_blade_file(ctx.uri);
-    if is_template {
-        guarded_offsets.extend(collect_coalesced_offsets(body));
-    }
 
     // Collect the branches an `isset()` or `!empty()` check guards, so a
     // read there is not reported just because the only write to the
@@ -509,7 +539,7 @@ fn check_scope(
     for sg in SUPERGLOBALS {
         always_defined.insert(sg);
     }
-    if this_is_defined {
+    if traits.this_is_defined {
         always_defined.insert("$this");
     }
 
@@ -558,8 +588,12 @@ fn check_scope(
         })
         .collect();
 
+    let body_start = scope.frames.iter().map(|frame| frame.start).min();
+
     for (frame_idx, frame) in scope.frames.iter().enumerate() {
         let sees = |offset: u32| sees_frame_offset(frame_idx, offset, &scope.frames);
+        // A closure in a template sees none of the template's variables.
+        let sees_template_scope = traits.is_template_body && body_start.is_some_and(sees);
 
         if features.bail_offsets.iter().any(|&offset| sees(offset)) {
             continue;
@@ -651,19 +685,21 @@ fn check_scope(
                 continue;
             }
 
-            // An `isset()` or `!empty()` in an enclosing branch condition
-            // proves the variable exists for that whole branch.  Outside
-            // a template, require a write somewhere in the scope: with
-            // none at all the check can never pass, and the read is a
-            // genuine typo rather than a write this source-ordered pass
-            // missed.
-            let written_anywhere = || frame_writes.iter().any(|(name, _)| *name == access.name);
-            if isset_regions.iter().any(|region| {
-                sees(region.start)
-                    && access.offset >= region.start
-                    && access.offset <= region.end
-                    && region.names.iter().any(|name| name == &access.name)
-            }) && (is_template || written_anywhere())
+            // The variable is only checked for, or an enclosing branch runs
+            // once a check found it.  Outside a template, require a write
+            // somewhere in the scope: with none at all the check can never
+            // pass, and the read is a genuine typo rather than a write this
+            // source-ordered pass missed.
+            let is_checked = checked.coalesced.contains(&access.offset)
+                || isset_regions.iter().any(|region| {
+                    access.offset >= region.start
+                        && access.offset < region.end
+                        && region.names.contains(&access.name)
+                        && sees(region.start)
+                });
+            if is_checked
+                && (sees_template_scope
+                    || frame_writes.iter().any(|(name, _)| *name == access.name))
             {
                 continue;
             }
