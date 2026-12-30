@@ -19847,3 +19847,30 @@ abstract class Repository {
         "only the method's own `T` lacks `Named`: {messages:?}"
     );
 }
+
+/// A callback naming a type check and one testing a column of the row both
+/// say what `array_filter()` keeps.
+#[test]
+fn array_filter_keeps_what_its_callback_tests() {
+    let php = r#"<?php
+/** @param list<int> $ids */
+function ids(array $ids): void {}
+/** @param list<array{string, int}> $rows */
+function rows(array $rows): void {}
+/**
+ * @param list<?int> $ids
+ * @param list<array{0: string, 1: ?int}> $rows
+ */
+function test(array $ids, array $rows): void {
+    ids(array_values(array_filter($ids, is_int(...))));
+    rows(array_values(array_filter($rows, fn (array $row): bool => $row[1] !== null)));
+    rows(array_values(array_filter($rows, fn (array $row): bool => $row[1] > 5)));
+}
+"#;
+    let messages = messages_with_code(&collect_with_full_stubs(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "`> 5` proves nothing about the column: {messages:?}"
+    );
+}

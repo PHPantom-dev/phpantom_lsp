@@ -286,6 +286,66 @@ mod tests {
         assert_eq!(narrow("fn ($v) => !$v").as_deref(), Some("''|'0'|null"));
     }
 
+    /// A row is kept by what one of its columns holds, so the test narrows
+    /// that entry and drops the shapes it can never hold for.
+    #[test]
+    fn a_test_on_an_element_narrows_the_entry_it_reads() {
+        let narrow = |callback: &str, subject: &str, passes: bool| {
+            narrow_callback_param_text(
+                callback,
+                0,
+                &PhpType::parse(subject),
+                passes,
+                None,
+                &WrittenNames::verbatim(),
+            )
+            .map(|ty| ty.to_string())
+        };
+        let row = "array{0: string, 1: ?int}";
+        assert_eq!(
+            narrow("fn ($i) => $i[1] !== null && $i[1] > 0", row, true).as_deref(),
+            Some("array{0: string, 1: int}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => is_int($i[1])", row, true).as_deref(),
+            Some("array{0: string, 1: int}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => $i[1] !== null", row, false).as_deref(),
+            Some("array{0: string, 1: null}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => $i['id'] !== null", "array{id?: int}", true).as_deref(),
+            Some("array{id: int}")
+        );
+        assert_eq!(
+            narrow(
+                "fn ($i) => $i['a']['b'] !== null",
+                "array{a: array{b: ?int}}",
+                true
+            )
+            .as_deref(),
+            Some("array{a: array{b: int}}")
+        );
+        assert_eq!(
+            narrow(
+                "fn ($i) => $i['ok']",
+                "array{ok: true, v: int}|array{ok: false}",
+                true
+            )
+            .as_deref(),
+            Some("array{ok: true, v: int}")
+        );
+        // An array that lists no such key, or a test that proves nothing
+        // about it, leaves the value as it was.
+        assert_eq!(narrow("fn ($i) => $i[5] !== null", row, true), None);
+        assert_eq!(narrow("fn ($i) => $i[1] > 0", row, true), None);
+        assert_eq!(
+            narrow("fn ($i) => $i['x'] !== null", "array<string, ?int>", true),
+            None
+        );
+    }
+
     /// A callback that can accept nothing it is handed answers `never`,
     /// which tells a filter it keeps no entry, rather than `None`, which
     /// says the callback proves nothing.
