@@ -1192,6 +1192,95 @@ fn recursive_type_is_a_subtype_of_its_unfolding_and_back() {
 }
 
 #[test]
+fn recursive_type_beside_many_shapes_unfolds_once() {
+    // Asking of each shape whether the type holds it unfolds the type, and
+    // an unfolding that asked that again would take the factorial of their
+    // number.
+    let shapes: Vec<String> = (0..20).map(|i| format!("array{{k{i}: null}}")).collect();
+    let shapes = shapes.join("|");
+    let ty = PhpType::parse(&format!(
+        "__recursive<array{{own: null, elements: array<string, {shapes}|__recursion>}}>"
+    ));
+    assert_eq!(
+        ty.unfold_recursive().to_string(),
+        format!("array{{own: null, elements: array<string, {shapes}|{ty}>}}")
+    );
+    assert!(ty.is_subtype_of(&ty.unfold_recursive()));
+    assert!(!PhpType::parse("array{k0: null}").is_subtype_of(&ty));
+}
+
+#[test]
+fn recursive_types_holding_each_other_are_compared_once_per_pair() {
+    // Each kind of array holds itself and all the others, so the same pair
+    // is met along a path for every order of the kinds.
+    fn kind(at: usize, leaf: &str, around: &mut Vec<usize>) -> String {
+        around.push(at);
+        let held: Vec<String> = (0..4)
+            .map(
+                |other| match around.iter().rev().position(|kind| *kind == other) {
+                    Some(binders) => format!("__recursion<{}>", binders + 1),
+                    None => kind(other, leaf, around),
+                },
+            )
+            .collect();
+        around.pop();
+        format!(
+            "__recursive<array{{k{at}: {}, leaf: {leaf}}}>",
+            held.join("|")
+        )
+    }
+    let narrow = PhpType::parse(&kind(0, "int", &mut Vec::new()));
+    let wide = PhpType::parse(&kind(0, "int|string", &mut Vec::new()));
+    assert!(narrow.is_subtype_of(&wide));
+    assert!(!wide.is_subtype_of(&narrow));
+}
+
+#[test]
+fn answer_resting_on_a_failed_assumption_is_not_kept() {
+    // `inner` fits while the type around it is assumed to, which `bad` then
+    // disproves. `inner` is asked about again afterwards.
+    let parts = |bad: &str| {
+        let outer = PhpType::parse(&format!(
+            "__recursive<array{{inner: __recursive<array{{up: __recursion<2>, next: __recursion|null}}>, bad: {bad}}}>"
+        ));
+        let inner = outer
+            .unfold_recursive()
+            .shape_value_type("inner")
+            .unwrap()
+            .clone();
+        (outer, inner)
+    };
+    let entry = |key: &str, value_type: PhpType| ShapeEntry {
+        key: Some(key.to_string()),
+        value_type,
+        optional: false,
+    };
+    let around = |first: PhpType, inner: PhpType| {
+        PhpType::recursive(PhpType::array_shape(vec![
+            entry("first", first),
+            entry("inner", inner),
+            entry(
+                "next",
+                PhpType::union(vec![PhpType::recursion(1), PhpType::null()]),
+            ),
+        ]))
+    };
+    let holding = |value: PhpType| PhpType::array_shape(vec![entry("held", value)]);
+
+    let (sub, sub_inner) = parts("int");
+    let (sup, sup_inner) = parts("string");
+    assert!(!sub_inner.is_subtype_of(&sup_inner));
+    // `first` fits its second alternative once it failed the first one.
+    let first = PhpType::union(vec![
+        holding(sup),
+        holding(PhpType::parse("array<string, mixed>")),
+    ]);
+    let narrow = around(holding(sub), sub_inner.clone());
+    assert!(narrow.is_subtype_of(&around(first.clone(), sub_inner)));
+    assert!(!narrow.is_subtype_of(&around(first, sup_inner)));
+}
+
+#[test]
 fn recursive_type_is_not_deduplicated_with_what_it_reads_as() {
     let ty = PhpType::parse("__recursive<array{value: int, next: __recursion|null}>");
     let widened = PhpType::parse("array{value: int, next: array|null}");

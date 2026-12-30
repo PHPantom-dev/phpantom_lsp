@@ -21,7 +21,29 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-No outstanding items.
+### B1252. Large functions analyse many times slower than in 1.1.0
+
+**Impact: High · Complexity: High**
+
+Release builds, one file at a time, 1.1.0 against `e376015f8`:
+
+| File (WordPress core) | 1.1.0 | Now |
+| --- | ---: | ---: |
+| `wp-includes/ID3/module.audio-video.matroska.php` | 0.25 s | 8.7 s |
+| `wp-includes/ID3/module.audio-video.riff.php` | 0.35 s | 1.9 s |
+| `wp-admin/includes/class-pclzip.php` | 0.8 s | 1.6 s |
+
+The time is all in the scope walk (`analyze -v` reports `scope=`). Whole
+projects show it too: PHPStan's `src/` takes 0.94 s instead of 0.72 s, on
+55% more CPU. For the matroska file, CPU on a debug build went up at:
+
+- `585747376` to `bd6aa7c92`: 2.7 s to 6.9 s (not narrowed further).
+- `a8821bd7c` to `2975fafb3`: 7.8 s to 16.5 s, in steps (not narrowed).
+- `16061e294` to `79bce0e03`: 14 s to 43 s. The two commits before
+  `79bce0e03` do not compile, so which of the three it is is not known.
+  PHPStan's `src/` takes about 6% more CPU from the same change.
+- `a7bbe2497` (improve performance on large files): 46 s to 66 s.
+- `e158c1614` (an untyped property accepts any value): 70 s to over 90 s.
 
 ## Type comparison
 

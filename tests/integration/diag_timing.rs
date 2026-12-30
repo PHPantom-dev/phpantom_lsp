@@ -2559,6 +2559,93 @@ function probe(Holder $h): void {
     );
 }
 
+/// Regression test for a loop nesting an array in itself beside many array
+/// shapes, as WordPress builds the schema of a `theme.json`.
+///
+/// Reading the type that contains itself asked of each shape beside it
+/// whether the type holds it, which read the type again for the others, so
+/// the time grew with the factorial of the number of shapes: this did not
+/// finish.
+#[test]
+fn array_nested_in_itself_beside_many_shapes_stays_bounded() {
+    let php = r#"<?php
+class Theme {
+    const STYLES = [
+        'background' => ['image' => null, 'size' => null],
+        'border' => ['radius' => null, 'width' => null],
+        'color' => ['text' => null, 'link' => null],
+        'dimensions' => ['height' => null],
+        'filter' => ['duotone' => null],
+        'outline' => ['offset' => null],
+        'shadow' => null,
+        'spacing' => ['margin' => null],
+        'typography' => ['fontSize' => null],
+        'effects' => ['blur' => null],
+        'layout' => ['gap' => null],
+        'motion' => ['speed' => null],
+        'css' => null,
+    ];
+    /** @param list<string> $blocks @param list<string> $names @param list<string> $states */
+    public function schema(array $blocks, array $names, array $states): void {
+        $styles = static::STYLES;
+        $elements = [];
+        foreach ($names as $name) {
+            $elements[$name] = $styles;
+            foreach ($states as $state) {
+                $elements[$name][$state] = $styles;
+            }
+        }
+        $schema = [];
+        foreach ($blocks as $block) {
+            $schema[$block] = $styles;
+            $schema[$block]['elements'] = $elements;
+            foreach ($states as $state) {
+                $schema[$block][$state] = $styles;
+                $schema[$block][$state]['elements'] = $elements;
+            }
+        }
+        foreach ($blocks as $block) {
+            $variations = [];
+            foreach ($names as $name) {
+                $variation = $styles;
+                $variation['blocks'] = $schema;
+                foreach ($states as $state) {
+                    $variation[$state] = $styles;
+                    $variation[$state]['blocks'] = $schema;
+                }
+                $variations[$name] = $variation;
+            }
+            $schema[$block]['variations'] = $variations;
+        }
+        $this->nope();
+    }
+}
+"#;
+
+    let uri = "file:///test/theme_schema.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri, php, &mut out);
+    let elapsed = start.elapsed();
+
+    // The unknown method after the last loop is reported, which proves the
+    // walk reached it.
+    let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:?}");
+    assert!(messages[0].contains("nope"), "got: {messages:?}");
+
+    // This takes about a second in debug.
+    let budget_secs = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "Analysing the nested schema took {elapsed:.3?}, over the \
+         {budget_secs:.0} s budget",
+    );
+}
+
 /// Regression test for a variable every level of a loop nest wraps in an
 /// array.
 ///

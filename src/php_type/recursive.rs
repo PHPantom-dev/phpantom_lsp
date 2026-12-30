@@ -13,7 +13,8 @@
 //! last handle goes.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use super::*;
 
@@ -60,7 +61,8 @@ impl PhpType {
     /// repeat there, so nothing below it can tell them apart that the
     /// levels above did not already (the coinductive reading, which is the
     /// one that makes `__recursive<array{next: __recursion|null}>` a
-    /// subtype of itself written out one level).
+    /// subtype of itself written out one level). One already answered is not
+    /// worked out again (see [`Comparisons`]).
     pub(super) fn subtype_of_recursive(&self, supertype: &PhpType) -> Option<bool> {
         if self.as_recursive().is_none() && supertype.as_recursive().is_none() {
             return None;
@@ -70,17 +72,13 @@ impl PhpType {
         if self.as_recursive().is_none() && matches!(self.raw_kind(), TypeKind::Union(_)) {
             return None;
         }
-        thread_local! {
-            static ASSUMED: RefCell<HashSet<(PhpType, PhpType)>> = RefCell::new(HashSet::new());
-        }
         let pair = (self.clone(), supertype.clone());
-        if !ASSUMED.with(|assumed| assumed.borrow_mut().insert(pair.clone())) {
-            return Some(true);
-        }
-        let answer = self
-            .unfold_recursive()
-            .is_subtype_of(&supertype.unfold_recursive());
-        ASSUMED.with(|assumed| assumed.borrow_mut().remove(&pair));
+        let begun = match COMPARISONS.with(|it| it.borrow_mut().begin(&pair)) {
+            Begun::Known(answer) => return Some(answer),
+            Begun::Open(begun) => begun,
+        };
+        let answer = Comparisons::unfold(self).is_subtype_of(&Comparisons::unfold(supertype));
+        COMPARISONS.with(|it| it.borrow_mut().finish(pair, begun, answer));
         Some(answer)
     }
 
@@ -191,6 +189,139 @@ impl PhpType {
         } else {
             self
         }
+    }
+}
+
+type Pair = (PhpType, PhpType);
+
+thread_local! {
+    static COMPARISONS: RefCell<Comparisons> = RefCell::new(Comparisons::default());
+}
+
+/// The subtype questions about recursive types met while one of them is
+/// being answered, forgotten once the outermost one is.
+///
+/// Types that hold each other lead to the same pair along many paths, and
+/// working it out again on each of them takes time exponential in how many
+/// there are.
+///
+/// An answer may rest on a question further out being assumed to hold. A
+/// `false` stands regardless, since assuming less makes nothing hold that
+/// did not. A `true` stands as long as that question is not answered
+/// `false`, and is dropped when it is.
+#[derive(Default)]
+struct Comparisons {
+    answers: HashMap<Pair, Answer>,
+    /// The pairs that hold only if a question still open does, in the order
+    /// they were answered.
+    provisional: Vec<Pair>,
+    unfolded: HashMap<PhpType, PhpType>,
+    /// How many questions are open.
+    depth: usize,
+    /// The outermost open question the innermost one has relied on so far,
+    /// by its depth, or `usize::MAX` for none.
+    relied_on: usize,
+}
+
+enum Answer {
+    /// Being worked out at this depth, and assumed to hold meanwhile.
+    Open(usize),
+    /// Holds if the open question at this depth does.
+    Provisional(usize),
+    Known(bool),
+}
+
+enum Begun {
+    Known(bool),
+    Open(OpenComparison),
+}
+
+/// What [`Comparisons::finish`] needs to know from where a question began.
+struct OpenComparison {
+    depth: usize,
+    /// What the question around this one had relied on.
+    relied_on_outside: usize,
+    /// How many provisional answers there were.
+    provisional: usize,
+}
+
+impl Comparisons {
+    fn begin(&mut self, pair: &Pair) -> Begun {
+        if self.depth == 0 {
+            self.relied_on = usize::MAX;
+        }
+        let depth = self.depth + 1;
+        match self.answers.entry(pair.clone()) {
+            Entry::Occupied(entry) => match entry.get() {
+                Answer::Known(answer) => return Begun::Known(*answer),
+                Answer::Open(at) | Answer::Provisional(at) => {
+                    self.relied_on = self.relied_on.min(*at);
+                    return Begun::Known(true);
+                }
+            },
+            Entry::Vacant(entry) => {
+                entry.insert(Answer::Open(depth));
+            }
+        }
+        self.depth = depth;
+        Begun::Open(OpenComparison {
+            depth,
+            relied_on_outside: std::mem::replace(&mut self.relied_on, usize::MAX),
+            provisional: self.provisional.len(),
+        })
+    }
+
+    fn finish(&mut self, pair: Pair, begun: OpenComparison, answer: bool) {
+        self.depth = begun.depth - 1;
+        if self.depth == 0 {
+            *self = Comparisons::default();
+            return;
+        }
+        if !answer {
+            for dropped in self.provisional.drain(begun.provisional..) {
+                self.answers.remove(&dropped);
+            }
+            self.answers.insert(pair, Answer::Known(false));
+        } else if self.relied_on >= begun.depth {
+            // Nothing further out was assumed, so what relied on this
+            // question holds along with it.
+            for held in self.provisional.drain(begun.provisional..) {
+                self.answers.insert(held, Answer::Known(true));
+            }
+            self.answers.insert(pair, Answer::Known(true));
+            self.relied_on = usize::MAX;
+        } else {
+            // What relied on this question now relies on what it did.
+            self.provisional.push(pair);
+            for held in &self.provisional[begun.provisional..] {
+                self.answers
+                    .insert(held.clone(), Answer::Provisional(self.relied_on));
+            }
+        }
+        // A `false` may have come from an assumption too, but it holds
+        // without it.
+        self.relied_on = if answer {
+            self.relied_on.min(begun.relied_on_outside)
+        } else {
+            begun.relied_on_outside
+        };
+    }
+
+    /// [`PhpType::unfold_recursive`], built once per outermost question.
+    fn unfold(ty: &PhpType) -> PhpType {
+        if ty.as_recursive().is_none() {
+            return ty.clone();
+        }
+        if let Some(unfolded) = COMPARISONS.with(|it| it.borrow().unfolded.get(ty).cloned()) {
+            return unfolded;
+        }
+        let unfolded = ty.unfold_recursive();
+        COMPARISONS.with(|it| {
+            it.borrow_mut()
+                .unfolded
+                .insert(ty.clone(), unfolded.clone())
+        });
+        unfolded
     }
 }
 
@@ -440,6 +571,16 @@ pub(super) fn substitute_recursion(ty: &PhpType, level: u32, replacement: &PhpTy
             level + 1,
             replacement,
         )),
+        // The shapes of the union were compared when the body was built.
+        // Asking again whether the type in the reference's place holds each
+        // of them would unfold that type, which substitutes into this same
+        // union: every shape would unfold it once for each order of the rest.
+        TypeKind::Union(members) => PhpType::union_of_joined_shapes(
+            members
+                .iter()
+                .map(|member| substitute_recursion(member, level, replacement))
+                .collect(),
+        ),
         _ => ty.map_children(&|child| substitute_recursion(child, level, replacement)),
     }
 }
