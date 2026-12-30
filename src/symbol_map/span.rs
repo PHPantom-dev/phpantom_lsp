@@ -108,6 +108,12 @@ pub(crate) enum ClassRefContext {
     /// backed enum (`value-of<Suit>`) is the one genuine class operand, so
     /// the reference is still recorded and still navigable.
     TypeOperatorOperand,
+    /// As a bare name written as a docblock type (`@param Foo|BAR $x`),
+    /// without type arguments.
+    ///
+    /// Usually a class, but a global constant may be written there too and
+    /// stands for its value (`@param SORT_ASC|SORT_DESC $direction`).
+    DocblockType,
     /// As a class name in Doctrine Query Language text, which DQL always
     /// writes fully qualified.  The name lives in a string, so it is never
     /// shortened to an import.

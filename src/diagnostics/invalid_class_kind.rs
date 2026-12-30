@@ -97,6 +97,7 @@ impl Backend {
             if matches!(
                 ref_ctx,
                 ClassRefContext::Other
+                    | ClassRefContext::DocblockType
                     | ClassRefContext::Attribute
                     | ClassRefContext::CoversTarget
                     | ClassRefContext::DocblockSee
@@ -399,6 +400,7 @@ fn check_kind_in_context(
         // operator's operand: `value-of<Suit>` reads an enum, and the other
         // readings of that position are not classes at all.
         ClassRefContext::Other
+        | ClassRefContext::DocblockType
         | ClassRefContext::UseImport
         | ClassRefContext::Attribute
         | ClassRefContext::CoversTarget

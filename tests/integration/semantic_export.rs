@@ -317,6 +317,36 @@ fn constant_reads_export_the_constant_that_resolved() {
     );
 }
 
+/// A constant written as a docblock type is an occurrence of the constant,
+/// not a class that could not be found.
+#[test]
+fn a_constant_in_a_docblock_type_is_a_constant_occurrence() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/app.php",
+            "<?php namespace App; const UP = 1; /** @param UP|\\SORT_ASC|MISSING $a */ function f($a) {}",
+        )])
+        .unwrap();
+    let document = &batch.documents[0];
+
+    let reads: Vec<Option<&str>> = document
+        .occurrences
+        .iter()
+        .filter(|occurrence| {
+            occurrence.kind == OccurrenceKind::Constant && !occurrence.is_definition
+        })
+        .map(|occurrence| occurrence.resolved_symbol.as_deref())
+        .collect();
+    assert_eq!(reads, [Some("App\\UP"), Some("SORT_ASC")]);
+
+    let messages: Vec<&str> = document
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect();
+    assert_eq!(messages, ["unresolved class-like symbol `MISSING`"]);
+}
+
 /// A label that fills a promoted constructor parameter is an occurrence of
 /// the property that parameter declares, in an attribute as in a `new`.
 #[test]

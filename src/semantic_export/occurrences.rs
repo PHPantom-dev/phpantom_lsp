@@ -92,6 +92,25 @@ pub(super) fn export_span(
                 );
                 loader(name)
             };
+            if resolved.is_none()
+                && let Some(constant) = backend.docblock_constant_fqn(
+                    context,
+                    name,
+                    *is_fqn,
+                    *class_context,
+                    span.start,
+                )
+            {
+                output.occurrences.push(ExportOccurrence {
+                    kind: OccurrenceKind::Constant,
+                    range,
+                    name: written,
+                    resolved_symbol: Some(constant),
+                    candidate_symbols: Vec::new(),
+                    is_definition: false,
+                });
+                return;
+            }
             let symbol = resolved.as_ref().map(|class| class.fqn().to_string());
             output.occurrences.push(ExportOccurrence {
                 kind: if *class_context == ClassRefContext::UseImport {

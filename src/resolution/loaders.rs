@@ -9,7 +9,9 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader, SourceClassLoader};
 use crate::definition::member::MemberKind;
 use crate::php_type::PhpType;
 use crate::resolution::classes::is_anonymous_class_fqn;
-use crate::symbol_map::{DocblockMemberRef, PropertyUse, SubjectText, SymbolKind, SymbolSpan};
+use crate::symbol_map::{
+    ClassRefContext, DocblockMemberRef, PropertyUse, SubjectText, SymbolKind, SymbolSpan,
+};
 use crate::type_engine::resolver::{CtxLoaders, FileCtx, Loaders, ResolutionCtx, VarResolutionCtx};
 use crate::types::{ClassInfo, FileContext, FunctionInfo, PerBlock, ReparsedFile, ResolvedType};
 
@@ -654,6 +656,44 @@ impl Backend {
             constant_imports,
             namespace,
             |candidates| self.declared_constant_name(candidates).map(str::to_string),
+        )
+    }
+
+    /// The fully-qualified name of the global constant a class reference in
+    /// a docblock type names, or `None` when its position takes no constant
+    /// or no such constant is declared.
+    ///
+    /// A docblock spells a constant and a class alike, and a class of that
+    /// name wins, so ask only once the class lookup has missed. A bare type
+    /// is read as a constant only when spelled like one, the rule the type
+    /// engine applies.
+    pub(crate) fn docblock_constant_fqn(
+        &self,
+        file: &FileContext,
+        name: &str,
+        is_fqn: bool,
+        context: ClassRefContext,
+        offset: u32,
+    ) -> Option<String> {
+        let takes_constant = match context {
+            ClassRefContext::TypeOperatorOperand => true,
+            ClassRefContext::DocblockType => {
+                crate::php_type::is_constant_name_spelling(crate::util::short_name(name))
+            }
+            _ => false,
+        };
+        if !takes_constant {
+            return None;
+        }
+        // The reference is stored without its leading `\`.
+        let absolute = is_fqn.then(|| format!("\\{name}"));
+        self.resolve_constant_fqn_at(
+            absolute.as_deref().unwrap_or(name),
+            file.resolved_names.as_deref(),
+            offset,
+            file.use_map_at(offset),
+            &file.symbol_imports_at(offset).constants,
+            file.namespace_at(offset),
         )
     }
 

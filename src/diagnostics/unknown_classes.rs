@@ -152,30 +152,6 @@ impl Backend {
                 continue;
             }
 
-            // ── Skip a constant read through a type operator ─────────────
-            // `key-of<ID_TABLE>` / `ID_TABLE[K]` name the array the constant
-            // holds, not a class. The type engine reads the constant's own
-            // initializer there (see
-            // `type_engine::call_resolution::constant_operands`), so
-            // insisting the name is a class would report every use of the
-            // syntax PHPantom supports.
-            if ref_context == ClassRefContext::TypeOperatorOperand
-                && (self.lookup_indexed_global_constant(&fqn).is_some()
-                    || self
-                        .lookup_indexed_global_constant(crate::util::short_name(&fqn))
-                        .is_some()
-                    || ctx
-                        .file
-                        .symbol_imports
-                        .constants
-                        .get(ref_name)
-                        .is_some_and(|imported| {
-                            self.lookup_indexed_global_constant(imported).is_some()
-                        }))
-            {
-                continue;
-            }
-
             // ── Attempt resolution through all phases ───────────────────
 
             // 1. Local classes (same file)
@@ -214,6 +190,18 @@ impl Backend {
 
             // 4. Check the stub index directly (global built-in classes).
             if self.stub_index.read().contains_key(fqn.as_str()) {
+                continue;
+            }
+
+            // ── A docblock type may name a constant ─────────────────────
+            // `SORT_ASC|SORT_DESC` stands for the constants' values and
+            // `key-of<ID_TABLE>` reads the array the constant holds. A
+            // class of the same name wins, so this comes after the class
+            // lookups, as it does in the type engine.
+            if self
+                .docblock_constant_fqn(&ctx.file, ref_name, is_fqn, ref_context, span.start)
+                .is_some()
+            {
                 continue;
             }
 

@@ -1063,6 +1063,65 @@ class MyProvider {
         );
     }
 
+    #[test]
+    fn no_false_positive_for_constants_in_docblock_types() {
+        // `Missing` and `MISSING` are the control: the same positions still
+        // report a name that is neither a class nor a constant.
+        let backend = Backend::new_test_with_full_stubs();
+        let content = r#"<?php
+namespace Lib {
+    const IMPORTED = 3;
+}
+namespace Demo {
+    use const Lib\IMPORTED;
+    use const Lib\IMPORTED as ALIASED;
+
+    const UP = 1;
+    const DOWN = 2;
+
+    /**
+     * @param UP|DOWN $own
+     * @param PHP_OS|\PHP_INT_MAX $builtin
+     * @param IMPORTED|ALIASED|\Demo\UP $imported
+     * @param Missing|MISSING|\Demo\ABSENT $unknown
+     * @return array<string, UP|DOWN>
+     */
+    function f($own, $builtin, $imported, $unknown) { return []; }
+}
+"#;
+
+        let diags = collect(&backend, content);
+        let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+        assert_eq!(
+            messages,
+            [
+                "Class Demo\\Missing not found",
+                "Class Demo\\MISSING not found",
+                "Class Demo\\ABSENT not found",
+            ]
+        );
+    }
+
+    #[test]
+    fn constant_does_not_hide_a_missing_class_outside_a_bare_docblock_type() {
+        // Code, a type hint, and a type with arguments or a member can only
+        // name a class, whatever constants exist.
+        let backend = Backend::new_test();
+        let content = r#"<?php
+const LIMIT = 1;
+
+/**
+ * @param LIMIT<int> $a
+ * @param LIMIT::FOO $b
+ */
+function f($a, $b, LIMIT $c) { return new LIMIT(); }
+"#;
+
+        let diags = collect(&backend, content);
+        let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+        assert_eq!(messages, ["Class LIMIT not found"; 4]);
+    }
+
     // ── No-namespace file tests ─────────────────────────────────────────
 
     #[test]

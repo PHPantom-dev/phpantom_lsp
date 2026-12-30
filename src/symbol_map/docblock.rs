@@ -1201,7 +1201,13 @@ fn emit_type_symbols(ty: &type_ast::Type<'_>, sink: &mut DocblockSink<'_>) {
             let id_start = id_span.start.offset;
             let id_end = id_span.end.offset;
 
-            emit_identifier_span(name, id_start, id_end, sink.spans);
+            // A constant takes no type arguments, so `Foo<Bar>` can only
+            // name a class.
+            let context = match r.parameters {
+                Some(_) => ClassRefContext::Other,
+                None => ClassRefContext::DocblockType,
+            };
+            emit_identifier_span_in(name, id_start, id_end, context, sink.spans);
 
             if let Some(params) = &r.parameters {
                 emit_generic_params(params, sink);

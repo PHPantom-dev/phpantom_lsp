@@ -109,7 +109,7 @@ impl Backend {
 
             // Only contexts that actually reach the autoloader. Docblock
             // references (which never autoload) use `ClassRefContext::Other`
-            // and are intentionally excluded.
+            // or `DocblockType` and are intentionally excluded.
             if !is_autoloading_context(context) {
                 continue;
             }
