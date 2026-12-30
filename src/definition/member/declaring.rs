@@ -143,6 +143,15 @@ impl Backend {
             return Some(found);
         }
 
+        // The type engine gives a Laravel contract its concrete class's
+        // members, which the contract's own declaration does not mention.
+        if let Some(concrete) = crate::laravel::contract_concrete_mixin(class.fqn().as_str())
+            && let Some(found) =
+                Self::find_declaring_in_mixins(&[atom(concrete)], member_name, class_loader, 0)
+        {
+            return Some(found);
+        }
+
         // e.g. `User extends Model` where `Model` has `@mixin Builder`.
         ancestors(class, class_loader).find_map(|(_, parent)| {
             if parent.mixins.is_empty() {

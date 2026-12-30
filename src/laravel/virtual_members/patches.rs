@@ -139,6 +139,9 @@ const MOCK_INTERFACE_FQN: &str = "Mockery\\MockInterface";
 /// mirrors how the Laravel PHPStan extensions resolve `Illuminate\Contracts\*`
 /// interfaces through the booted container, without executing any user code.
 ///
+/// A class that implements the contract does not get them: it is a different
+/// implementation, without the concrete's members or `__call`.
+///
 /// The map is seeded with the bindings triage has surfaced; add entries as
 /// more contracts prove to need them.
 pub(crate) fn contract_concrete_mixin(fqn: &str) -> Option<&'static str> {
