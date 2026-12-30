@@ -143,4 +143,40 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1255. A variable naming a called method is missing from the symbol map
+
+**Impact: Medium · Complexity: Low**
+
+In `$this->$method()`, `$this->{$method}()`, `static::$method()` and their
+`(...)` forms, the symbol map records no span for `$method`. Hover,
+go-to-definition and find references do nothing there, and renaming the
+variable from its assignment leaves the call with the old name, which breaks
+the code. Property access (`$this->$name`) is right: it extracts the
+selector's `Variable` and `Expression` forms.
+
+`extract_method_call`, `extract_static_method_call` and
+`extract_partial_application_expr` in
+`src/symbol_map/extraction/expressions/calls.rs` only handle an `Identifier`
+selector. They should share the other arms with
+`src/symbol_map/extraction/expressions/member_access.rs`.
+
+### B1256. A variable bound in a partial application is reported as unused
+
+**Impact: Low · Complexity: Medium**
+
+```php
+$search = 'a';
+return str_replace($search, ?, 'abc'); // Unused variable $search
+```
+
+The same goes for `$this->a($x, ?)` and `static::b($x, ?)`. The scope
+collector's `PartialApplication` arm (`src/scope_collector/collector.rs`)
+walks the callee but never the bound arguments.
+
+Walking them as plain reads is not enough: `preg_match('/a/', ?, $matches)`
+binds `$matches` by reference, so it would then be reported as undefined. The
+arguments need the by-reference handling ordinary calls get, with
+placeholders keeping their positions. A callee on an inferred receiver
+(`$obj->fill(?, $out)`) is looked up through its call site
+(`ByRefCallKind::CallAt`), and the symbol map records none for a partial
+application, so that has to be added too.
