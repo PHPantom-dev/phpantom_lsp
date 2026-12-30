@@ -9720,6 +9720,40 @@ function testFacade(): void
     );
 }
 
+#[test]
+fn an_array_function_argument_is_the_array_it_returns() {
+    let php = r#"<?php
+class Row {}
+/**
+ * @param mixed $items
+ * @return ($items is array ? int : stdClass)
+ */
+function made($items): int|stdClass { return 1; }
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same($value) { return $value; }
+function takesInt(int $value): void {}
+function takesRow(Row $value): void {}
+/** @param list<Row> $value */
+function takesRows(array $value): void {}
+/** @param list<Row> $rows */
+function test(array $rows): void {
+    takesInt(made(array_values($rows)));
+    takesInt(made(array_merge($rows, $rows)));
+    takesInt(made(array_filter($rows)));
+    takesRows(same(array_values($rows)));
+    takesRow(same(array_values($rows)));
+    takesRow(same(array_pop($rows) ?? new Row()));
+}
+"#;
+    let diags = collect(php);
+    let lines: Vec<u32> = diags.iter().map(|diag| diag.range.start.line).collect();
+    assert_eq!(lines, [23], "got: {diags:?}");
+}
+
 #[cfg(feature = "laravel")]
 #[test]
 fn selecting_a_non_default_template_argument_overrides_the_default() {
