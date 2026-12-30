@@ -14,7 +14,7 @@ use crate::laravel::{
     inherit_model_trait_methods, is_has_factory_trait, model_to_factory_fqn,
 };
 use crate::php_type::PhpType;
-use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
+use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo, Visibility};
 use crate::virtual_members::{
     TransformFingerprint, intern_transformed_method, intern_transformed_property,
 };
@@ -25,7 +25,9 @@ use super::generics::{
     method_has_late_bound_generic, method_references_params, property_references_params,
     rebase_late_bound_returns, replace_bare_self_in_method,
 };
-use super::{MergeDedup, TraitContext, enrich_method_arc_from_ancestor, late_bound_rebind};
+use super::{
+    MergeDedup, OuterTrait, TraitContext, enrich_method_arc_from_ancestor, late_bound_rebind,
+};
 
 /// Merge all traits used by a class into its method/property/constant lists.
 ///
@@ -53,6 +55,8 @@ pub(crate) fn merge_traits_into(
     if depth > MAX_TRAIT_DEPTH {
         return;
     }
+
+    let adapted = has_adaptations(ctx);
 
     for trait_name in trait_names {
         let trait_info = if let Some(t) = class_loader(Fqn::new(trait_name)) {
@@ -97,42 +101,6 @@ pub(crate) fn merge_traits_into(
         // → `object`) so inherited methods don't leak raw template names.
         fill_template_bounds(&trait_info, &mut trait_subs);
 
-        // Recursively merge traits used by this trait (trait composition).
-        // The sub-trait's own `@use` generics (from the trait's docblock)
-        // apply, not the outer class's, but they may name this trait's
-        // template parameters (`@use CollectionTrait<TValue>`), so bind
-        // those to what the outer `@use` supplied first.
-        if !trait_info.used_traits.is_empty() {
-            let substituted_use_generics: Vec<(Atom, Vec<PhpType>)> = if trait_subs.is_empty() {
-                trait_info.use_generics.clone()
-            } else {
-                trait_info
-                    .use_generics
-                    .iter()
-                    .map(|(name, args)| {
-                        (
-                            *name,
-                            args.iter().map(|arg| arg.substitute(&trait_subs)).collect(),
-                        )
-                    })
-                    .collect()
-            };
-            merge_traits_into(
-                merged,
-                &trait_info.used_traits,
-                &TraitContext {
-                    use_generics: &substituted_use_generics,
-                    precedences: &trait_info.trait_precedences,
-                    aliases: &trait_info.trait_aliases,
-                    ancestor: ctx.ancestor,
-                },
-                class_loader,
-                depth + 1,
-                dedup,
-                self_type,
-            );
-        }
-
         // Walk the `parent_class` (extends) chain so that interface
         // inheritance is resolved.  For example, `BackedEnum extends
         // UnitEnum` — loading `BackedEnum` alone would miss `UnitEnum`'s
@@ -163,6 +131,7 @@ pub(crate) fn merge_traits_into(
                         precedences: &parent.trait_precedences,
                         aliases: &parent.trait_aliases,
                         ancestor: ctx.ancestor,
+                        outer: None,
                     },
                     class_loader,
                     parent_depth + 1,
@@ -219,20 +188,24 @@ pub(crate) fn merge_traits_into(
 
         // Merge trait methods — skip if already present.
         // Apply generic substitution if a `@use` mapping exists.
-        // Also skip methods excluded by `insteadof` declarations.
+        let mut renamed: Vec<(&Arc<MethodInfo>, AdaptedMethod)> = Vec::new();
         for method in &trait_info.methods {
-            // Check if this method from this trait is excluded by an
-            // `insteadof` declaration.  For example, if the class has
-            // `TraitA::method insteadof TraitB`, then when merging
-            // TraitB's methods, `method` should be skipped.
-            let excluded = ctx.precedences.iter().any(|p| {
-                p.method_name.eq_ignore_ascii_case(&method.name)
-                    && p.insteadof
-                        .iter()
-                        .any(|excluded_trait| excluded_trait == trait_name)
-            });
-            if excluded {
-                continue;
+            // The visibility `as` gives the method under its own name, or
+            // nothing to merge when `insteadof` excludes it.
+            let mut vis_change = None;
+            if adapted {
+                let mut kept = false;
+                for name in adapted_methods(method.name, *trait_name, ctx) {
+                    if name.renamed {
+                        renamed.push((method, name));
+                    } else {
+                        kept = true;
+                        vis_change = name.visibility;
+                    }
+                }
+                if !kept {
+                    continue;
+                }
             }
 
             let needs_sub = method_references_params(method, &sub_keys);
@@ -272,21 +245,6 @@ pub(crate) fn merge_traits_into(
             if method.is_abstract {
                 dedup.abstract_trait_methods.insert(key);
             }
-
-            // Visibility-only `as` change (no alias name) that applies
-            // to this method.  For example, `TraitA::method as protected`
-            // changes the visibility of `method` without creating an
-            // alias.  The last matching declaration wins.
-            let vis_change = ctx
-                .aliases
-                .iter()
-                .filter(|alias| {
-                    alias.method_name.eq_ignore_ascii_case(&method.name)
-                        && alias.alias.is_none()
-                        && alias.trait_name.as_ref().is_none_or(|t| t == trait_name)
-                })
-                .filter_map(|alias| alias.visibility)
-                .next_back();
 
             // Replace bare `self` with the using class (and its template
             // parameters) so that `self` resolves to the class that
@@ -353,44 +311,20 @@ pub(crate) fn merge_traits_into(
             merged.constants.push(Arc::clone(constant));
         }
 
-        // Apply `as` alias declarations that create new method names.
+        // Merge the copies `as` declarations make under a new name.
         // For example, `TraitB::method as traitBMethod` creates a copy
         // of `method` accessible as `traitBMethod`.
-        for alias in ctx.aliases {
-            // Only process aliases that have a new name.
-            let alias_name = match &alias.alias {
-                Some(name) => name,
-                None => continue,
-            };
-
-            // Check trait name matches (if specified).
-            let name_matches = alias.trait_name.as_ref().is_none_or(|t| t == trait_name);
-            if !name_matches {
-                continue;
-            }
-
-            // Find the source method in this trait.
-            let source_method = trait_info
-                .methods
-                .iter()
-                .find(|m| m.name.eq_ignore_ascii_case(&alias.method_name));
-            let source_method = match source_method {
-                Some(m) => m,
-                None => continue,
-            };
-
-            // Skip if an alias with this name already exists.
-            let alias_atom = atom(alias_name);
+        for (method, adaptation) in renamed {
             if !dedup
                 .methods
-                .insert(crate::atom::ascii_lowercase_atom(alias_name))
+                .insert(crate::atom::ascii_lowercase_atom(&adaptation.name))
             {
                 continue;
             }
 
-            let mut aliased = (**source_method).clone();
-            aliased.name = alias_atom;
-            if let Some(vis) = alias.visibility {
+            let mut aliased = (**method).clone();
+            aliased.name = adaptation.name;
+            if let Some(vis) = adaptation.visibility {
                 aliased.visibility = vis;
             }
             if !trait_subs.is_empty() {
@@ -398,11 +332,150 @@ pub(crate) fn merge_traits_into(
             }
             merged.methods.push(Arc::new(aliased));
         }
+
+        // Recursively merge traits used by this trait (trait composition),
+        // after its own members, which override theirs.
+        // The sub-trait's own `@use` generics (from the trait's docblock)
+        // apply, not the outer class's, but they may name this trait's
+        // template parameters (`@use CollectionTrait<TValue>`), so bind
+        // those to what the outer `@use` supplied first.
+        if !trait_info.used_traits.is_empty() {
+            let substituted_use_generics: Vec<(Atom, Vec<PhpType>)> = if trait_subs.is_empty() {
+                trait_info.use_generics.clone()
+            } else {
+                trait_info
+                    .use_generics
+                    .iter()
+                    .map(|(name, args)| {
+                        (
+                            *name,
+                            args.iter().map(|arg| arg.substitute(&trait_subs)).collect(),
+                        )
+                    })
+                    .collect()
+            };
+            merge_traits_into(
+                merged,
+                &trait_info.used_traits,
+                &TraitContext {
+                    use_generics: &substituted_use_generics,
+                    precedences: &trait_info.trait_precedences,
+                    aliases: &trait_info.trait_aliases,
+                    ancestor: ctx.ancestor,
+                    outer: Some(OuterTrait {
+                        name: *trait_name,
+                        info: &trait_info,
+                        context: ctx,
+                    }),
+                },
+                class_loader,
+                depth + 1,
+                dedup,
+                self_type,
+            );
+        }
     }
 
     if depth == 0 && !trait_names.is_empty() {
         inherit_model_trait_methods(merged, &dedup.methods, class_loader);
     }
+}
+
+/// A name a trait method ends up under in the class.
+struct AdaptedMethod {
+    name: Atom,
+    /// The visibility an `as` declaration gives it, when one does.
+    visibility: Option<Visibility>,
+    /// Whether an `as` declaration made this copy under a name of its own.
+    renamed: bool,
+}
+
+/// Whether any `use` clause between the class and the traits of `ctx` has an
+/// `insteadof` or `as` declaration.
+fn has_adaptations(ctx: &TraitContext<'_>) -> bool {
+    std::iter::successors(Some(ctx), |c| c.outer.map(|outer| outer.context))
+        .any(|c| !c.precedences.is_empty() || !c.aliases.is_empty())
+}
+
+/// Every name the method `method_name` of the trait `trait_name` has in the
+/// class once each `use` clause on the way there has applied its `insteadof`
+/// and `as` declarations.
+///
+/// PHP completes a trait with the methods of the traits it uses before
+/// anything uses that trait, so a clause adapts those methods, under the
+/// names they have by then, as if the trait declared them.
+fn adapted_methods(
+    method_name: Atom,
+    trait_name: Atom,
+    ctx: &TraitContext<'_>,
+) -> Vec<AdaptedMethod> {
+    let mut names = vec![AdaptedMethod {
+        name: method_name,
+        visibility: None,
+        renamed: false,
+    }];
+    let mut trait_name = trait_name;
+    let mut ctx = ctx;
+    loop {
+        if !ctx.precedences.is_empty() || !ctx.aliases.is_empty() {
+            names = adapt_names(&names, trait_name, ctx);
+        }
+        let Some(outer) = ctx.outer else {
+            return names;
+        };
+        // The outer trait's own method hides one it gets from a trait.
+        names.retain(|n| {
+            !outer
+                .info
+                .methods
+                .iter()
+                .any(|m| !m.is_abstract && !m.is_virtual && m.name.eq_ignore_ascii_case(&n.name))
+        });
+        trait_name = outer.name;
+        ctx = outer.context;
+    }
+}
+
+/// Apply the declarations of one `use` clause to the methods the trait
+/// `trait_name` brings in under `names`.
+fn adapt_names(
+    names: &[AdaptedMethod],
+    trait_name: Atom,
+    ctx: &TraitContext<'_>,
+) -> Vec<AdaptedMethod> {
+    let mut adapted = Vec::with_capacity(names.len());
+    for method in names {
+        let mut visibility = method.visibility;
+        for alias in ctx.aliases {
+            if !alias.method_name.eq_ignore_ascii_case(&method.name)
+                || alias.trait_name.is_some_and(|t| t != trait_name)
+            {
+                continue;
+            }
+            match &alias.alias {
+                Some(name) => adapted.push(AdaptedMethod {
+                    name: atom(name),
+                    visibility: alias.visibility.or(method.visibility),
+                    renamed: true,
+                }),
+                // The last matching declaration wins.
+                None => visibility = alias.visibility.or(visibility),
+            }
+        }
+        // `TraitA::method insteadof TraitB` leaves out TraitB's `method`,
+        // but not the copies `as` makes of it.
+        let excluded = ctx.precedences.iter().any(|p| {
+            p.method_name.eq_ignore_ascii_case(&method.name) && p.insteadof.contains(&trait_name)
+        });
+        if !excluded {
+            adapted.push(AdaptedMethod {
+                name: method.name,
+                visibility,
+                renamed: method.renamed,
+            });
+        }
+    }
+    adapted
 }
 
 /// Build a substitution map for a trait based on `@use` generics and the

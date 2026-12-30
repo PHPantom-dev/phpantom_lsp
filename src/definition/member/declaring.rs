@@ -6,11 +6,9 @@
 //! to locate the source file and position of the member's declaration.
 
 use crate::Backend;
-use crate::atom::Atom;
+use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{
-    ancestors, find_declaring_ancestor, find_declaring_trait, find_implementing_ancestor,
-};
+use crate::inheritance::{ancestors, find_declaring_ancestor, find_implementing_ancestor};
 use crate::types::*;
 use std::sync::Arc;
 
@@ -154,23 +152,36 @@ impl Backend {
         })
     }
 
-    /// Search through a list of trait names for one that declares `member_name`.
+    /// Find the trait method an `as` alias stands for: the method
+    /// `method_name` as one of `trait_names` provides it.
     ///
-    /// Traits can themselves `use` other traits, so this recurses up to a
-    /// depth limit to handle trait composition.
+    /// A trait provides the methods of the traits it uses as well as its
+    /// own, and can itself have renamed the one asked for, so this follows
+    /// its `use` clauses to the declaration.
     ///
-    /// Returns `(ClassInfo, fqn)` where `fqn` is the fully-qualified name
-    /// that was used to load the declaring class from `class_loader`.
-    pub(in crate::definition) fn find_declaring_in_traits(
+    /// Returns the declaring trait, the name it was loaded by, and the name
+    /// the method is declared under.
+    pub(in crate::definition) fn find_aliased_trait_method(
         trait_names: &[Atom],
-        member_name: &str,
+        method_name: &str,
         class_loader: &ResolvedClassLoader<'_>,
-    ) -> Option<(ClassInfo, String)> {
-        let declares = |candidate: &ClassInfo| {
-            Self::classify_member(candidate, member_name, MemberAccessHint::Unknown).is_some()
-        };
-        find_declaring_trait(trait_names, class_loader, &declares)
-            .map(|(name, declaring)| (Arc::unwrap_or_clone(declaring), name.to_string()))
+        depth: u32,
+    ) -> Option<(Arc<ClassInfo>, Atom, String)> {
+        if depth > MAX_TRAIT_DEPTH {
+            return None;
+        }
+        trait_names.iter().find_map(|name| {
+            let used = class_loader(Fqn::new(name))?;
+            if Self::classify_member(&used, method_name, MemberAccessHint::MethodCall).is_some() {
+                return Some((used, *name, method_name.to_string()));
+            }
+            let (source_name, source_trait) = Self::resolve_trait_alias(&used, method_name);
+            let source_trait = source_trait.map(|t| atom(&t));
+            let sources = source_trait
+                .as_ref()
+                .map_or(used.used_traits.as_slice(), std::slice::from_ref);
+            Self::find_aliased_trait_method(sources, &source_name, class_loader, depth + 1)
+        })
     }
 
     /// Search through `@mixin` class names for one that declares `member_name`.

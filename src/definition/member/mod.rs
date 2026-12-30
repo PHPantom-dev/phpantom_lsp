@@ -17,7 +17,7 @@
 //!
 //! Helper functions are split into submodules by responsibility:
 //!   - [`declaring`] — inheritance chain walking (`find_declaring_class`,
-//!     `find_declaring_in_traits`, `find_declaring_in_mixins`,
+//!     `find_aliased_trait_method`, `find_declaring_in_mixins`,
 //!     `resolve_trait_alias`)
 //!   - [`shape_keys`] — object shape property and Eloquent array entry
 //!     position lookup
@@ -40,6 +40,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use super::point_location;
 use crate::Backend;
+use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::laravel::{
     extends_eloquent_model, is_accessor_or_mutator_method, where_property_method_to_column,
@@ -663,22 +664,19 @@ impl Backend {
         effective_name: &str,
         alias_trait: Option<String>,
     ) -> Option<Location> {
-        let trait_name = alias_trait.or_else(|| {
-            Self::find_declaring_in_traits(
-                &target_class.used_traits,
-                effective_name,
-                lookup.class_loader,
-            )
-            .map(|(_, fqn)| fqn)
-        })?;
-        let trait_info = (lookup.class_loader)(Fqn::new(&trait_name))?;
-        Self::classify_member(&trait_info, effective_name, lookup.access_hint)?;
+        let alias_trait = alias_trait.map(|name| atom(&name));
+        let trait_names = alias_trait
+            .as_ref()
+            .map_or(target_class.used_traits.as_slice(), std::slice::from_ref);
+        let (trait_info, trait_name, method_name) =
+            Self::find_aliased_trait_method(trait_names, effective_name, lookup.class_loader, 0)?;
+        Self::classify_member(&trait_info, &method_name, lookup.access_hint)?;
         self.member_position_location(
             &trait_name,
             lookup.uri,
             lookup.content,
             &trait_info,
-            effective_name,
+            &method_name,
             MemberKind::Method,
         )
     }

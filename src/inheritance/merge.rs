@@ -44,6 +44,17 @@ pub(crate) struct TraitContext<'a> {
     /// types, unless the ancestor declares the method itself and so hides
     /// the trait's version.
     pub ancestor: Option<&'a ClassInfo>,
+    /// The trait whose own `use` clause this is, and the context that trait
+    /// is used in. `None` for the `use` clause of a class.
+    pub outer: Option<OuterTrait<'a>>,
+}
+
+/// A trait that uses other traits, and the context it is itself used in.
+#[derive(Clone, Copy)]
+pub(crate) struct OuterTrait<'a> {
+    pub name: Atom,
+    pub info: &'a ClassInfo,
+    pub context: &'a TraitContext<'a>,
 }
 
 /// Tracks member names already present during inheritance merging.
@@ -179,6 +190,7 @@ pub(crate) fn resolve_class_with_inheritance(
             precedences: &class.trait_precedences,
             aliases: &class.trait_aliases,
             ancestor: None,
+            outer: None,
         },
         class_loader,
         0,
@@ -472,6 +484,7 @@ fn merge_parent_members(
             precedences: &parent.trait_precedences,
             aliases: &parent.trait_aliases,
             ancestor: Some(parent),
+            outer: None,
         },
         class_loader,
         0,

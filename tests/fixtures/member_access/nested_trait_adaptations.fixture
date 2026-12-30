@@ -1,0 +1,79 @@
+// test: `as` and `insteadof` adapt the methods a used trait gets from its own traits
+// feature: hover
+// expect_hover: $alias => string
+// expect_hover: $kept => int
+// expect_hover: $renamed => string
+// expect_hover: $chained => string
+// expect_hover: $own => int
+// expect_hover: $ownAlias => int
+// expect_hover: $generic => float
+---
+<?php
+
+namespace Demo;
+
+trait Getter
+{
+    public function get(): string { return ''; }
+}
+
+trait Nested { use Getter; }
+
+trait IntGetter
+{
+    public function get(): int { return 1; }
+}
+
+class Aliased
+{
+    use Nested { get as baseGet; }
+    public function get(): bool { return true; }
+}
+
+class Excluded
+{
+    use Nested, IntGetter {
+        IntGetter::get insteadof Nested;
+        Nested::get as stringGet;
+    }
+}
+
+trait Renames { use Getter { get as first; } }
+class Chained { use Renames { first as second; } }
+
+trait Overrides
+{
+    use Getter;
+    public function get(): int { return 1; }
+}
+class Overridden { use Overrides { get as other; } }
+
+/** @template T */
+trait Box
+{
+    /** @return T */
+    public function value(): mixed { return null; }
+}
+/** @template U */
+trait OuterBox
+{
+    /** @use Box<U> */
+    use Box;
+}
+class FloatBox
+{
+    /** @use OuterBox<float> */
+    use OuterBox { value as boxed; }
+}
+
+function test(): void
+{
+    $alias = (new Aliased())->baseGet();
+    $kept = (new Excluded())->get();
+    $renamed = (new Excluded())->stringGet();
+    $chained = (new Chained())->second();
+    $own = (new Overridden())->get();
+    $ownAlias = (new Overridden())->other();
+    $generic = (new FloatBox())->boxed();
+    echo $alias, $kept, $renamed, $chained, $own, $ownAlias, $gene<>ric;
+}

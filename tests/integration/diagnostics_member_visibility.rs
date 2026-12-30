@@ -1748,3 +1748,33 @@ echo $account->pin;
         Some(Code::String(ref s)) if s == "inaccessible_member"
     ));
 }
+
+#[test]
+fn a_nested_trait_method_made_protected_by_the_use_clause_is_flagged_from_outside() {
+    let php = r#"<?php
+trait Signs {
+    public function run(): string
+    {
+        return 'x';
+    }
+}
+
+trait SignsTwice {
+    use Signs;
+}
+
+class Letter {
+    use SignsTwice { run as protected; }
+}
+
+$letter = new Letter();
+$letter->run();
+"#;
+    let msgs = messages(php);
+    assert_eq!(msgs.len(), 1, "expected one diagnostic, got {msgs:?}");
+    assert!(
+        msgs[0].contains("protected method") && msgs[0].contains("Letter::run()"),
+        "{}",
+        msgs[0]
+    );
+}

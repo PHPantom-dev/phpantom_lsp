@@ -2617,6 +2617,40 @@ async fn test_goto_definition_trait_alias_name_jumps_to_original_method() {
     }
 }
 
+/// An alias of a method the used trait gets from another trait, or has
+/// already renamed, goes to the declaration, not to the class's own method
+/// of the original name.
+#[tokio::test]
+async fn test_goto_definition_alias_of_nested_trait_method() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///nested_trait_alias.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "trait Getter {\n",
+        "    public function get(): string { return ''; }\n",
+        "}\n",
+        "trait Middle { use Getter { get as first; } }\n",
+        "class User {\n",
+        "    use Middle { get as plain; Middle::get as named; first as second; }\n",
+        "    public function get(): string {\n",
+        "        $this->plain();\n",
+        "        $this->named();\n",
+        "        $this->second();\n",
+        "    }\n",
+        "}\n",
+    );
+    open_php(&backend, &uri, text).await;
+
+    for line in 8..=10 {
+        match goto_definition_at(&backend, &uri, line, 16).await {
+            Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+                assert_eq!(location.range.start.line, 2, "call on line {line}");
+            }
+            other => panic!("Expected a location for line {line}, got: {other:?}"),
+        }
+    }
+}
+
 /// Clicking on the original method name in `method as alias` should jump to
 /// the method definition in the trait.
 #[tokio::test]

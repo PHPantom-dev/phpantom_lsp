@@ -48,7 +48,7 @@ pub(crate) use member_types::{
     resolve_method_return_type, resolve_property_read_type, resolve_property_type_hint,
     resolve_static_property_read_type, with_read_property,
 };
-pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
+pub(crate) use merge::{MergeDedup, OuterTrait, TraitContext, resolve_class_with_inheritance};
 pub(crate) use private_scope::{AccessedMember, CallingScope, ancestor_declares_private_member};
 pub(crate) use rebind::{
     LateBoundRebind, is_extends_only_generic_rebindable, late_bound_rebind,
