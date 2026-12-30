@@ -440,6 +440,7 @@ fn make_param(name: &str, type_hint: Option<&str>, required: bool) -> ParameterI
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }
 }
 
@@ -579,6 +580,7 @@ fn completions_variadic_detail() {
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }];
     let ctx = NamedArgContext {
         call_expression: "foo".to_string(),

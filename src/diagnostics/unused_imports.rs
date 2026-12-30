@@ -9,7 +9,7 @@
 //! `use const`, but not trait `use` inside class bodies.  A Blade template's
 //! `@use` directives are imports too, reported at the directive.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -155,8 +155,8 @@ impl Backend {
                     (&block.symbol_imports.constants, &mut referenced.constants)
                 }
             };
-            if let Some((alias, _)) = table.get_key_value(first_segment) {
-                set.insert(alias.as_str());
+            if let Some(alias) = imported_alias(table, first_segment, kind) {
+                set.insert(alias);
             }
         }
 
@@ -268,6 +268,28 @@ struct ReferencedAliases<'a> {
 /// - `"Foo\\Bar"` → `"Foo"`
 fn extract_first_segment(name: &str) -> &str {
     name.split('\\').next().unwrap_or(name)
+}
+
+/// The alias in `table` a reference written as `name` uses.
+///
+/// PHP looks a class or function import up case-insensitively, so
+/// `new user()` uses `use App\User;`.  Constants are case-sensitive, and only
+/// a bare constant reaches this with [`ImportKind::Constant`]'s own table.
+fn imported_alias<'a>(
+    table: &'a HashMap<String, String>,
+    name: &str,
+    kind: ImportKind,
+) -> Option<&'a str> {
+    if let Some((alias, _)) = table.get_key_value(name) {
+        return Some(alias.as_str());
+    }
+    if matches!(kind, ImportKind::Constant) {
+        return None;
+    }
+    table
+        .keys()
+        .find(|alias| alias.eq_ignore_ascii_case(name))
+        .map(String::as_str)
 }
 
 /// The range of the `@use` directive in `template`, a Blade template's own

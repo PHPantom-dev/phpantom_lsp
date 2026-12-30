@@ -1105,10 +1105,10 @@ pub(super) fn resolve_expression_to_type(text: &str, ctx: &ResolutionCtx<'_>) ->
 ///
 /// Only the alternatives of a union (or of a `?T`) are restored, and only
 /// the ones that bottom out in built-in types: a lone `class-string<User>`
-/// or `array{user: User}` is *represented* by the class the walk found
-/// rather than dropped by it, and re-adding it beside that class would
-/// name the same value twice.  `static`, `$this`, and unbound template
-/// names are likewise left out, since the walk resolves them on purpose.
+/// is *represented* by the class the walk found rather than dropped by it,
+/// and re-adding it beside that class would name the same value twice.
+/// `static`, `$this`, and unbound template names are likewise left out,
+/// since the walk resolves them on purpose.
 ///
 /// A call that narrowing can key on is skipped entirely: there the walk's
 /// answer may be a narrowed type, and the declared return is exactly what
@@ -1130,6 +1130,11 @@ fn restore_dropped_call_arms(
     let Some(hint) = hint else {
         return walked;
     };
+    // The walk names the class of the elements for a call that returns an
+    // array, and the value handed over is the array holding them.
+    if hint.is_array_like() {
+        return hint;
+    }
     // `raw_kind` rather than `kind`, so a `__benevolent<string|false>` is
     // not mistaken for the union it wraps: the marker says the failure arm
     // is not worth enforcing, which is the opposite of restoring it.

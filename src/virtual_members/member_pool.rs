@@ -373,6 +373,7 @@ fn parameter_eq(a: &ParameterInfo, b: &ParameterInfo) -> bool {
         param_out_type,
         callable_invocation,
         expected_values,
+        is_docblock_only,
     } = a;
     *name == b.name
         && *is_required == b.is_required
@@ -384,6 +385,7 @@ fn parameter_eq(a: &ParameterInfo, b: &ParameterInfo) -> bool {
         && *param_out_type == b.param_out_type
         && *callable_invocation == b.callable_invocation
         && *expected_values == b.expected_values
+        && *is_docblock_only == b.is_docblock_only
         && *default_value == b.default_value
         && *description == b.description
 }

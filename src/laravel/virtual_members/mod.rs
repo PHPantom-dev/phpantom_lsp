@@ -167,7 +167,9 @@ mod view_names;
 pub(crate) mod where_property;
 
 pub(crate) use accessors::has_attribute_setter;
-pub(crate) use aliases::{LaravelAliasSlot, new_alias_slot};
+pub(crate) use aliases::{
+    LaravelAliasSlot, container_make_key_param, container_string_class, new_alias_slot,
+};
 pub(crate) use assets::{AssetWorld, resolve_asset_definitions};
 pub(crate) use auth::{
     AUTH_FACADE_FQN, GUARD_FQN, REQUEST_FQN, patch_auth_user_class, resolve_auth_user_type,
@@ -178,8 +180,8 @@ pub(crate) use collections::{
     replace_eloquent_collections_in_type, try_swap_custom_collection,
 };
 pub(crate) use commands::{
-    EnclosingCommand, LaravelCommandIndex, command_enclosing_signature,
-    command_signature_at_offset, is_command_accessor, is_command_directory_uri,
+    CommandEntry, EnclosingCommand, LaravelCommandIndex, command_enclosing_signature,
+    command_signature_at_offset, is_command_accessor, is_command_class, is_command_directory_uri,
     may_register_closure_command, resolve_accessor_type as resolve_command_accessor_type,
     scan_command_file,
 };

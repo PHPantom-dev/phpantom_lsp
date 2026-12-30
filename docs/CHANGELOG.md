@@ -314,6 +314,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **A caught exception read after its `catch` block.** `catch (Exception $e) {}` followed by a read of `$e`, whether after the `try`, in its `finally`, or before it on the next pass of a retry loop, no longer reports `$e` as unused. The same goes for `compact('e')`, and for an exception caught into a `global` or a variable a closure captured by reference. Contributed by @saeedhosseiinii.
+- **A narrowed property inside nested calls.** After `if (in_array(null, $this->parts, true)) { return; }`, `array_map($callback, array_values($this->parts))` now sees the array without `null`. A property passed to a call inside another call was read as it is declared. Contributed by @saeedhosseiinii.
+- **`instanceof \Closure` on a documented closure signature.** For `@param string|\Closure(): string $value`, the branch where `$value instanceof \Closure` is false now leaves `string`, as it does for `string|\Closure`. Contributed by @saeedhosseiinii.
+- **`filled()` and `blank()` on a value with a `null` fallback.** After `if (filled($row['name'] ?? null))`, `$row['name']` is no longer seen as `null`, as after `filled($row['name'])`. The same goes for any function whose `@phpstan-assert` tag rules out `null` together with something else, such as `!=null|''`. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` asserted to be a string.** `if ($row['id'] && Str::isUlid($row['id']))` no longer counts as a branch that never runs, which lost everything assigned inside it. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` checked for a class.** After `if ($value && $value instanceof Order)`, `$value` is an `Order` alone, so passing it where something else is expected is reported.
 - **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it. `array_filter()` treats such an entry as one it may drop.
@@ -444,6 +448,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Generics and templates
 
+- **An inline `@var` naming a template of the class.** In a class with `@template T of Contract&Named`, `/** @var T $row */` inside a method now gives `$row` the whole bound, as `@param T $row` does. It was read as `Contract|Named`. Contributed by @saeedhosseiinii.
+- **A call returning an array, passed straight to another call.** In `collect(array_values($rows))`, the argument is now typed as the array `array_values()` returns rather than as one of its elements. A template or a conditional return type such as `($items is array ? … : …)` now resolves as it does when the array is first stored in a variable. Contributed by @saeedhosseiinii.
 - **Templates a subclass leaves unbound.** After `if ($orders->isEmpty()) { return; }` on a `class Orders extends Collection` with no `@extends`, `$orders->first()` is no longer read as a class named `TValue`, and neither are the keys and values of a bare `Generator` read as `TKey` and `TYield`. Contributed by @saeedhosseiinii.
 - **Assertions a generic trait declares.** A `@phpstan-assert` tag naming the trait's template now promises the type the class's `@use` tag gives it, instead of a class named `T`.
 - **Generic objects used without a variable.** `(new Box(new Post()))->get()->title` and `unbox(new Box(new Post()))->title` now hover, navigate and are checked with the types the constructor arguments give the object, as they already were once it was assigned to a variable first.
@@ -504,6 +510,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Closures and callables
 
 - **A method name read in a first-class callable.** A variable that names the method in `$this->$method(...)` or `static::$method(...)` is no longer reported as unused. Contributed by @ducnt3. Reported by @giuscris.
+- **Calling the closure a call returned.** In `$this->limiter()('key')->maxAttempts`, with `limiter(): \Closure`, the member is no longer looked up on `Closure` and reported as unknown. When the closure's return type is documented, as in `@return \Closure(string): Limit`, the result has that type. Contributed by @saeedhosseiinii.
 - **A closure handed to a union of callable types.** For `@param callable(int): void|callable(int, string): void`, the closure's second parameter is now a `string`, and a parameter that several signatures share takes all of their types. An invokable class in the union counts as its `__invoke()`.
 - **A closure passed to `parent::method()` knows its parameter types.** In a class declared `@extends Base<Dog>`, the parameters of a closure handed to a `parent::` call are now typed `Dog`, as they are through `$this->`, instead of the parent's bare template name. A `callable(static)` there is handed the calling class.
 - **A partial application on the right of `|>`.** `$items |> array_map(fn ($s) => strlen($s), ?)` and `$s |> Foo::twice(?, 3)` now give what the call with the piped value in the placeholder returns, with templates bound and callback parameters typed. A closure written among a partial application's arguments now has hover and go-to-definition inside it, piped or not.
@@ -547,6 +554,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Arrays
 
+- **Adding an array to one with known keys.** For `@param array<'a'|'b', string> $x`, `$x + ['c' => '…']` is now `array<'a'|'b'|'c', string>` instead of `array<string, string>`, so returning it as an array of those keys is no longer reported. `$x + []` keeps the type of `$x`. Contributed by @saeedhosseiinii.
 - **A loop that replaces every entry it does not skip.** After `foreach ($items as $i => $item) { if (!is_string($item)) { continue; } $items[$i] = new Foo(); }` over a `list<string|Foo>`, `$items` is `list<Foo>`, since the entries the loop skips are already `Foo`. A loop that replaces every entry of a plain `array` now gives it the type written, such as `array<Foo>`.
 - **A union of array shapes keeps which values go together.** `array{Foo, true}|array{Foo|null, false}` is no longer read as `array{Foo|null, bool}`, so after `[$foo, $ok] = $r`, checking `$ok` narrows `$foo` to `Foo`. The same holds for the shapes a closure returns when they bind a template, and each `return` of such a closure now keeps what the checks before it proved.
 - **Spreading an array whose size varies.** With `$l` either `[1, 2]` or `[1, 2, 3]`, `[...$l, $x]` is now `list{0: 1, 1: 2, 2: int, 3?: int}` rather than a list of all the values, and a spread of a shape with an optional entry keeps the shape the same way.
@@ -605,6 +613,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Built-in functions and constants
 
+- **`array_filter()` testing one column of its rows.** `array_filter($rows, fn ($row) => $row['id'] !== null)` on `list<array{id: ?int}>` now gives rows whose `id` is an `int`. Type checks such as `is_int($row['id'])`, a plain `$row['ok']`, and nested keys work too, and a row shape the test can never hold for is dropped. Contributed by @saeedhosseiinii.
+- **`array_filter()` with `is_int(...)`.** `array_filter($ids, is_int(...))` now keeps only the integers in the type of its result, as `array_filter($ids, 'is_int')` does. The same goes for the other type checks. Contributed by @saeedhosseiinii.
 - **`ReflectionClass::getStaticPropertyValue()` takes one argument.** Its `$default` is optional, so a call that leaves it out is no longer reported as missing an argument.
 - **Built-ins and operators are typed as wide as what PHP returns.** A backtick command is `string|false|null`, an integer sum that overflows is a float, `$string ** 0` may be `1.0`, and `(object)` leaves an object as it is. `settype()` on an array element, `array_flip()` of numeric strings, destructuring an `ArrayAccess` object, `preg_match_all()` in set order, keys with side effects such as `$a[array_shift($q)]++`, and a by-reference argument with no `@param-out` now give what PHP does.
 - **Members of an object held by a global constant.** With `const DEFAULTS = new Settings();` or `const LEVEL = Level::Low;`, `DEFAULTS->timeout` and `LEVEL->name` now complete, hover, navigate and are checked, also through `define()`, an alias of the constant or a variable assigned from it.
@@ -670,6 +680,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### PHPDoc and attributes
 
+- **`{@see}` and `{@link}` after an apostrophe.** In `It's a {@see Gadget}`, the class now navigates, is renamed, and counts as a use of its import, like a tag on a line without an apostrophe. Contributed by @saeedhosseiinii.
+- **`@param` tags that name what a variadic collects.** On `function event(...$args)` documented with `@param string|object $event` and `@param mixed $payload`, as Laravel's `event()` is, the tags now describe the first and second argument. The first tag was checked against the second argument, so `event('orders.created', ['id' => 1])` was reported. Arguments are no longer checked against a tag that names no parameter of the signature, only against the variadic's own type. An override declared as `foo(...$args)` also no longer takes the type of the parent's first parameter for every argument. Contributed by @saeedhosseiinii.
 - **Methods reached through `@mixin` keep their own return type.** A mixin method whose return type names no class, such as `int` or a template the class leaves open, no longer takes the return type of the class's `__call()` instead.
 - **`@return static::CONST` gives the constant's value.** A method tagged `@return static::FOO` now returns the value of `FOO` on the class it is called on, such as `'bar'` on a subclass that redeclares it, where it gave the constant's general type. A constant with a native or `@var` type still gives that type unless it, or the class, is `final`.
 - **An `@method` return type after the parameters with spaced operators.** `@method find(): User | null` and `@method both(): A & B` now return the whole union or intersection, where they returned only the first type.
@@ -759,6 +771,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **Container keys spelled like a global class.** `app('redis')` is now the class Laravel binds to `redis` rather than the `Redis` class of the PHP extension, so its methods are no longer reported as unknown. `$app->make('redis')`, `makeWith()`, `get()` and `App::make()` return the bound class as well. Contributed by @saeedhosseiinii.
+- **Commands that extend a base class of the project.** A command whose parent is the project's own class, such as `class Prune extends NightlyTask`, is now known by what that class extends in the end, whatever it is named. Before, only a parent named `…Command` counted, and `Artisan::call('tasks:prune')` was reported as unknown. Contributed by @saeedhosseiinii.
+- **`$this->option(key: 'name')` in an Artisan command.** `argument()` and `option()` now take their type from the command's `$signature` when the name is passed as a named argument too. Contributed by @saeedhosseiinii.
+- **A config value read with `env('KEY', null)`.** For `'url' => env('APP_URL', null)`, `config('app.url')` is no longer typed as always `null`, which reported every use of it as a mismatch. It reads as `mixed`, as it does for `env('APP_URL')`. Contributed by @saeedhosseiinii.
 - **Class names in a macro's signature.** `Collection::macro('firstWidget', function (): Widget { … })` returns the `Widget` its own file imports, so a call from any other file resolves, for a mixin's methods too. Contributed by @saeedhosseiinii.
 - **Custom storage drivers in a provider that is not open.** A disk whose `Storage::extend()` closure declares no return type is typed as what the closure builds, without opening the service provider first.
 - **`lock()` on a cache store.** `Cache::store('redis')->lock('import', 10)`, and the same call on an injected `Illuminate\Contracts\Cache\Repository`, is no longer reported as an unknown method. It returns a `Lock`, so the calls chained on it complete and are checked. Contributed by @saeedhosseiinii.
@@ -913,6 +929,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Removing the first member of a class leaves no blank line behind.** Removing an unused member that opens the class body also removes the blank line that separated it from the next member.
 - **The inline `@var` suggestion for a closure keeps its signature.** Above `$fn = fn (): int => 1;` the suggested `@var` is the closure's own type instead of `callable(): mixed`.
 - **The inline `@var` suggestion for a value containing `;`.** Above an assignment of a closure with a body, or of a string such as `'a;b'`, the suggested `@var` is the value's type instead of the placeholder `Type` or a wrong guess.
+- **Generated methods take only the parameters the parent declares.** Implement methods, override completion and Extract interface added a parameter for a `@param` tag that names none in the signature, which PHP refuses as incompatible with the parent.
 - **Generated methods return the class the parent declares.** Implement methods and override completion wrote a return type that names a class through the parent file's import or namespace, such as `find(): Item`, as the same short name, which named a different class in the new file. It is now written so it names the parent's class.
 - **A docblock that mentions `@return` in its text still gets the tag.** Quick fixes that add a missing `@return`, such as the one for Magento's web API, no longer take a description that mentions the tag for the tag itself.
 - **Extract variable keeps the code's behaviour.** It is no longer offered where moving the expression in front of its statement would change what runs, such as a loop condition, an `elseif`, an unbraced `if` body, an arrow function or a default value, or on a place that is assigned to, incremented, passed to `isset()` or `unset()`, taken by reference, or walked by a `foreach` by reference. The declaration goes before the start of a statement that spans several lines, and the action now works in top-level code.
@@ -925,6 +942,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Imports
 
+- **An import used in another letter case is used.** `use Lib\Widget;` is no longer reported as unused, or removed by the quick fix, when the file writes the class as `new widget()`. The same goes for `use function`. Constants keep their case, as in PHP. Contributed by @saeedhosseiinii.
 - **Imports of a file with a syntax error are left alone.** "Remove all unused imports" and `fix --rule unused_import` deleted an import that only the broken part of a file uses, such as the type of a parameter that has no name yet, and "Sort use statements" moved imports into the class when the last one had no `;` yet. `fix` lists the files it skipped for this. Contributed by @whallysson.
 - **Organizing imports on save reads the last edit.** Changing the type of a parameter and saving at once could remove the import of the new type and keep the import of the old one. Contributed by @whallysson.
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.

@@ -244,7 +244,14 @@ fn check_scope(
             // Before PHP 8.0, catch variables are mandatory syntax —
             // there is no way to omit them, so flagging them is noise.
             if ctx.php_version >= PhpVersion::new(8, 0) {
-                check_catch_frame(frame, scope, ctx, &always_skip);
+                check_catch_frame(
+                    frame,
+                    scope,
+                    ctx,
+                    &always_skip,
+                    compact_vars,
+                    import_offsets,
+                );
             }
             continue;
         }
@@ -379,12 +386,16 @@ fn check_scope(
 ///
 /// Catch frames inherit the parent scope, so we only flag variables
 /// that are in the catch frame's own `parameters` list (the catch
-/// variable itself, e.g. `$e` in `catch (Exception $e)`).
+/// variable itself, e.g. `$e` in `catch (Exception $e)`).  The variable
+/// outlives the block, so a read the caught exception reaches afterwards
+/// uses it too (see [`is_caught_value_read_later`]).
 fn check_catch_frame(
     frame: &crate::scope_collector::Frame,
     scope: &ScopeMap,
     ctx: &mut DiagnosticCtx<'_>,
     always_skip: &HashSet<&str>,
+    compact_vars: &HashSet<String>,
+    import_offsets: &[u32],
 ) {
     for param in &frame.parameters {
         let var_name = param.as_str();
@@ -393,6 +404,11 @@ fn check_catch_frame(
             continue;
         }
         if var_name == "$_" || var_name.starts_with("$_") {
+            continue;
+        }
+        // `compact('e')` reads it, and a caught exception written through a
+        // reference (`use (&$e)`, `global $e`) lands outside this scope.
+        if compact_vars.contains(var_name) || scope.is_reference_bound(var_name, frame) {
             continue;
         }
 
@@ -404,7 +420,7 @@ fn check_catch_frame(
                 && a.offset <= frame.end
         });
 
-        if has_read {
+        if has_read || is_caught_value_read_later(var_name, frame, scope, import_offsets) {
             continue;
         }
 
@@ -447,6 +463,46 @@ fn check_catch_frame(
             Some(DiagnosticTag::Unnecessary),
         ));
     }
+}
+
+/// Whether the exception `name` holds after the catch block `catch_frame`
+/// can reach a read outside of it: one further down in the enclosing scope,
+/// or one earlier in a loop around the whole `try`, which the next pass
+/// runs.  An `include` there may read it too.
+///
+/// A read inside another catch block, closure, or arrow function that binds
+/// the same name reads that binding instead, unless the `try` is itself in
+/// that block.
+fn is_caught_value_read_later(
+    name: &str,
+    catch_frame: &crate::scope_collector::Frame,
+    scope: &ScopeMap,
+    import_offsets: &[u32],
+) -> bool {
+    let Some(owner) = scope.enclosing_frame_for_range(catch_frame.start, catch_frame.end) else {
+        return false;
+    };
+    let reaches = |offset: u32| {
+        offset > catch_frame.end
+            || scope.loops.iter().any(|l| {
+                l.start <= offset && offset < catch_frame.start && catch_frame.end <= l.end
+            })
+    };
+    let rebinds = |f: &crate::scope_collector::Frame| {
+        f.kind == FrameKind::Closure
+            || (f.parameters.iter().any(|p| p.as_str() == name)
+                && !(f.start <= catch_frame.start && catch_frame.end <= f.end))
+    };
+    scope.accesses.iter().any(|a| {
+        a.name == name
+            && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
+            && a.offset >= owner.start
+            && a.offset <= owner.end
+            && reaches(a.offset)
+            && !owner.nested_frames_at(&scope.frames, a.offset).any(rebinds)
+    }) || import_offsets
+        .iter()
+        .any(|&offset| reaches(offset) && frame_owns_import(offset, owner, &scope.frames))
 }
 
 /// Check whether the variable `name` has any read accesses within the

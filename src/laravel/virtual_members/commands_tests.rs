@@ -1,5 +1,11 @@
 use super::*;
 
+/// Scan a file whose classes extend no command class but the ones named
+/// `…Command`.
+fn scan_command_file(content: &str, uri: &str) -> Vec<CommandEntry> {
+    super::scan_command_file(content, uri, &|_| false)
+}
+
 fn arg_names(sig: &CommandSignature) -> Vec<&str> {
     sig.arguments.iter().map(|p| p.name.as_str()).collect()
 }

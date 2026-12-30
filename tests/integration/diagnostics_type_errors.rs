@@ -9720,6 +9720,40 @@ function testFacade(): void
     );
 }
 
+#[test]
+fn an_array_function_argument_is_the_array_it_returns() {
+    let php = r#"<?php
+class Row {}
+/**
+ * @param mixed $items
+ * @return ($items is array ? int : stdClass)
+ */
+function made($items): int|stdClass { return 1; }
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function same($value) { return $value; }
+function takesInt(int $value): void {}
+function takesRow(Row $value): void {}
+/** @param list<Row> $value */
+function takesRows(array $value): void {}
+/** @param list<Row> $rows */
+function test(array $rows): void {
+    takesInt(made(array_values($rows)));
+    takesInt(made(array_merge($rows, $rows)));
+    takesInt(made(array_filter($rows)));
+    takesRows(same(array_values($rows)));
+    takesRow(same(array_values($rows)));
+    takesRow(same(array_pop($rows) ?? new Row()));
+}
+"#;
+    let diags = collect(php);
+    let lines: Vec<u32> = diags.iter().map(|diag| diag.range.start.line).collect();
+    assert_eq!(lines, [23], "got: {diags:?}");
+}
+
 #[cfg(feature = "laravel")]
 #[test]
 fn selecting_a_non_default_template_argument_overrides_the_default() {
@@ -12598,6 +12632,103 @@ takesInts(static fn (int $a, string $b) => null);
     );
 }
 
+/// `@param` tags that name the arguments a `...$args` collects describe them
+/// in order, not from the variadic's second argument on.  They name no
+/// parameter of the signature, so no argument is held to them.
+#[test]
+fn documented_parameters_of_a_variadic_describe_its_leading_arguments() {
+    let php = r#"<?php
+/**
+ * @param string|object $event
+ * @param mixed $payload
+ * @param bool $halt
+ * @return array|null
+ */
+function event(...$args) {}
+/**
+ * @param string $name
+ * @param callable(int): void $callback
+ */
+function listen(...$args): void {}
+function takesArray(array $value): void {}
+
+event('orders.created', ['id' => 1]);
+event('orders.created', ['id' => 1], true, 5);
+event(['id' => 1]);
+listen('orders.created', function ($id) { takesArray($id); });
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages, ["Argument 1 ($value) expects array, got int"]);
+}
+
+/// An argument such a tag names is still one the variadic collects: a tag
+/// the native hint contradicts, left over from a rename, does not retype it,
+/// and neither does one left over from a parameter ahead of the variadic.
+#[test]
+fn a_documented_leading_argument_keeps_the_hint_of_the_variadic() {
+    let php = r#"<?php
+class Foo {}
+class Bar {}
+/** @param string[] $values */
+function stale(string ...$items): void {}
+/** @param Foo $first */
+function narrowed(Foo|Bar ...$items): void {}
+/**
+ * @param callable $function
+ * @param mixed ...$args
+ */
+function renamed(callable $callback, ...$args): void {}
+/**
+ * @param callable $callback
+ * @param int $count
+ */
+function tagged(callable $callback, ...$args): void {}
+
+stale('a', 'b');
+renamed('trim', 1, 2);
+tagged('trim', 1, 'x');
+tagged('trim', 'x');
+narrowed(new Foo(), new Bar());
+narrowed(new Bar());
+narrowed('x');
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages, ["Argument 1 ($first) expects Foo|Bar, got 'x'"]);
+}
+
+/// The `...$args` of an override collects every argument, so what the parent
+/// documents about its first one does not describe them all.
+#[test]
+fn a_variadic_override_does_not_take_the_type_of_one_parent_parameter() {
+    let php = r#"<?php
+class Foo {}
+class Bar {}
+class Base {
+    /** @param Foo $first */
+    public function documented(...$args): void {}
+    /**
+     * @param Foo $a
+     * @param Bar $b
+     */
+    public function listed($a, $b): void {}
+    /** @param Foo ...$args */
+    public function same(...$args): void {}
+}
+class Child extends Base {
+    public function documented(...$args): void {}
+    public function listed(...$args): void {}
+    public function same(...$args): void {}
+}
+function test(Child $child): void {
+    $child->documented(new Foo(), 'x');
+    $child->listed(new Foo(), new Bar());
+    $child->same(new Foo(), new Bar());
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages, ["Argument 2 ($args) expects Foo, got Bar"]);
+}
+
 /// A template in the specification binds from the closure itself, so the
 /// closure's parameter type is the binding rather than a mismatch.
 #[test]
@@ -14298,6 +14429,46 @@ useString($line);
 "#;
     let messages = messages_with_code(&collect(php), "type_mismatch_argument");
     assert!(messages.is_empty(), "got {messages:?}");
+}
+
+/// `filled($row['name'] ?? null)` is about `$row['name']`: the fallback is
+/// `null`, which the `!=null|''` of the tag rules out.
+#[test]
+fn an_assertion_against_null_or_empty_reads_through_a_null_fallback() {
+    let php = r#"<?php
+/**
+ * @phpstan-assert-if-true !=null|'' $value
+ * @phpstan-assert-if-false !=numeric|bool $value
+ */
+function filled(mixed $value): bool { return true; }
+/** @phpstan-assert-if-false !=null|'' $value */
+function blank(mixed $value): bool { return false; }
+function take(string $s): void {}
+/** @param array<string, ?string>|null $row */
+function test(?array $row, string $key): void {
+    if (filled($row['name'] ?? null)) {
+        take($row['name']);
+    }
+    if (filled($row[$key] ?? null)) {
+        take($row[$key]);
+    }
+    if (!blank($row['title'] ?? null)) {
+        take($row['title']);
+    } else {
+        take($row['title'] ?? null);
+    }
+    if (filled($row['a'] ?? 'x')) {
+        take($row['a'] ?? null);
+    }
+}
+"#;
+    let diags = collect_slow(php);
+    let lines: Vec<u32> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(s)) if s == "type_mismatch_argument"))
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, [20, 23], "got: {diags:?}");
 }
 
 /// A type-guard call inside the assert narrows just as it would inside an
@@ -19750,4 +19921,125 @@ function test(State $state, ?State $maybe, A|B $either, View $view, int $n): voi
 "#;
     let diags = collect(php);
     assert!(!has_type_error(&diags), "got: {diags:?}");
+}
+
+// ─── Values a check leaves ──────────────────────────────────────────────────
+
+/// A `Closure(): string` in a union is the class `Closure`, so an
+/// `instanceof` check takes it out of the union as it does a bare one.
+#[test]
+fn an_instanceof_closure_check_rules_out_a_closure_signature() {
+    let php = r#"<?php
+function take(string $s): void {}
+function takeClosure(\Closure $c): void {}
+/**
+ * @param string|\Closure(): string $v
+ * @param string|callable(): string $w
+ */
+function test($v, $w): void {
+    take($v instanceof \Closure ? $v() : $v);
+    if ($v instanceof \Closure) {
+        takeClosure($v);
+        return;
+    }
+    take($v);
+    take($w instanceof \Closure ? 'a' : $w);
+}
+"#;
+    let messages = messages_with_code(&collect_with_full_stubs(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "only a `callable`, which need not be a closure, is left: {messages:?}"
+    );
+}
+
+/// The `@template` of a class is in scope in its methods, so an inline
+/// `@var` naming it reads its bound the way a `@param` does.
+#[test]
+fn an_inline_var_tag_reads_the_whole_bound_of_a_class_template() {
+    let php = r#"<?php
+interface Contract {}
+interface Named {}
+function both(Contract&Named $s): void {}
+/** @template T of Contract&Named */
+abstract class Repository {
+    /** @param iterable<object> $rows */
+    public function test(iterable $rows, object $row): void {
+        /** @var T $row */
+        both($row);
+        /** @var T $r */
+        foreach ($rows as $r) {
+            both($r);
+        }
+        /** @var T $copy */
+        $copy = $row;
+        both($copy);
+    }
+    /**
+     * @template T of Contract
+     * @param T $row
+     */
+    public function shadowed($row): void {
+        /** @var T $copy */
+        $copy = $row;
+        both($copy);
+    }
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "only the method's own `T` lacks `Named`: {messages:?}"
+    );
+}
+
+/// A callback naming a type check and one testing a column of the row both
+/// say what `array_filter()` keeps.
+#[test]
+fn array_filter_keeps_what_its_callback_tests() {
+    let php = r#"<?php
+/** @param list<int> $ids */
+function ids(array $ids): void {}
+/** @param list<array{string, int}> $rows */
+function rows(array $rows): void {}
+/**
+ * @param list<?int> $ids
+ * @param list<array{0: string, 1: ?int}> $rows
+ */
+function test(array $ids, array $rows): void {
+    ids(array_values(array_filter($ids, is_int(...))));
+    rows(array_values(array_filter($rows, fn (array $row): bool => $row[1] !== null)));
+    rows(array_values(array_filter($rows, fn (array $row): bool => $row[1] > 5)));
+}
+"#;
+    let messages = messages_with_code(&collect_with_full_stubs(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "`> 5` proves nothing about the column: {messages:?}"
+    );
+}
+
+/// The array handed to a call inside another call is the property as the
+/// check above left it, not as it is declared.
+#[test]
+fn a_nested_call_reads_the_property_a_check_narrowed() {
+    let php = r#"<?php
+class Conditions {
+    /** @var list<?string> */
+    private array $parts = [];
+    public function test(): void {
+        array_map(fn (string $p): string => $p, array_values($this->parts));
+        if (in_array(null, $this->parts, true)) {
+            return;
+        }
+        array_map(fn (string $p): string => $p, array_values($this->parts));
+    }
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [5], "got: {diags:?}");
 }

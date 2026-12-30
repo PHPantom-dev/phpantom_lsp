@@ -326,6 +326,7 @@ fn relationship_param(name: &str, type_str: &str) -> ParameterInfo {
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }
 }
 

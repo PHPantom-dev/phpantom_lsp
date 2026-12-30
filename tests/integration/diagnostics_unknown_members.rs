@@ -21588,3 +21588,34 @@ function test(Generator $rows): void {
     let diags = unknown_member_diagnostics(&backend, "file:///test.php", php);
     assert!(diags.is_empty(), "got: {diags:?}");
 }
+
+/// Calling what a call returned gives what the closure returns, which a bare
+/// `Closure` leaves unknown, and never the closure itself.
+#[test]
+fn calling_a_returned_closure_is_not_the_closure() {
+    let php = r#"<?php
+class Row { public int $key = 1; }
+class Limits {
+    public ?\Closure $prop = null;
+    public function bare(): \Closure { return fn ($x) => new Row(); }
+    public static function make(): ?\Closure { return null; }
+    /** @return \Closure(string): Row */
+    public function typed(): \Closure { return fn (string $x) => new Row(); }
+    public function test(): void {
+        $this->bare()('x')->key;
+        $this->bare()('x')->each()->key;
+        self::make()('x')->key;
+        ($this->prop)('x')->key;
+        bare()('x')->key;
+        $this->typed()('x')->key;
+        $this->typed()('x')->missing;
+        $this->bare()->missing;
+    }
+}
+function bare(): \Closure { return fn ($x) => new Row(); }
+"#;
+    let backend = create_test_backend_with_closure_stub();
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", php);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [15, 16], "got: {diags:?}");
+}

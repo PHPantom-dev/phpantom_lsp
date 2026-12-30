@@ -208,6 +208,7 @@ pub fn extract_method_tags_from_info(info: &DocblockInfo) -> Vec<MethodInfo> {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 };
                 info.apply_null_default(|name| method.templates.iter().any(|t| t.name == name));
                 info

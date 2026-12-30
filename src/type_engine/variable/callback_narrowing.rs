@@ -38,11 +38,10 @@ pub(in crate::type_engine) fn narrow_callback_param(
     // `array_filter($a, 'is_string', ARRAY_FILTER_USE_KEY)` asserts
     // exactly what the guard it names does, about the single argument it
     // is handed — so it describes the leading parameter and no other.
-    if let Expression::Literal(Literal::String(name)) = callback {
+    if let Some(name) = named_function(callback) {
         if param_index != 0 {
             return None;
         }
-        let name = name.value.and_then(literal_bytes_to_str)?;
         let (accepted, may_reject) = split_type_by_guard_name(name, subject, class_loader)?;
         if !passes {
             // Only whether anything fails is asked for this way.
@@ -70,7 +69,8 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
     if !(trimmed.starts_with("fn")
         || trimmed.starts_with("function")
         || trimmed.starts_with("static")
-        || trimmed.starts_with(['\'', '"']))
+        || trimmed.starts_with(['\'', '"'])
+        || trimmed.ends_with("(...)"))
     {
         return None;
     }
@@ -82,6 +82,22 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
         _ => None,
     })?;
     narrow_callback_param(expr, param_index, subject, passes, class_loader, names)
+}
+
+/// The function a callback names: `'is_string'` or `is_string(...)`.
+fn named_function<'a>(callback: &'a Expression<'_>) -> Option<&'a str> {
+    match callback {
+        Expression::Literal(Literal::String(name)) => name.value.and_then(literal_bytes_to_str),
+        Expression::PartialApplication(partial @ PartialApplication::Function(call))
+            if partial.is_first_class_callable() =>
+        {
+            match call.function {
+                Expression::Identifier(name) => Some(bytes_to_str(name.value())),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The name of the callback's `param_index`th parameter and the
@@ -270,6 +286,66 @@ mod tests {
         assert_eq!(narrow("fn ($v) => !$v").as_deref(), Some("''|'0'|null"));
     }
 
+    /// A row is kept by what one of its columns holds, so the test narrows
+    /// that entry and drops the shapes it can never hold for.
+    #[test]
+    fn a_test_on_an_element_narrows_the_entry_it_reads() {
+        let narrow = |callback: &str, subject: &str, passes: bool| {
+            narrow_callback_param_text(
+                callback,
+                0,
+                &PhpType::parse(subject),
+                passes,
+                None,
+                &WrittenNames::verbatim(),
+            )
+            .map(|ty| ty.to_string())
+        };
+        let row = "array{0: string, 1: ?int}";
+        assert_eq!(
+            narrow("fn ($i) => $i[1] !== null && $i[1] > 0", row, true).as_deref(),
+            Some("array{0: string, 1: int}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => is_int($i[1])", row, true).as_deref(),
+            Some("array{0: string, 1: int}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => $i[1] !== null", row, false).as_deref(),
+            Some("array{0: string, 1: null}")
+        );
+        assert_eq!(
+            narrow("fn ($i) => $i['id'] !== null", "array{id?: int}", true).as_deref(),
+            Some("array{id: int}")
+        );
+        assert_eq!(
+            narrow(
+                "fn ($i) => $i['a']['b'] !== null",
+                "array{a: array{b: ?int}}",
+                true
+            )
+            .as_deref(),
+            Some("array{a: array{b: int}}")
+        );
+        assert_eq!(
+            narrow(
+                "fn ($i) => $i['ok']",
+                "array{ok: true, v: int}|array{ok: false}",
+                true
+            )
+            .as_deref(),
+            Some("array{ok: true, v: int}")
+        );
+        // An array that lists no such key, or a test that proves nothing
+        // about it, leaves the value as it was.
+        assert_eq!(narrow("fn ($i) => $i[5] !== null", row, true), None);
+        assert_eq!(narrow("fn ($i) => $i[1] > 0", row, true), None);
+        assert_eq!(
+            narrow("fn ($i) => $i['x'] !== null", "array<string, ?int>", true),
+            None
+        );
+    }
+
     /// A callback that can accept nothing it is handed answers `never`,
     /// which tells a filter it keeps no entry, rather than `None`, which
     /// says the callback proves nothing.
@@ -312,10 +388,14 @@ mod tests {
     fn a_named_guard_narrows_the_argument_it_is_handed() {
         assert_eq!(narrow("'is_string'", 0).as_deref(), Some("string"));
         assert_eq!(narrow("'is_int'", 0).as_deref(), Some("int"));
+        assert_eq!(narrow("is_int(...)", 0).as_deref(), Some("int"));
+        assert_eq!(narrow("\\is_string(...)", 0).as_deref(), Some("string"));
         // A one-argument guard only ever sees the value in
         // `ARRAY_FILTER_USE_BOTH` mode, so it says nothing about the key.
         assert_eq!(narrow("'is_string'", 1), None);
         assert_eq!(narrow("'trim'", 0), None);
+        assert_eq!(narrow("is_string(...)", 1), None);
+        assert_eq!(narrow("trim(...)", 0), None);
     }
 
     #[test]
@@ -323,5 +403,6 @@ mod tests {
         assert_eq!(narrow("$callback", 0), None);
         assert_eq!(narrow("[$this, 'accept']", 0), None);
         assert_eq!(narrow("self::accept(...)", 0), None);
+        assert_eq!(narrow("$callback(...)", 0), None);
     }
 }

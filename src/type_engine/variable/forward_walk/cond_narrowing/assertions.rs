@@ -800,7 +800,7 @@ fn values_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
 }
 
 /// The entry the shape `ty` holds under the runtime key `key`.
-pub(super) fn shape_entry_at<'t>(ty: &'t PhpType, key: &str) -> Option<&'t ShapeEntry> {
+pub(crate) fn shape_entry_at<'t>(ty: &'t PhpType, key: &str) -> Option<&'t ShapeEntry> {
     // The entries an unsealed shape lists are as much its own as a sealed
     // shape's are.
     let entries = ty.shape_parts()?.entries;
@@ -835,7 +835,8 @@ fn rewrite_shape_key(
     scope.set(base_var, narrowed);
 }
 
-fn rewrite_shape_key_in(
+/// [`rewrite_shape_key`] over a type rather than a variable's.
+pub(crate) fn rewrite_shape_key_in(
     ty: &PhpType,
     key: &str,
     rewrite: &impl Fn(&ShapeEntry) -> Option<ShapeEntry>,

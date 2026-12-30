@@ -228,6 +228,66 @@ fn an_import_used_only_in_another_namespace_block_is_unused() {
     assert_eq!(lines, [2], "only block A's import is unused: {diags:?}");
 }
 
+/// PHP looks class and function imports up without regard to case, so a
+/// reference in another spelling uses the import.  Constants keep theirs.
+#[test]
+fn an_import_used_in_another_letter_case_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Lib\Gadget;
+use Lib\Widget;
+use Lib\Unused;
+use function Lib\buildAll;
+use const Lib\LIMIT;
+
+class Shop
+{
+    public function run(): void
+    {
+        new gadget();
+        WIDGET::make();
+        buildall();
+        echo limit;
+    }
+}
+"#;
+    let backend = create_test_backend();
+    backend.update_ast(URI, content);
+
+    let mut diags = Vec::new();
+    backend.collect_unused_import_diagnostics(URI, content, &mut diags);
+    let mut messages: Vec<String> = diags
+        .iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    messages.sort();
+    assert_eq!(
+        messages,
+        ["Unused import Lib\\LIMIT", "Unused import Lib\\Unused"]
+    );
+}
+
+/// The docblock of a class that is named after an apostrophe on the same
+/// line still references it.
+#[test]
+fn an_import_used_by_an_inline_see_after_an_apostrophe_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Lib\Gadget;
+
+/** It's a {@see Gadget} in disguise. */
+class Shop {}
+"#;
+    let backend = create_test_backend();
+    backend.update_ast(URI, content);
+
+    let mut diags = Vec::new();
+    backend.collect_unused_import_diagnostics(URI, content, &mut diags);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
 /// A call whose `)` has not been typed yet still uses the imports it names,
 /// and so does the rest of the class it is in.
 #[test]

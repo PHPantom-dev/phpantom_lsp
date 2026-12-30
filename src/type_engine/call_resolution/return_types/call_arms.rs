@@ -112,6 +112,18 @@ impl Backend {
             }
         }
 
+        // `$app->make('cache')`: what Laravel's container has bound to the key.
+        if let Some(class) = container_make_class(
+            lhs_resolved
+                .iter()
+                .filter_map(|resolved| resolved.class_info.as_deref()),
+            method_name,
+            text_args,
+            ctx,
+        ) {
+            return vec![class];
+        }
+
         // `$block->getData('view_model')` in a Magento template.
         if let Some(ty) =
             crate::magento::block_data_type(base, method_name, text_args, &lhs_resolved, ctx)
@@ -656,6 +668,16 @@ impl Backend {
             // every alternative.
             crate::type_engine::resolver::resolve_static_owner_classes(class, ctx)
         };
+        // `App::make('cache')`: what Laravel's container has bound to the key.
+        if let Some(class) = container_make_class(
+            all_owners.iter().map(AsRef::as_ref),
+            method_name,
+            text_args,
+            ctx,
+        ) {
+            return vec![class];
+        }
+
         // When there are multiple possible classes, resolve the method
         // return type through each and union the results.
         let class_expr = SubjectExpr::parse(class);
@@ -1659,29 +1681,10 @@ impl Backend {
             return vec![];
         }
 
-        let callee_classes = ResolvedType::into_arced_classes(callee_resolved);
-
-        // When the callee resolves to an object with __invoke(),
-        // the call returns __invoke()'s return type, not the
-        // object itself.  This handles `($this->formatter)()`.
-        for owner in &callee_classes {
-            if let Some(invoke) = owner.get_method("__invoke")
-                && let Some(ref ret) = invoke.return_type
-            {
-                let classes: Vec<Arc<ClassInfo>> =
-                    crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
-                        ret,
-                        "",
-                        ctx.file.all_classes,
-                        ctx.file.class_loader,
-                    );
-                if !classes.is_empty() {
-                    return classes;
-                }
-            }
-        }
-
-        callee_classes
+        // An object with an `__invoke()` returns what that does, which is
+        // how `($this->formatter)()` reads.  A `Closure` whose signature
+        // nothing declares may return anything.
+        Self::return_types_of_invoked_value(callee_resolved, text_args, ctx, return_type_hint_out)
     }
 }
 
@@ -1712,6 +1715,23 @@ pub(crate) fn method_run_by_call<'n>(
         .map_or(CalledMethod::Named(method_name), |answer| {
             CalledMethod::answered_by(answer, method_name)
         })
+}
+
+/// The class a call with a literal first argument gets from Laravel's
+/// container, for the first of `owners` that is one.
+fn container_make_class<'o>(
+    mut owners: impl Iterator<Item = &'o ClassInfo>,
+    method_name: &str,
+    text_args: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Arc<ClassInfo>> {
+    let param = crate::laravel::container_make_key_param(method_name)?;
+    let backend = ctx.file.backend?;
+    let args = split_top_level_commas(text_args);
+    let key = crate::text_scan::unquote_php_string(crate::call_args::first_param_text_arg(
+        &args, param,
+    )?)?;
+    owners.find_map(|owner| backend.container_make_class(owner, key, ctx.file.class_loader))
 }
 
 /// The class declaring the private method a `Class::method()` call written in

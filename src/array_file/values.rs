@@ -170,11 +170,14 @@ impl ConfigValue {
                     PhpType::union(members)
                 }
             }
-            ConfigValue::Env {
-                default: Some(default),
-                ..
-            } => default.to_php_type(),
-            ConfigValue::Env { default: None, .. } | ConfigValue::Dynamic => PhpType::mixed(),
+            // The default stands for the kind of value the variable holds.
+            // A `null` one only says that it may be unset.
+            ConfigValue::Env { default, .. } => default
+                .as_ref()
+                .map(|default| default.to_php_type())
+                .filter(|ty| !ty.is_null())
+                .unwrap_or_else(PhpType::mixed),
+            ConfigValue::Dynamic => PhpType::mixed(),
         }
     }
 }

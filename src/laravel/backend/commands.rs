@@ -2,7 +2,9 @@
 //! found by name convention, directory, or a `$signature` declaration.
 
 use crate::Backend;
+use crate::class_lookup::Fqn;
 use crate::laravel::virtual_members::file_contributions::refresh_file;
+use crate::laravel::virtual_members::{CommandEntry, is_command_class, scan_command_file};
 
 impl Backend {
     /// Scan project and vendor Artisan command classes and build the
@@ -23,8 +25,8 @@ impl Backend {
     /// `signature`/`AsCommand`/`$name` declaration before parsing, then
     /// scanned by
     /// [`scan_command_file`](crate::laravel::virtual_members::scan_command_file),
-    /// whose extends-`Command` / attribute checks decide whether the file
-    /// really declares a command.
+    /// whose parent-class / attribute checks decide whether the file really
+    /// declares a command.
     pub(crate) fn build_laravel_command_index(&self) {
         let mut candidate_uris: std::collections::HashSet<String> =
             std::collections::HashSet::new();
@@ -63,7 +65,7 @@ impl Backend {
             if !may_declare_command(content.as_bytes()) {
                 continue;
             }
-            let entries = crate::laravel::virtual_members::scan_command_file(&content, uri);
+            let entries = self.scan_laravel_command_file(&content, uri);
             index.files.set_file(uri.clone(), entries);
         }
         index.rebuild();
@@ -101,9 +103,7 @@ impl Backend {
             || {
                 self.get_file_content(uri)
                     .filter(|content| may_declare_command(content.as_bytes()))
-                    .map(|content| {
-                        crate::laravel::virtual_members::scan_command_file(&content, uri)
-                    })
+                    .map(|content| self.scan_laravel_command_file(&content, uri))
                     .unwrap_or_default()
             },
         );
@@ -111,6 +111,13 @@ impl Backend {
             let has_commands = !self.laravel.commands.read().is_empty();
             self.laravel.commands.set_has_any(has_commands);
         }
+    }
+
+    /// The commands `content` declares, following a class's parents to
+    /// Laravel's or Symfony's base command where its own file does not say.
+    fn scan_laravel_command_file(&self, content: &str, uri: &str) -> Vec<CommandEntry> {
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        scan_command_file(content, uri, &|fqn| is_command_class(fqn, &class_loader))
     }
 }
 

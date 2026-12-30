@@ -588,7 +588,15 @@ fn emit_see_tag_symbol(
     let Some(raw) = docblock.get(start..end) else {
         return;
     };
-    let trimmed = raw.trim_start();
+    emit_see_text_symbol(raw, text.span.start.offset, tag, spans);
+}
+
+/// Emit the reference the value `raw` of a `@see` or `@link` tag starts
+/// with, `file_offset` being where `raw` starts in the file.
+fn emit_see_text_symbol(raw: &str, file_offset: u32, tag: TagKind, spans: &mut Vec<SymbolSpan>) {
+    // An inline tag wrapped after its name continues behind the ` * ` of the
+    // next line.
+    let trimmed = raw.trim_start_matches(|c: char| c.is_whitespace() || c == '*');
     let Some(reference) = trimmed.split_whitespace().next() else {
         return;
     };
@@ -597,7 +605,7 @@ fn emit_see_tag_symbol(
     }
     let reference = trim_see_punctuation(reference);
 
-    let offset = text.span.start.offset + (raw.len() - trimmed.len()) as u32;
+    let offset = file_offset + (raw.len() - trimmed.len()) as u32;
     emit_see_reference(reference, offset, spans);
 }
 
@@ -1569,8 +1577,17 @@ fn scan_text_for_inline_see(
     spans: &mut Vec<SymbolSpan>,
 ) {
     for segment in text.segments {
-        let TextSegment::InlineTag(inline) = segment else {
-            continue;
+        let inline = match segment {
+            TextSegment::InlineTag(inline) => inline,
+            TextSegment::PlainText(plain) => {
+                scan_quoted_prose_for_inline_see(
+                    crate::atom::bytes_to_str(plain.value),
+                    plain.span.start.offset,
+                    spans,
+                );
+                continue;
+            }
+            TextSegment::InlineCode(_) => continue,
         };
 
         if let kind @ (TagKind::See | TagKind::Link) = tag_kind(inline.tag)
@@ -1582,6 +1599,31 @@ fn scan_text_for_inline_see(
         if let Some(nested) = tag_description(&inline.tag.value) {
             scan_text_for_inline_see(&nested, docblock, base_offset, spans);
         }
+    }
+}
+
+/// Emit the inline `{@see ...}` and `{@link ...}` references that `prose`,
+/// starting at `file_offset`, still spells out as plain text.
+///
+/// The grammar reads an apostrophe as the start of a quoted string, which
+/// swallows the line up to the next one: the tag in `It's a {@see Foo}` is
+/// not split off into a segment of its own.
+fn scan_quoted_prose_for_inline_see(prose: &str, file_offset: u32, spans: &mut Vec<SymbolSpan>) {
+    for (start, opener) in prose.match_indices("{@") {
+        let tag_text = &prose[start + opener.len()..];
+        let Some((kind, value)) = [(TagKind::See, "see"), (TagKind::Link, "link")]
+            .into_iter()
+            .find_map(|(kind, name)| Some((kind, tag_text.strip_prefix(name)?)))
+        else {
+            continue;
+        };
+        // `{@seealso Foo}` is another tag.
+        if !value.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let value_offset = file_offset + (prose.len() - value.len()) as u32;
+        let value = value.split_once('}').map_or(value, |(value, _)| value);
+        emit_see_text_symbol(value, value_offset, kind, spans);
     }
 }
 

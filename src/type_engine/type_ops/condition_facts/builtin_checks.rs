@@ -7,14 +7,16 @@ use std::borrow::Cow;
 use crate::atom::{Atom, atom, bytes_to_str};
 use crate::ci_map::fold;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{LiteralValue, PhpType, TypeKind};
+use crate::php_type::{LiteralValue, PhpType, ShapeEntry, TypeKind};
 use crate::types::{ClassInfo, ClassLikeKind, ResolvedType};
 
 use mago_syntax::cst::*;
 
 use super::super::int_interval::IntInterval;
 use crate::type_engine::resolver::WrittenNames;
-use crate::type_engine::variable::forward_walk::truthy_part;
+use crate::type_engine::variable::forward_walk::{
+    rewrite_shape_key_in, shape_entry_at, truthy_part,
+};
 
 use super::*;
 
@@ -611,8 +613,87 @@ fn narrow_by_condition_inner(
         return Some(narrowed.unwrap_or_else(PhpType::empty_sentinel));
     }
 
-    let (kind, negated) = try_extract_type_guard(condition, var_name)?;
-    filter_type_by_guard(ty, kind, negated != holds, class_loader)
+    if let Some((kind, negated)) = try_extract_type_guard(condition, var_name) {
+        return filter_type_by_guard(ty, kind, negated != holds, class_loader);
+    }
+
+    // `$row['id'] !== null` says nothing about `$row` as a whole, but it
+    // decides what the entry the test reads can hold.
+    let (element, index) = tested_element(condition, var_name)?;
+    narrow_shape_entry(ty, &index, |entry| {
+        narrow_by_condition_inner(condition, &element, entry, holds, class_loader, names)
+    })
+}
+
+/// The element of `var_name` that `condition` tests, as its subject key
+/// (`$row["id"]`) and the array key it is read under (`id`).
+///
+/// A test further down (`$row["a"]["b"]`) answers with the element next to
+/// the variable (`$row["a"]`), whose own narrowing goes the rest of the way.
+fn tested_element(condition: &Expression<'_>, var_name: &str) -> Option<(String, String)> {
+    match condition {
+        Expression::Parenthesized(inner) => tested_element(inner.expression, var_name),
+        Expression::UnaryPrefix(prefix) => tested_element(prefix.operand, var_name),
+        Expression::Binary(bin) => {
+            tested_element(bin.lhs, var_name).or_else(|| tested_element(bin.rhs, var_name))
+        }
+        Expression::Call(Call::Function(call)) => call
+            .argument_list
+            .arguments
+            .iter()
+            .find_map(|argument| tested_element(argument.value(), var_name)),
+        Expression::ArrayAccess(_) => {
+            let key = expr_to_subject_key(condition)?;
+            let index = key.strip_prefix(var_name)?.strip_prefix("[\"")?;
+            let index = index[..index.find("\"]")?].to_string();
+            Some((format!("{var_name}[\"{index}\"]"), index))
+        }
+        _ => None,
+    }
+}
+
+/// `ty` with the entry its shapes hold under the runtime key `key` narrowed
+/// by `narrow`, and without the shapes whose entry it leaves nothing of.
+/// `None` when that changes nothing.
+///
+/// An entry a shape may lack is narrowed together with the `null` that
+/// reading it gives then, and is there for certain once that is ruled out.
+fn narrow_shape_entry(
+    ty: &PhpType,
+    key: &str,
+    narrow: impl Fn(&PhpType) -> Option<PhpType>,
+) -> Option<PhpType> {
+    let mut changed = false;
+    let mut members: Vec<PhpType> = Vec::new();
+    for member in ty.union_members() {
+        let Some(entry) = shape_entry_at(member, key) else {
+            members.push(member.clone());
+            continue;
+        };
+        let read = match entry.optional {
+            true => entry.value_type.clone().or_null(),
+            false => entry.value_type.clone(),
+        };
+        match narrow(&read) {
+            Some(left) if left.is_empty_sentinel() => changed = true,
+            Some(left) if left != read && !(entry.optional && left.accepts_null()) => {
+                changed = true;
+                members.push(rewrite_shape_key_in(member, key, &|entry| {
+                    Some(ShapeEntry {
+                        value_type: left.clone(),
+                        optional: false,
+                        ..entry.clone()
+                    })
+                }));
+            }
+            _ => members.push(member.clone()),
+        }
+    }
+    changed.then(|| match members.len() {
+        0 => PhpType::empty_sentinel(),
+        1 => members.remove(0),
+        _ => PhpType::union(members).with_benevolence_of(ty),
+    })
 }
 
 /// Whether `expr` tests `var_name` for truthiness (`$v`, `(bool) $v`,
@@ -632,7 +713,9 @@ fn truthiness_test(expr: &Expression<'_>, var_name: &str) -> Option<bool> {
         {
             truthiness_test(prefix.operand, var_name)
         }
-        Expression::Variable(_) => (expr_to_subject_key(expr)? == var_name).then_some(true),
+        Expression::Variable(_) | Expression::ArrayAccess(_) => {
+            (expr_to_subject_key(expr)? == var_name).then_some(true)
+        }
         _ => None,
     }
 }

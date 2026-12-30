@@ -38,10 +38,19 @@ pub(crate) fn laravel_helper_call(
     // call_resolution.rs so the binding survives being assigned to a
     // variable instead of being chained off the call directly.
     if matches!(normalized_func, "app" | "resolve") {
-        let arg_texts = extract_arg_texts_from_ast(argument_list, ctx.file.content);
-        if let Some(first_arg) = arg_texts.first()
-            && let Some(alias) = crate::util::unescape_php_string_literal(first_arg.trim())
-            && let Some(cls) = (ctx.file.class_loader)(Fqn::new(&alias))
+        let param = if normalized_func == "app" {
+            "abstract"
+        } else {
+            "name"
+        };
+        if let Some(key) = crate::call_args::first_param_arg(argument_list, param)
+            && let Some((key, _, _)) =
+                crate::parser::resolved_string_literal(key.value(), ctx.file.content)
+            && let Some(cls) = crate::laravel::virtual_members::container_string_class(
+                key,
+                ctx.file.backend,
+                ctx.file.class_loader,
+            )
         {
             return Some(ResolvedType::from_classes(vec![cls]));
         }
@@ -341,6 +350,25 @@ pub(crate) fn try_resolve_request_accessor_type(
     }])
 }
 
+/// The class `$app->make('cache')`, `App::make('cache')` or
+/// `$container->get('cache')` returns for a key the container has a binding
+/// for.
+pub(crate) fn try_resolve_container_make_type(
+    owner: &ClassInfo,
+    method_name: &str,
+    argument_list: &ArgumentList<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    let param = crate::laravel::virtual_members::container_make_key_param(method_name)?;
+    let argument = crate::call_args::first_param_arg(argument_list, param)?.value();
+    let (key, _, _) = crate::parser::resolved_string_literal(argument, ctx.file.content)?;
+    let class = ctx
+        .file
+        .backend?
+        .container_make_class(owner, key, ctx.file.class_loader)?;
+    Some(ResolvedType::from_classes(vec![class]))
+}
+
 /// Narrow `$this->argument('user')` / `$this->option('queue')` on an Artisan
 /// command to the type its own `$signature` declares for that parameter.
 ///
@@ -356,14 +384,18 @@ pub(crate) fn try_resolve_command_accessor_type(
     if !crate::laravel::virtual_members::is_command_accessor(method_name) {
         return None;
     }
-    let arg_texts = crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast(
-        argument_list,
-        ctx.file.content,
-    );
-    let key = match arg_texts.first() {
+    let key = match crate::call_args::argument_at(argument_list, 0, b"key") {
         // A key built at runtime names no parameter we can look up.
-        Some(text) => Some(crate::util::unescape_php_string_literal(text.trim())?),
-        None => None,
+        Some(expr) => {
+            let span = expr.span();
+            let text = ctx
+                .file
+                .content
+                .get(span.start.offset as usize..span.end.offset as usize)?;
+            Some(crate::util::unescape_php_string_literal(text.trim())?)
+        }
+        None if argument_list.arguments.is_empty() => None,
+        None => return None,
     };
     let ty = crate::laravel::virtual_members::resolve_command_accessor_type(
         class,

@@ -55,18 +55,24 @@ pub(in crate::type_engine::variable) fn substitute_template_param_bounds(
     ty.substitute(&subs)
 }
 
-/// The markers [`bounded_template_markers`] builds for the declaration
-/// starting at `decl_start`, or `None` when it declares no bounded template.
+/// The markers of every bounded template in scope inside the declaration
+/// starting at `decl_start`, a member of `class`: the class's own (see
+/// [`class_template_markers`]) and the ones the declaration introduces,
+/// which shadow the class's of the same name.  `None` when there are none.
 pub(in crate::type_engine) fn declaration_template_markers(
+    class: &ClassInfo,
     content: &str,
     decl_start: usize,
     names: &WrittenNames<'_>,
 ) -> Option<std::sync::Arc<std::collections::HashMap<String, PhpType>>> {
-    let docblock = docblock_above(content, decl_start)?;
-    let markers = bounded_template_markers(
-        docblock::extract_template_params_with_bounds(docblock),
-        names,
-    );
+    let mut markers = class_template_markers(class);
+    if let Some(docblock) = docblock_above(content, decl_start) {
+        let own = docblock::extract_template_params_with_bounds(docblock);
+        for (name, _) in &own {
+            markers.remove(name.as_str());
+        }
+        markers.extend(bounded_template_markers(own, names));
+    }
     (!markers.is_empty()).then(|| std::sync::Arc::new(markers))
 }
 

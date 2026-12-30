@@ -77,7 +77,8 @@ pub(crate) use return_types::{
 #[cfg(feature = "laravel")]
 pub(crate) use rhs_calls::{
     laravel_helper_call, try_resolve_command_accessor_type, try_resolve_config_method_type,
-    try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
+    try_resolve_container_make_type, try_resolve_request_accessor_type,
+    try_resolve_trans_method_type, try_resolve_validated_shape,
 };
 #[cfg(feature = "laravel")]
 pub(crate) use stub_patches::patch as patch_stub_class;
@@ -116,10 +117,10 @@ pub(crate) use virtual_members::{
     CONFIGURED_DATE_CLASS_FQN, ELOQUENT_BUILDER_FQN, ELOQUENT_MODEL_FQN, LaravelAliasSlot,
     LaravelCacheState, LaravelFacadeProvider, LaravelFactoryProvider, LaravelModelProvider,
     attribute_entry_offset, canonical_view_name, carry_factory_count, class_has_relation_method_ci,
-    classify_relationship_typed, collect_path_helper_links, custom_builder_fqn,
-    declared_model_factory, declaring_method_names, expand_model_type, extends_eloquent_model,
-    extract_laravel_metadata, extract_laravel_trait_metadata, facade_concrete_class,
-    factory_model_type, find_all_config_references, find_config_references,
+    classify_relationship_typed, collect_path_helper_links, container_make_key_param,
+    custom_builder_fqn, declared_model_factory, declaring_method_names, expand_model_type,
+    extends_eloquent_model, extract_laravel_metadata, extract_laravel_trait_metadata,
+    facade_concrete_class, factory_model_type, find_all_config_references, find_config_references,
     find_json_trans_references, find_route_registration_references, fluent_factory_count,
     has_attribute_setter, has_inheritable_model_metadata, has_model_type_operator,
     has_scope_attribute, inherit_model_metadata, inherit_model_trait_metadata,

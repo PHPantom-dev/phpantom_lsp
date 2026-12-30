@@ -69,6 +69,7 @@ fn format_params_with_types() {
             param_out_type: None,
             callable_invocation: None,
             expected_values: None,
+            is_docblock_only: false,
         },
         ParameterInfo {
             name: crate::atom::atom("$age"),
@@ -83,6 +84,7 @@ fn format_params_with_types() {
             param_out_type: None,
             callable_invocation: None,
             expected_values: None,
+            is_docblock_only: false,
         },
     ];
     assert_eq!(
@@ -106,6 +108,7 @@ fn format_params_variadic() {
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }];
     assert_eq!(format_native_params(&params), "string ...$items");
 }
@@ -125,6 +128,7 @@ fn format_params_reference() {
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }];
     assert_eq!(format_native_params(&params), "array &$arr");
 }

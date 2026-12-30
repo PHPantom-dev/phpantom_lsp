@@ -38,6 +38,7 @@ use mago_syntax::parser::parse_file_content;
 
 use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
+use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
 use crate::names::OwnedResolvedNames;
 use crate::parser::{find_node, walk_nodes};
 use crate::types::{ClassInfo, FacadeAccessor};
@@ -45,8 +46,44 @@ use crate::util::strip_fqn_prefix;
 
 /// FQN of the framework class that declares the core container aliases.
 const APPLICATION_FQN: &str = "Illuminate\\Foundation\\Application";
+/// The classes whose `make()` family asks the container for a key.
+const CONTAINER_FQNS: [&str; 3] = [
+    "Illuminate\\Contracts\\Container\\Container",
+    APPLICATION_FQN,
+    "Illuminate\\Support\\Facades\\App",
+];
 /// FQN of the base facade whose `defaultAliases()` declares the global set.
 const FACADE_FQN: &str = "Illuminate\\Support\\Facades\\Facade";
+
+/// The class the container builds for the string `key`.
+///
+/// The container looks a string up among its keys before it tries it as a
+/// class name, so `app('redis')` is the class bound to `redis` even where
+/// PHP's own `Redis` class exists.  A key that spells a namespaced class
+/// (`'App\Contracts\Clock'`) is that class, as `Clock::class` is: which
+/// implementation a provider binds to it is not part of its type.
+pub(crate) fn container_string_class(
+    key: &str,
+    backend: Option<&Backend>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Arc<ClassInfo>> {
+    match backend.and_then(|backend| backend.container_named_key_fqn(key)) {
+        Some(fqn) => class_loader(Fqn::new(&fqn)),
+        None => class_loader(Fqn::new(key)),
+    }
+}
+
+/// The parameter that takes the key, when `method_name` is one of the
+/// container methods that return what is bound to the key they are given.
+pub(crate) fn container_make_key_param(method_name: &str) -> Option<&'static str> {
+    [
+        ("make", "abstract"),
+        ("makeWith", "abstract"),
+        ("get", "id"),
+    ]
+    .into_iter()
+    .find_map(|(name, param)| method_name.eq_ignore_ascii_case(name).then_some(param))
+}
 
 /// The two alias tables PHPantom resolves, both keyed by the string as written
 /// in source (case-sensitive; Laravel's alias keys are declared exactly once).
@@ -231,6 +268,34 @@ impl Backend {
     /// than the loaded `ClassInfo` (e.g. to feed a caller-supplied loader).
     pub(crate) fn container_alias_concrete_fqn(&self, key: &str) -> Option<String> {
         self.laravel_aliases().container.get(key).cloned()
+    }
+
+    /// [`container_alias_concrete_fqn`](Self::container_alias_concrete_fqn)
+    /// for a key that is a name of its own rather than a namespaced class.
+    fn container_named_key_fqn(&self, key: &str) -> Option<String> {
+        (!key.contains('\\'))
+            .then(|| self.container_alias_concrete_fqn(key))
+            .flatten()
+    }
+
+    /// The class a [`container_make_key_param`] method on `owner` returns for
+    /// `key` when that asks the container for a registered key.  `None` for a
+    /// key nothing registers, which leaves a class name to the method's
+    /// declared return type.
+    pub(crate) fn container_make_class(
+        &self,
+        owner: &ClassInfo,
+        key: &str,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<Arc<ClassInfo>> {
+        let fqn = self.container_named_key_fqn(key)?;
+        if !CONTAINER_FQNS
+            .iter()
+            .any(|container| is_subtype_of(owner, container, class_loader))
+        {
+            return None;
+        }
+        class_loader(Fqn::new(&fqn))
     }
 
     /// What a container binding key stands for: the class it resolves to, and

@@ -250,6 +250,7 @@ fn build_where_property_methods(
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     };
 
     let mut methods = Vec::new();

@@ -9,7 +9,8 @@
 use crate::common::message_text;
 use crate::common::{
     LARAVEL_SRC_COMPOSER, complete_labels_at_opened, create_initialized_psr4_workspace,
-    create_psr4_workspace, goto_definition_at, hover_response, open_php_str, position_after,
+    create_psr4_workspace, goto_definition_at, hover_response, messages_with_code, open_php_str,
+    position_after,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -549,6 +550,60 @@ class Runner {
     );
 }
 
+/// A command whose base class is one of the project's own is known by what
+/// that class extends, whatever it is named.  A class with a `$signature`
+/// that extends anything else is no command.
+#[tokio::test]
+async fn command_extending_it_through_a_project_base_class_is_known() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('tasks:prune');
+        Artisan::call('letters:sign');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            (
+                "src/Tasks/Task.php",
+                "<?php\nnamespace App\\Tasks;\nuse Illuminate\\Console\\Command;\nabstract class Task extends Command {}\n",
+            ),
+            (
+                "src/Tasks/NightlyTask.php",
+                "<?php\nnamespace App\\Tasks;\nabstract class NightlyTask extends Task {}\n",
+            ),
+            (
+                "src/Actions/Prune.php",
+                "<?php\nnamespace App\\Actions;\nuse App\\Tasks\\NightlyTask as Base;\nclass Prune extends Base\n{\n    protected $signature = 'tasks:prune';\n}\n",
+            ),
+            (
+                "src/Letters/Paper.php",
+                "<?php\nnamespace App\\Letters;\nclass Paper {}\n",
+            ),
+            (
+                "src/Letters/Letter.php",
+                "<?php\nnamespace App\\Letters;\nclass Letter extends Paper\n{\n    protected $signature = 'letters:sign';\n}\n",
+            ),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), consumer, &mut diags);
+    assert_eq!(
+        messages_with_code(&diags, "invalid_laravel_command"),
+        ["Unknown command 'letters:sign'"]
+    );
+}
+
 /// Regression: a `#[Signature]` command registered via withCommands() from an
 /// arbitrary directory (here `src/Actions/`) is known. This is the real
 /// Laravel pattern `bootstrap/app.php` ->withCommands([...]) that stock
@@ -698,6 +753,8 @@ class TypedCommand extends Command
         $limit = $this->option('limit');
         $ids = $this->option('id');
         $unknown = $this->option('nope');
+        $namedUser = $this->argument(key: 'user');
+        $namedFormat = $this->option(key: 'format');
     }
 }
 ";
@@ -762,6 +819,9 @@ async fn signature_types_argument_and_option_accessors() {
         ("$limit", "$limit = string"),
         // `{--id=*}` is an array option.
         ("$ids", "$ids = list<string>"),
+        // The name may be passed as a named argument.
+        ("$namedUser", "$namedUser = string"),
+        ("$namedFormat", "$namedFormat = ?string"),
     ] {
         let text = hover_in_typed_command(&backend, &uri, needle).await;
         assert!(

@@ -402,10 +402,19 @@ fn positional_parameters_would_change(
     existing_params: &[ParameterInfo],
     ancestor_params: &[ParameterInfo],
 ) -> bool {
-    existing_params
-        .iter()
-        .zip(ancestor_params)
-        .any(|(ep, ap)| parameter_enrichment_would_change(ep, ap))
+    existing_params.iter().zip(ancestor_params).any(|(ep, ap)| {
+        describes_same_arguments(ep, ap) && parameter_enrichment_would_change(ep, ap)
+    })
+}
+
+/// Whether `ancestor_param`, in the same position as `existing_param`, says
+/// something about it.  An override's `...$args` collects every argument from
+/// there on, and a single parameter of the ancestor describes only the first.
+fn describes_same_arguments(
+    existing_param: &ParameterInfo,
+    ancestor_param: &ParameterInfo,
+) -> bool {
+    !existing_param.is_variadic || ancestor_param.is_variadic
 }
 
 /// Whether the child's own native parameter hint supersedes the
@@ -597,7 +606,10 @@ fn matching_ancestor_param<'a>(
     if existing.name == "__construct" {
         ancestor.parameters.iter().find(|ap| ap.name == param.name)
     } else {
-        ancestor.parameters.get(idx)
+        ancestor
+            .parameters
+            .get(idx)
+            .filter(|ap| describes_same_arguments(param, ap))
     }
 }
 
@@ -678,7 +690,9 @@ pub(crate) fn enrich_parameters_from_ancestor(
     ancestor_params: &[ParameterInfo],
 ) {
     for (existing_param, ancestor_param) in existing_params.iter_mut().zip(ancestor_params) {
-        enrich_single_parameter(existing_param, ancestor_param);
+        if describes_same_arguments(existing_param, ancestor_param) {
+            enrich_single_parameter(existing_param, ancestor_param);
+        }
     }
 }
 

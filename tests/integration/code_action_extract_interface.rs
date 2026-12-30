@@ -85,6 +85,12 @@ class User
     {
         return new self();
     }
+
+    /** @param string $role */
+    public function grant(): void
+    {
+        $roles = func_get_args();
+    }
 }
 "#;
 
@@ -131,6 +137,8 @@ class User
             assert!(new_text.contains("namespace App\\Models;"));
             assert!(new_text.contains("public function getName(): string;"));
             assert!(new_text.contains("public static function create(string $name): self;"));
+            // Only the docblock names `$role`, so it is no parameter to declare.
+            assert!(new_text.contains("public function grant(): void;"));
         }
         _ => panic!("Second op should be TextDocumentEdit"),
     }

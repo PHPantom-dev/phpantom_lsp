@@ -394,6 +394,7 @@ fn add_method(class: &mut ClassInfo, name: &str, params: &[(&str, &str, &str)], 
             param_out_type: None,
             callable_invocation: None,
             expected_values: None,
+            is_docblock_only: false,
         })
         .collect::<Vec<_>>()
         .into();

@@ -1938,11 +1938,18 @@ pub(super) fn merge_array_plus(lhs: &PhpType, rhs: &PhpType) -> PhpType {
         };
     }
 
+    // Adding nothing leaves the left side as it was.
+    if rhs.is_empty_array_shape() && lhs.iterable_element_type().is_some() {
+        return lhs.clone();
+    }
+
     let Some(rhs_value) = rhs.iterable_element_type().filter(|v| !v.is_empty()) else {
         return PhpType::array();
     };
-    let rhs_key = rhs
-        .iterable_key_type()
+    // A shape's keys are known by value, and stay so where the left side's
+    // are too: `array<'a'|'b', int>` gains the one key `c` from `['c' => 1]`.
+    let rhs_key = member_literal_key_type(rhs)
+        .or_else(|| rhs.iterable_key_type())
         .unwrap_or_else(|| PhpType::union(vec![PhpType::int(), PhpType::string()]));
     merge_keyed_type(lhs, &rhs_key, &rhs_value)
 }
@@ -2112,10 +2119,14 @@ fn shape_literal_key_type(base: &PhpType) -> Option<PhpType> {
 
 /// The keys of `base`, each shape among its alternatives contributing the
 /// literal keys it lists (see [`shape_literal_key_type`]), or `None` when an
-/// alternative is not an array with keys to read.
+/// alternative is not an array with keys to read.  An empty array has none
+/// to contribute.
 fn member_literal_key_type(base: &PhpType) -> Option<PhpType> {
     let mut keys = Vec::new();
     for member in base.union_members() {
+        if member.is_empty_array_shape() {
+            continue;
+        }
         let key = if matches!(member.kind(), TypeKind::ArrayShape(..)) {
             shape_literal_key_type(member)?
         } else if member.has_open_key_domain() {

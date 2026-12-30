@@ -46,7 +46,8 @@ mod type_guards;
 
 use assertions::*;
 pub(crate) use assertions::{
-    correct_entry_in_shapes, narrow_to_assertion, write_offset_into_enclosing_shapes,
+    correct_entry_in_shapes, narrow_to_assertion, rewrite_shape_key_in, shape_entry_at,
+    write_offset_into_enclosing_shapes,
 };
 use assigned_sources::*;
 use bool_comparisons::*;

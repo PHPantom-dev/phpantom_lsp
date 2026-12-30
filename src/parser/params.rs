@@ -182,6 +182,7 @@ pub(crate) fn extract_parameters(
                 expected_values: doc_ctx
                     .and_then(|ctx| extract_expected_values(&param.attribute_lists, ctx))
                     .map(Arc::new),
+                is_docblock_only: false,
             }
         })
         .collect()

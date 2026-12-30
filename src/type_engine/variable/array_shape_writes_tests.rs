@@ -467,6 +467,40 @@ fn array_plus_unions_positional_entries_by_index() {
     );
 }
 
+/// A shape added to an array whose keys are spelled out adds the keys it
+/// lists, not every `string` or `int`.
+#[test]
+fn array_plus_keeps_a_literal_key_domain() {
+    let plus = |lhs: &str, rhs: &str| {
+        merge_array_plus(&PhpType::parse(lhs), &PhpType::parse(rhs)).to_string()
+    };
+
+    assert_eq!(
+        plus("array<'a'|'b', int>", "array{a?: int, b?: int}"),
+        "array<'a'|'b', int>"
+    );
+    assert_eq!(
+        plus("array<'a'|'b', int>", "array{c: string}"),
+        "array<'a'|'b'|'c', int|string>"
+    );
+    assert_eq!(
+        plus("array<'a'|'b', int>", "array{}|array{a: int}"),
+        "array<'a'|'b', int>"
+    );
+    assert_eq!(
+        plus("array<'a'|'b', int>", "array{}"),
+        "array<'a'|'b', int>"
+    );
+    assert_eq!(
+        plus("array<string, int>", "array{c: int}"),
+        "array<string, int>"
+    );
+    assert_eq!(
+        plus("array<int, int>", "array{c: int}"),
+        "array<int|string, int>"
+    );
+}
+
 #[test]
 fn mutable_collection_merges_normalize_complete_existing_domains() {
     assert_eq!(

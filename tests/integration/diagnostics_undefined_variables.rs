@@ -3293,3 +3293,22 @@ function test(): void {
     assert_eq!(diags.len(), 1);
     assert_eq!(diags[0].range.start.line, 6);
 }
+
+/// A `@param` tag naming the first argument of a by-reference variadic
+/// leaves that argument by reference, so passing a variable still defines it.
+#[test]
+fn a_documented_argument_of_a_by_reference_variadic_defines_the_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+/** @param mixed $first */
+function bind(&...$vars): void {}
+function test(): void {
+    bind($a, $b);
+    echo $a, $b, $c;
+}
+"#,
+    );
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:?}");
+    assert!(messages[0].contains("$c"), "got: {messages:?}");
+}

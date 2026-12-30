@@ -166,6 +166,19 @@ fn short_ternary_uses_condition_as_then() {
     assert_eq!(classes, vec!["User".to_string(), "Admin".to_string()]);
 }
 
+/// `env('URL', null)` says as little about the value as `env('URL')` does.
+#[test]
+fn a_null_env_default_does_not_type_the_value() {
+    let tree = parse_config_tree(
+        "<?php return ['bare' => env('URL'), 'null' => env('URL', null), 'name' => env('NAME', 'App')];",
+    )
+    .unwrap();
+    let ty = |key: &str| tree.value_at(&[key]).unwrap().to_php_type().to_string();
+    assert_eq!(ty("bare"), "mixed");
+    assert_eq!(ty("null"), "mixed");
+    assert_eq!(ty("name"), "string");
+}
+
 #[test]
 fn as_strings_flattens_and_flags_env_override() {
     let value = ConfigValue::Env {

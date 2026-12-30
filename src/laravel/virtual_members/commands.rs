@@ -427,6 +427,20 @@ fn split_default_array(token: &str) -> Option<(String, String)> {
 /// The base class every Artisan command extends.
 const CONSOLE_COMMAND_FQN: &str = "Illuminate\\Console\\Command";
 
+/// The class Laravel's own base command extends, which a command may also
+/// extend directly.
+const SYMFONY_COMMAND_FQN: &str = "Symfony\\Component\\Console\\Command\\Command";
+
+/// Whether the class `fqn` is a console command, through any number of base
+/// classes of the project's own.
+pub(crate) fn is_command_class(fqn: &str, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    class_loader(Fqn::new(fqn)).is_some_and(|class| {
+        walks_parent_chain(&class, class_loader, |name| {
+            name == CONSOLE_COMMAND_FQN || name == SYMFONY_COMMAND_FQN
+        })
+    })
+}
+
 /// Whether `method_name` is one of the two signature-typed accessors.
 pub(crate) fn is_command_accessor(method_name: &str) -> bool {
     matches!(method_name, "argument" | "option")
@@ -567,21 +581,41 @@ pub(crate) fn is_command_directory_uri(uri: &str) -> bool {
 /// Closure commands registered with `Artisan::command('sig', fn …)` (the
 /// `routes/console.php` convention, or a service provider's `boot()`) are
 /// collected too, with the signature read from the call's first argument.
-pub(crate) fn scan_command_file(content: &str, uri: &str) -> Vec<CommandEntry> {
+///
+/// `is_command_class` answers whether a class, by its FQN, is a console
+/// command.  It is asked only about the parent of a class that declares a
+/// command name while neither an attribute nor its parent's name
+/// (`Command`, `BaseCommand`) already marks it as a command.
+pub(crate) fn scan_command_file(
+    content: &str,
+    uri: &str,
+    is_command_class: &dyn Fn(&str) -> bool,
+) -> Vec<CommandEntry> {
     let arena = LocalArena::new();
     let file_id = FileId::new(b"input.php");
     let program = mago_syntax::parser::parse_file_content(&arena, file_id, content.as_bytes());
 
+    let resolved = std::cell::OnceCell::new();
+    let resolved_names = || {
+        resolved.get_or_init(|| {
+            let resolved = mago_names::resolver::NameResolver::new(&arena).resolve(program);
+            crate::names::OwnedResolvedNames::from_resolved(&resolved)
+        })
+    };
+    let extends_command = |parent: &Identifier<'_>| {
+        resolved_names()
+            .get(parent.span().start.offset)
+            .is_some_and(|fqn| is_command_class(fqn.trim_start_matches('\\')))
+    };
+
     let mut entries = Vec::new();
     for stmt in program.statements.iter() {
-        scan_stmt_for_commands(stmt, None, content, uri, &mut entries);
+        scan_stmt_for_commands(stmt, None, content, uri, &extends_command, &mut entries);
     }
     if may_register_closure_command(content.as_bytes()) {
-        let resolved = mago_names::resolver::NameResolver::new(&arena).resolve(program);
-        let resolved = crate::names::OwnedResolvedNames::from_resolved(&resolved);
         collect_closure_commands(
             Node::Program(program),
-            &resolved,
+            resolved_names(),
             content,
             uri,
             &mut entries,
@@ -660,17 +694,26 @@ fn scan_stmt_for_commands(
     namespace: Option<&str>,
     content: &str,
     uri: &str,
+    extends_command: &dyn Fn(&Identifier<'_>) -> bool,
     out: &mut Vec<CommandEntry>,
 ) {
     match stmt {
         Statement::Namespace(ns) => {
             let ns_name = ns.name.map(|n| bytes_to_string(n.value()));
             for inner in ns.statements().iter() {
-                scan_stmt_for_commands(inner, ns_name.as_deref(), content, uri, out);
+                scan_stmt_for_commands(
+                    inner,
+                    ns_name.as_deref(),
+                    content,
+                    uri,
+                    extends_command,
+                    out,
+                );
             }
         }
         Statement::Class(class) => {
-            if let Some(entry) = command_from_class(class, namespace, content, uri) {
+            if let Some(entry) = command_from_class(class, namespace, content, uri, extends_command)
+            {
                 out.push(entry);
             }
         }
@@ -683,6 +726,7 @@ fn command_from_class(
     namespace: Option<&str>,
     content: &str,
     uri: &str,
+    extends_command: &dyn Fn(&Identifier<'_>) -> bool,
 ) -> Option<CommandEntry> {
     let has_as_command = class
         .attribute_lists
@@ -690,20 +734,32 @@ fn command_from_class(
         .flat_map(|list| list.attributes.iter())
         .any(|attr| attr.name.last_segment() == b"AsCommand");
 
-    let extends_command = class
+    let parent = class
         .extends
         .as_ref()
-        .map(|ext| {
-            ext.types
-                .iter()
-                .any(|ty| ty.last_segment().ends_with(b"Command"))
-        })
-        .unwrap_or(false);
-
-    if !has_as_command && !extends_command {
+        .and_then(|extends| extends.types.first());
+    if !has_as_command && parent.is_none() {
         return None;
     }
 
+    let entry = declared_command(class, namespace, content, uri)?;
+    // Loading the parent is left for last: only a class that declares a
+    // command name gets here, and most of those are settled by the spelling.
+    let is_command = has_as_command
+        || parent.is_some_and(|parent| {
+            parent.last_segment().ends_with(b"Command") || extends_command(parent)
+        });
+    is_command.then_some(entry)
+}
+
+/// The command `class` declares through its signature, name, or attribute,
+/// taking for granted that it is a command.
+fn declared_command(
+    class: &Class<'_>,
+    namespace: Option<&str>,
+    content: &str,
+    uri: &str,
+) -> Option<CommandEntry> {
     let fqn = match namespace {
         Some(ns) => Some(format!("{}\\{}", ns, bytes_to_string(class.name.value))),
         None => Some(bytes_to_string(class.name.value)),
