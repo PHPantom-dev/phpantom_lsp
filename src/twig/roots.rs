@@ -24,6 +24,12 @@ pub(crate) fn is_twig_uri(uri: &str) -> bool {
         .ends_with(".twig")
 }
 
+/// [`is_twig_uri`] for a path, in which a `?` or a `#` is part of a name.
+pub(crate) fn is_twig_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("twig"))
+}
+
 /// The extensions of the files that can be templates: a `.twig` file always
 /// is one, and the others are when they lie under a root.
 const CANDIDATE_EXTENSIONS: [&str; 3] = ["twig", "html", "htm"];

@@ -184,6 +184,9 @@ struct MagoTomlProbe {
     analyzer: bool,
     /// A `[formatter]` table is present.
     formatter: bool,
+    /// Whether Mago formats the project's Twig templates, when a
+    /// `[twig.formatter]` table says.
+    twig_formatter: Option<bool>,
     /// The file wires up at least one extension.
     extension: bool,
 }
@@ -199,8 +202,20 @@ struct MagoToml {
     linter: Option<serde::de::IgnoredAny>,
     analyzer: Option<MagoTomlAnalyzer>,
     formatter: Option<serde::de::IgnoredAny>,
+    twig: Option<MagoTomlTwig>,
     #[serde(rename = "extension-hosts", default)]
     extension_hosts: std::collections::HashMap<String, MagoTomlExtensionHost>,
+}
+
+#[derive(Deserialize)]
+struct MagoTomlTwig {
+    formatter: Option<MagoTomlTwigFormatter>,
+}
+
+#[derive(Deserialize)]
+struct MagoTomlTwigFormatter {
+    #[serde(default = "enabled_by_default")]
+    enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -213,11 +228,11 @@ struct MagoTomlAnalyzer {
 struct MagoTomlExtensionHost {
     /// Mago starts a host unless it is switched off, so an entry that
     /// leaves this out counts as enabled.
-    #[serde(default = "host_enabled_by_default")]
+    #[serde(default = "enabled_by_default")]
     enabled: bool,
 }
 
-fn host_enabled_by_default() -> bool {
+fn enabled_by_default() -> bool {
     true
 }
 
@@ -315,6 +330,10 @@ fn parse_mago_toml(source: &str) -> MagoTomlProbe {
         linter: config.linter.is_some(),
         analyzer: config.analyzer.is_some(),
         formatter: config.formatter.is_some(),
+        twig_formatter: config
+            .twig
+            .and_then(|twig| twig.formatter)
+            .map(|formatter| formatter.enabled),
         extension: has_enabled_host || has_extension_plugin,
     }
 }
@@ -329,6 +348,18 @@ fn parse_mago_toml(source: &str) -> MagoTomlProbe {
 /// taking over such a project.
 pub(crate) fn formats_with_mago(workspace_root: &Path) -> bool {
     probe_mago_toml(workspace_root).formatter
+}
+
+/// [`formats_with_mago`] for the project's Twig templates, which Mago
+/// formats with the settings in `[twig.formatter]`.
+pub(crate) fn formats_twig_with_mago(workspace_root: &Path) -> bool {
+    probe_mago_toml(workspace_root).twig_formatter == Some(true)
+}
+
+/// Whether the workspace `mago.toml` says to leave the project's Twig
+/// templates alone, with `enabled = false` in `[twig.formatter]`.
+pub(crate) fn leaves_twig_alone(workspace_root: &Path) -> bool {
+    probe_mago_toml(workspace_root).twig_formatter == Some(false)
 }
 
 // ── Mago execution ─────────────────────────────────────────────────
@@ -1272,6 +1303,16 @@ mod tests {
         assert!(!probe.linter);
         assert!(!probe.analyzer);
         assert!(!probe.extension);
+    }
+
+    #[test]
+    fn the_formatters_for_php_and_twig_are_set_up_apart() {
+        let php = parse_mago_toml("[formatter]\n\n[twig.linter]\n");
+        assert_eq!((php.formatter, php.twig_formatter), (true, None));
+        let twig = parse_mago_toml("[twig.formatter]\nprint-width = 100\n");
+        assert_eq!((twig.formatter, twig.twig_formatter), (false, Some(true)));
+        let off = parse_mago_toml("[twig.formatter]\nenabled = false\n");
+        assert_eq!(off.twig_formatter, Some(false));
     }
 
     #[test]

@@ -26,14 +26,15 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::Location;
 
-use super::callables::{
-    is_identifier_byte, is_identifier_start, opens_raw_text, skip_test, tag_at, word_at,
-};
+use super::callables::skip_test;
 use crate::Backend;
 use crate::php_type::PhpType;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::twig::sites::TwigContextValue;
-use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{
+    for_each_twig_block, is_identifier_byte, is_identifier_start, skip_whitespace, string_end,
+    tag_at, word_at,
+};
 
 /// The words of Twig's expression language that are never a variable.
 pub(super) const KEYWORDS: [&str; 24] = [
@@ -195,25 +196,12 @@ pub(crate) fn analyse(content: &str) -> TemplateVariables {
     if !content.contains("{{") && !content.contains("{%") {
         return scanner.out;
     }
-    let mut raw_until: Option<&'static str> = None;
     for_each_twig_block(content, |body, end| {
         let tag = (scanner.bytes[body - 1] == b'%')
             .then(|| tag_at(content, body, end))
             .flatten();
-        if let Some(close) = raw_until {
-            if tag.is_some_and(|(tag, _)| tag == close) {
-                raw_until = None;
-            }
-            return;
-        }
         match tag {
-            Some((tag, after)) => {
-                if let Some(close) = opens_raw_text(tag) {
-                    raw_until = Some(close);
-                    return;
-                }
-                scanner.tag(tag, after, end);
-            }
+            Some((tag, after)) => scanner.tag(tag, after, end),
             None => scanner.expression(body, end, false, &[]),
         }
     });

@@ -1099,6 +1099,15 @@ mod tests {
     }
 
     #[test]
+    fn twig_reads_no_keys_in_the_text_of_a_verbatim_tag() {
+        let twig = "{% verbatim %}{{ 'example'|trans }}{% trans_default_domain 'other' %}{% endverbatim %}{{ 'title'|trans }}";
+        assert_eq!(
+            keys(&twig_translation_spans(twig), twig),
+            vec![("messages/title".to_string(), "title".to_string(), false)]
+        );
+    }
+
+    #[test]
     fn twig_reads_the_trans_filter_in_its_domain() {
         let twig = "{# 'commented'|trans #}\n<p title=\"don't\">{{ 'demo.title'|trans }}</p>\n{{ 'admin.title' | trans({'%n%': 1}, 'admin') }}\n{% trans_default_domain 'forms' %}\n{{ \"form.label\"|trans }}{{ 'named'|trans(domain: 'other') }}{{ 'plain'|upper }}{{ 'x'|translate }}\n";
         assert_eq!(

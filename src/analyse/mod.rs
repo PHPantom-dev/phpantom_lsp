@@ -68,6 +68,8 @@ pub(crate) use project::{
     parse_user_files,
 };
 pub use resolutions::run_resolutions;
+#[cfg(feature = "twig")]
+pub(crate) use run::discover_files;
 pub use run::run;
 pub(crate) use run::{discover_user_files, note_skipped_outside_files, writable_files_mask};
 pub(crate) use stages::{

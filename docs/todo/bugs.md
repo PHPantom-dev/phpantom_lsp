@@ -102,4 +102,27 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1251. Files a `mago.toml` keeps out of formatting are formatted
+
+**Impact: Low-Medium · Complexity: Medium**
+
+The built-in formatters follow the `[formatter]` and `[twig.formatter]`
+tables of a `mago.toml`, except for their `excludes`, and `[source]
+excludes`, which applies to every Mago tool, is not read either:
+
+```toml
+[source]
+excludes = ["cache/**"]
+
+[formatter]
+excludes = ["src/Generated"]
+```
+
+Files under both paths are still reformatted by the editor and by
+`phpantom_lsp format`, and `format --check` reports them, where `mago fmt
+--check` passes.
+
+A pattern is a path prefix or a glob, read with the options in
+`[source.glob]`. `load_mago_format_settings` (`src/formatting/mago.rs`)
+and `mago_twig_formatter_table` (`src/twig/formatting/mod.rs`) read the
+tables.

@@ -6,7 +6,7 @@ use crate::config::FormattingConfig;
 use super::external::write_sibling_temp_file;
 use super::mago::{format_with_mago, load_mago_format_settings, to_mago_php_version};
 use super::{
-    FormattingStrategy, Tool, compute_edits, compute_range_edits, execute_strategy,
+    FormattingStrategy, Language, Tool, compute_edits, compute_range_edits, execute_strategy,
     resolve_strategy, resolve_strategy_with,
 };
 use tower_lsp_server::gen_lsp_types::{Position, Range};
@@ -286,10 +286,7 @@ fn strategy_all_tools_disabled_falls_back_to_builtin() {
         pint: Some(String::new()),
         php_cs_fixer: Some(String::new()),
         phpcbf: Some(String::new()),
-        pint_blade: None,
-        blade_formatter: None,
-        blade_php: None,
-        timeout: None,
+        ..FormattingConfig::default()
     };
     let strategy = resolve_strategy(None, &config, None, None, None);
     assert!(matches!(strategy, FormattingStrategy::BuiltIn(None)));
@@ -310,13 +307,9 @@ fn strategy_disabled_wins_over_explicit_command() {
 fn strategy_explicit_commands() {
     let config = FormattingConfig {
         enabled: Some(true),
-        pint: None,
         php_cs_fixer: Some("/usr/bin/php-cs-fixer".to_string()),
         phpcbf: Some("/usr/bin/phpcbf".to_string()),
-        pint_blade: None,
-        blade_formatter: None,
-        blade_php: None,
-        timeout: None,
+        ..FormattingConfig::default()
     };
     let strategy = resolve_strategy(None, &config, None, None, None);
     match &strategy {
@@ -335,13 +328,9 @@ fn strategy_explicit_commands() {
 fn strategy_one_explicit_one_disabled() {
     let config = FormattingConfig {
         enabled: Some(true),
-        pint: None,
         php_cs_fixer: Some("/usr/bin/php-cs-fixer".to_string()),
         phpcbf: Some(String::new()),
-        pint_blade: None,
-        blade_formatter: None,
-        blade_php: None,
-        timeout: None,
+        ..FormattingConfig::default()
     };
     let strategy = resolve_strategy(None, &config, None, None, None);
     match &strategy {
@@ -640,6 +629,7 @@ fn strategy_require_dev_binary_missing_formats_nothing() {
 
     let config = FormattingConfig::default();
     let strategy = resolve_strategy_with(
+        Language::Php,
         Some(dir.path()),
         &config,
         None,
@@ -678,13 +668,9 @@ fn strategy_explicit_overrides_require_dev() {
     // User explicitly set a different path.
     let config = FormattingConfig {
         enabled: Some(true),
-        pint: None,
         php_cs_fixer: Some("/opt/php-cs-fixer".to_string()),
         phpcbf: Some(String::new()),
-        pint_blade: None,
-        blade_formatter: None,
-        blade_php: None,
-        timeout: None,
+        ..FormattingConfig::default()
     };
     let strategy = resolve_strategy(Some(dir.path()), &config, None, Some(&composer), None);
     match &strategy {
@@ -761,6 +747,7 @@ fn strategy_custom_bin_dir_ignores_default_vendor_bin() {
 
     let config = FormattingConfig::default();
     let strategy = resolve_strategy_with(
+        Language::Php,
         Some(dir.path()),
         &config,
         None,
@@ -804,6 +791,7 @@ fn strategy_php_cs_fixer_config_uses_the_tool_on_path() {
         let global = PathBuf::from("/usr/local/bin/php-cs-fixer");
         let on_path = |name: &str| (name == "php-cs-fixer").then(|| global.clone());
         let strategy = resolve_strategy_with(
+            Language::Php,
             Some(dir.path()),
             &FormattingConfig::default(),
             None,
@@ -830,6 +818,7 @@ fn strategy_bin_dir_wins_over_path() {
     std::fs::write(vendor_bin.join("php-cs-fixer"), "#!/bin/sh\n").unwrap();
     let on_path = |_: &str| Some(PathBuf::from("/usr/local/bin/php-cs-fixer"));
     let strategy = resolve_strategy_with(
+        Language::Php,
         Some(dir.path()),
         &FormattingConfig::default(),
         None,
@@ -849,6 +838,7 @@ fn strategy_bin_dir_wins_over_path() {
 fn strategy_php_cs_fixer_config_without_the_tool_formats_nothing() {
     let dir = php_cs_fixer_config_project(".php-cs-fixer.dist.php");
     let strategy = resolve_strategy_with(
+        Language::Php,
         Some(dir.path()),
         &FormattingConfig::default(),
         None,
@@ -871,10 +861,226 @@ fn strategy_disabled_php_cs_fixer_ignores_its_config() {
         php_cs_fixer: Some(String::new()),
         ..FormattingConfig::default()
     };
-    let strategy = resolve_strategy_with(Some(dir.path()), &config, None, None, None, &empty_path);
+    let strategy = resolve_strategy_with(
+        Language::Php,
+        Some(dir.path()),
+        &config,
+        None,
+        None,
+        None,
+        &empty_path,
+    );
     assert!(
         matches!(strategy, FormattingStrategy::BuiltIn(None)),
         "got {strategy:?}"
+    );
+}
+
+// ── Twig templates ──────────────────────────────────────────────
+
+/// The strategy for the Twig templates of the project in `root`, on a
+/// machine that has the tools `installed` on its `PATH`.
+fn twig_strategy(
+    root: &std::path::Path,
+    config: &FormattingConfig,
+    installed: &[&str],
+) -> FormattingStrategy {
+    let composer = crate::composer::read_composer_package(root);
+    resolve_strategy_with(
+        Language::Twig,
+        Some(root),
+        config,
+        None,
+        composer.as_ref(),
+        None,
+        &|name| {
+            installed
+                .contains(&name)
+                .then(|| PathBuf::from("/usr/bin").join(name))
+        },
+    )
+}
+
+/// A project root holding one file.
+fn project_with(name: &str, content: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(name), content).unwrap();
+    dir
+}
+
+/// The tools `strategy` runs.
+fn tools_of(strategy: &FormattingStrategy) -> Vec<Tool> {
+    match strategy {
+        FormattingStrategy::External(tools) => tools.iter().map(|tool| tool.tool).collect(),
+        other => panic!("Expected External, got {other:?}"),
+    }
+}
+
+const TWIG_CS_FIXER_COMPOSER: &str =
+    r#"{ "require-dev": { "vincentlanglet/twig-cs-fixer": "^3.0" } }"#;
+
+#[test]
+fn twig_goes_to_twig_cs_fixer_when_the_project_uses_it() {
+    for (name, content) in [
+        ("composer.json", TWIG_CS_FIXER_COMPOSER),
+        (".twig-cs-fixer.php", "<?php\n"),
+        (".twig-cs-fixer.dist.php", "<?php\n"),
+    ] {
+        let dir = project_with(name, content);
+        let config = FormattingConfig::default();
+        let strategy = twig_strategy(dir.path(), &config, &["twig-cs-fixer", "php-cs-fixer"]);
+        assert_eq!(tools_of(&strategy), [Tool::TwigCsFixer], "{name}");
+
+        // What the templates are formatted with says nothing about the
+        // PHP files.
+        let php = resolve_strategy_with(
+            Language::Php,
+            Some(dir.path()),
+            &config,
+            None,
+            crate::composer::read_composer_package(dir.path()).as_ref(),
+            None,
+            &|name| Some(PathBuf::from("/usr/bin").join(name)),
+        );
+        assert!(matches!(php, FormattingStrategy::BuiltIn(None)), "{name}");
+    }
+}
+
+#[test]
+fn a_formatter_for_php_does_not_format_twig() {
+    let dir = project_with(".php-cs-fixer.dist.php", "<?php\n");
+    let config = FormattingConfig {
+        pint: Some("pint".to_string()),
+        ..FormattingConfig::default()
+    };
+    let strategy = twig_strategy(dir.path(), &config, &["php-cs-fixer", "pint"]);
+    assert!(
+        matches!(strategy, FormattingStrategy::BuiltIn(None)),
+        "got {strategy:?}"
+    );
+}
+
+#[test]
+fn a_missing_twig_cs_fixer_formats_nothing_unless_mago_formats_twig() {
+    let dir = project_with("composer.json", TWIG_CS_FIXER_COMPOSER);
+    let config = FormattingConfig::default();
+    let missing = twig_strategy(dir.path(), &config, &[]);
+    assert!(
+        matches!(missing, FormattingStrategy::Unavailable(Tool::TwigCsFixer)),
+        "got {missing:?}"
+    );
+
+    // How Mago formats PHP says nothing about the templates.
+    let mago_toml = dir.path().join("mago.toml");
+    std::fs::write(&mago_toml, "[formatter]\nprint-width = 100\n").unwrap();
+    let missing = twig_strategy(dir.path(), &config, &[]);
+    assert!(
+        matches!(missing, FormattingStrategy::Unavailable(Tool::TwigCsFixer)),
+        "got {missing:?}"
+    );
+
+    std::fs::write(&mago_toml, "[twig.formatter]\nprint-width = 100\n").unwrap();
+    let mago = twig_strategy(dir.path(), &config, &[]);
+    assert!(
+        matches!(&mago, FormattingStrategy::BuiltIn(Some(path)) if *path == mago_toml),
+        "got {mago:?}"
+    );
+}
+
+/// `enabled = false` is about Mago's formatter, so the project's own tool
+/// still formats the templates.
+#[test]
+fn a_mago_toml_can_turn_the_built_in_formatting_of_twig_off() {
+    let config = FormattingConfig::default();
+    let off = "[twig.formatter]\nenabled = false\n";
+
+    let dir = project_with("mago.toml", off);
+    let strategy = twig_strategy(dir.path(), &config, &["twig-cs-fixer"]);
+    assert!(
+        matches!(strategy, FormattingStrategy::Disabled),
+        "got {strategy:?}"
+    );
+
+    std::fs::write(dir.path().join("composer.json"), TWIG_CS_FIXER_COMPOSER).unwrap();
+    let installed = twig_strategy(dir.path(), &config, &["twig-cs-fixer"]);
+    assert_eq!(tools_of(&installed), [Tool::TwigCsFixer]);
+    let missing = twig_strategy(dir.path(), &config, &[]);
+    assert!(
+        matches!(missing, FormattingStrategy::Unavailable(Tool::TwigCsFixer)),
+        "got {missing:?}"
+    );
+}
+
+#[test]
+fn twig_cs_fixer_can_be_named_or_switched_off() {
+    let dir = project_with("composer.json", TWIG_CS_FIXER_COMPOSER);
+    let with = |command: &str| FormattingConfig {
+        twig_cs_fixer: Some(command.to_string()),
+        ..FormattingConfig::default()
+    };
+    let named = twig_strategy(dir.path(), &with("/opt/twig-cs-fixer"), &["twig-cs-fixer"]);
+    let FormattingStrategy::External(tools) = &named else {
+        panic!("Expected External, got {named:?}");
+    };
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0].path, PathBuf::from("/opt/twig-cs-fixer"));
+
+    let off = twig_strategy(dir.path(), &with(""), &["twig-cs-fixer"]);
+    assert!(
+        matches!(off, FormattingStrategy::BuiltIn(None)),
+        "got {off:?}"
+    );
+
+    let nothing = FormattingConfig {
+        enabled: Some(false),
+        ..with("/opt/twig-cs-fixer")
+    };
+    assert!(matches!(
+        twig_strategy(dir.path(), &nothing, &["twig-cs-fixer"]),
+        FormattingStrategy::Disabled
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn twig_cs_fixer_fixes_a_copy_next_to_the_template() {
+    use super::ResolvedTool;
+    use super::external::run_external_pipeline;
+
+    let dir = tempfile::tempdir().unwrap();
+    let run_with = |script: &str| {
+        let tool = ResolvedTool {
+            tool: Tool::TwigCsFixer,
+            path: write_fake_tool(dir.path(), "fake-twig-cs-fixer", script),
+            standard: None,
+        };
+        run_external_pipeline(
+            &[tool],
+            "{{x}}\n",
+            &dir.path().join("page.html.twig"),
+            Some(dir.path()),
+            &FormattingConfig::default(),
+            &AtomicBool::new(false),
+        )
+    };
+
+    // Rewrites the file it is given (the last argument) with its arguments,
+    // and reports that something it cannot fix remains.
+    let arguments =
+        run_with("for arg; do file=$arg; done\nprintf '%s\\n' \"$@\" > \"$file\"\nexit 1").unwrap();
+    let arguments: Vec<&str> = arguments.lines().collect();
+    let (file, options) = arguments.split_last().unwrap();
+    assert_eq!(options, ["lint", "--fix", "--no-cache", "--no-interaction"]);
+    let file = std::path::Path::new(file);
+    assert_eq!(file.parent(), Some(dir.path()));
+    assert!(file.to_string_lossy().ends_with(".html.twig"), "{file:?}");
+    assert!(!file.exists());
+
+    // It says on stdout why a run failed.
+    let error = run_with("echo 'Error: no such ruleset'\nexit 2").unwrap_err();
+    assert!(
+        error.contains("twig-cs-fixer") && error.contains("no such ruleset"),
+        "{error}"
     );
 }
 
@@ -1051,13 +1257,9 @@ fn execute_disabled_returns_none() {
     let content = "<?php\necho 'hello';\n";
     let config = FormattingConfig {
         enabled: Some(true),
-        pint: None,
         php_cs_fixer: Some(String::new()),
         phpcbf: Some(String::new()),
-        pint_blade: None,
-        blade_formatter: None,
-        blade_php: None,
-        timeout: None,
+        ..FormattingConfig::default()
     };
     let php_version = crate::types::PhpVersion { major: 8, minor: 4 };
     let file_path = PathBuf::from("/tmp/test.php");
@@ -1284,23 +1486,30 @@ fn untrusted_workspace_does_not_format_with_the_project_tool() {
     let dir = tempfile::tempdir().unwrap();
     let vendor_bin = dir.path().join("vendor/bin");
     std::fs::create_dir_all(&vendor_bin).unwrap();
-    std::fs::write(vendor_bin.join("php-cs-fixer"), "#!/bin/sh\n").unwrap();
+    for tool in ["php-cs-fixer", "twig-cs-fixer"] {
+        std::fs::write(vendor_bin.join(tool), "#!/bin/sh\n").unwrap();
+    }
     std::fs::write(
         dir.path().join("composer.json"),
-        r#"{ "require-dev": { "friendsofphp/php-cs-fixer": "^3.0" } }"#,
+        r#"{ "require-dev": {
+            "friendsofphp/php-cs-fixer": "^3.0",
+            "vincentlanglet/twig-cs-fixer": "^3.0"
+        } }"#,
     )
     .unwrap();
 
     let backend = crate::Backend::new_test_with_workspace(dir.path().to_path_buf(), Vec::new());
-    backend.init_workspace_trust(None, false, Some(dir.path()));
-    assert!(matches!(
-        backend.resolve_formatting_strategy(),
-        FormattingStrategy::Disabled
-    ));
+    for language in [Language::Php, Language::Twig] {
+        backend.init_workspace_trust(None, false, Some(dir.path()));
+        assert!(matches!(
+            backend.resolve_formatting_strategy(language),
+            FormattingStrategy::Disabled
+        ));
 
-    backend.init_workspace_trust(Some(true), false, Some(dir.path()));
-    assert!(matches!(
-        backend.resolve_formatting_strategy(),
-        FormattingStrategy::External(_)
-    ));
+        backend.init_workspace_trust(Some(true), false, Some(dir.path()));
+        assert!(matches!(
+            backend.resolve_formatting_strategy(language),
+            FormattingStrategy::External(_)
+        ));
+    }
 }

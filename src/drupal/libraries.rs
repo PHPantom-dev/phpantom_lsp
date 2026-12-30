@@ -287,21 +287,7 @@ pub(crate) fn twig_library_spans(content: &str) -> Vec<SymbolSpan> {
     if memchr::memmem::find(bytes, ATTACH_LIBRARY.as_bytes()).is_none() {
         return spans;
     }
-    let mut raw_until: Option<&'static str> = None;
     crate::twig::syntax::for_each_twig_block(content, |body, end| {
-        let tag = (bytes[body - 1] == b'%')
-            .then(|| crate::twig::callables::tag_at(content, body, end))
-            .flatten();
-        if let Some(close) = raw_until {
-            if tag.is_some_and(|(tag, _)| tag == close) {
-                raw_until = None;
-            }
-            return;
-        }
-        if let Some(close) = tag.and_then(|(tag, _)| crate::twig::callables::opens_raw_text(tag)) {
-            raw_until = Some(close);
-            return;
-        }
         for found in memchr::memmem::find_iter(&bytes[body..end], ATTACH_LIBRARY) {
             let at = body + found;
             if !is_function_start(content, at) {

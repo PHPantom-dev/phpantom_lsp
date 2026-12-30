@@ -144,7 +144,6 @@ ships, remove every row that names it.
 | F85 | [Symfony configuration the container index does not read](todo/lsp-features.md#f85-symfony-configuration-the-container-index-does-not-read)                                                        | Medium     | Medium      |
 | F84 | [Twig tags, tests and macros](todo/lsp-features.md#f84-twig-tags-tests-and-macros)                                                                                                                 | Medium     | Medium      |
 | F96 | [Twig hash and named arguments do not complete from the PHP parameter's array shape](todo/lsp-features.md#f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape)   | Medium     | Medium      |
-| F86 | [Format Twig templates](todo/lsp-features.md#f86-format-twig-templates)                                                                                                                            | Medium     | Medium      |
 | F87 | [Rename a Twig template](todo/lsp-features.md#f87-rename-a-twig-template)                                                                                                                          | Medium     | Medium      |
 
 ## WordPress

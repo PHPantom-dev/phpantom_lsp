@@ -394,6 +394,7 @@ Your editor can switch these off too, see [Editor-supplied inlay hint toggles](#
 | `blade-php`    | boolean | unset   | Whether the built-in Blade formatter also formats the PHP a template carries. Unset: leave every fragment as written. `true`: format it. No effect on a project whose Blade files go to Pint or blade-formatter. |
 | `php-cs-fixer` | string  | unset   | Command or path for php-cs-fixer. Unset: auto-detect from `require-dev` or a `.php-cs-fixer(.dist).php` config. `""`: disable. |
 | `phpcbf`       | string  | unset   | Command or path for phpcbf. Unset: auto-detect from `require-dev`. `""`: disable. |
+| `twig-cs-fixer` | string | unset   | Command or path for [twig-cs-fixer](https://github.com/VincentLanglet/Twig-CS-Fixer), used for Twig templates. Unset: auto-detect from `require-dev` or a `.twig-cs-fixer(.dist).php` config. `""`: disable. |
 | `timeout`      | integer | `10000` | Max runtime in milliseconds per external formatting tool. |
 
 ### `[phpstan]`
@@ -544,7 +545,7 @@ An editor extension that shows code lenses should declare `workspace.codeLens.re
 
 ## Project tools and workspace trust
 
-PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-fixer, phpcbf, blade-formatter) execute code from the project they work on. The language server therefore only runs them in a workspace you trust. Indexing, completion, navigation and PHPantom's own diagnostics only read the code and always work.
+PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-fixer, phpcbf, blade-formatter, twig-cs-fixer) execute code from the project they work on. The language server therefore only runs them in a workspace you trust. Indexing, completion, navigation and PHPantom's own diagnostics only read the code and always work.
 
 A workspace counts as trusted when:
 
@@ -583,6 +584,8 @@ To turn formatting off entirely, set `enabled = false` under `[formatting]`.
 
 Setting `blade-php = true` adds a pass that formats the PHP a template carries through the same built-in PHP formatter (and the same `mago.toml` settings) a `.php` file gets: `@php` bodies and `<?php` islands as statement lists, echoes, `<?=` islands, and directive arguments as expressions, along with the spacing that is Blade's own rather than PHP's, so `@if($a&&$b)` becomes `@if ($a && $b)` and `{{$x}}` becomes `{{ $x }}`. It is opt-in because it changes the content of a line, which the reindenter on its own never does. A fragment written across several lines is formatted where it stands, wrapped for the width the column it sits at actually leaves it. How many lines a fragment takes stays the author's, though: an array broken over several lines is respaced without being joined onto one, and a long line is respaced without being broken up. A fragment the formatter cannot parse is left exactly as written and the rest of the template still formats, and the pass stays out of everything the reindenter leaves alone, plus Alpine and Livewire attribute values, which are JavaScript.
 
+**Twig templates** follow the same order as PHP files, with a tool of their own: [twig-cs-fixer](https://github.com/VincentLanglet/Twig-CS-Fixer), named by `twig-cs-fixer` under `[formatting]` or found in the project (`require-dev` lists `vincentlanglet/twig-cs-fixer`, or the workspace root has a `.twig-cs-fixer.php` or `.twig-cs-fixer.dist.php`). Everything else goes to PHPantom's built-in Twig formatter. It writes the spacing inside tags the way Twig's coding standards ask for, so `{{post.title | upper}}` becomes `{{ post.title|upper }}`, and indents each line by the HTML elements and Twig blocks around it, using the editor's tab size and spaces-or-tabs setting. It never wraps a line or joins two. A tag or comment written over several lines moves as a unit and keeps its own layout, as do the bodies of `<script>` and `<style>`; the contents of `<pre>`, `<textarea>`, and `{% verbatim %}` are left exactly as written. A template that writes something other than markup, such as `welcome.txt.twig`, keeps its indentation, which is part of its output. A `{# @mago-format-ignore-next #}` comment leaves the tag after it alone, with its body, `{# @mago-format-ignore-start #}` and `{# @mago-format-ignore-end #}` leave everything between them alone, and `{# @mago-format-ignore #}` the whole template.
+
 The built-in formatter defaults to the PER-CS 2.0 style. If a `mago.toml` is present at the workspace root, its `[formatter]` table is honoured instead, so PHPantom formats with the same preset and settings your project already uses with the Mago CLI:
 
 ```toml
@@ -597,6 +600,8 @@ single-quote = true
 Strings use single quotes by default, except where double quotes are needed (interpolation, escapes such as `"\n"`) or save escaping (`"it's"`). Set `single-quote = false` to prefer double quotes.
 
 For the full list of `[formatter]` options (presets, brace placement, blank-line handling, casing, and the rest), refer to the upstream Mago documentation: [Formatter configuration reference](https://mago.carthage.software/latest/en/tools/formatter/configuration-reference).
+
+A `[twig.formatter]` table does the same for Twig templates: their tags are then written the way `mago twig:fmt` writes them, which wraps a tag wider than `print-width` and joins one that fits. A `tab-width` or `use-tabs` set there also decides how the template's lines are indented, ahead of the editor's setting, and `enabled = false` leaves the project's Twig templates alone. See the [Twig formatter documentation](https://mago.carthage.software/latest/en/tools/formatter/twig) for its options.
 
 ## Indexing Strategy
 

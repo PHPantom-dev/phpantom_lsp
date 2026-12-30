@@ -83,6 +83,16 @@ pub struct FormattingConfig {
     /// blade-formatter, which format them themselves.
     #[serde(rename = "blade-php")]
     pub blade_php: Option<bool>,
+    /// Command (path or name) to run twig-cs-fixer on Twig templates.
+    ///
+    /// - `None` (default) — check `require-dev` in `composer.json` and the
+    ///   workspace root for a `.twig-cs-fixer.php` or
+    ///   `.twig-cs-fixer.dist.php`; if absent, fall back to the built-in
+    ///   Twig formatter.
+    /// - `""` — disable twig-cs-fixer.
+    /// - Any other value — use as the command.
+    #[serde(rename = "twig-cs-fixer")]
+    pub twig_cs_fixer: Option<String>,
     /// Maximum runtime in milliseconds before each formatter is killed.
     /// Defaults to 10 000 ms (10 seconds).  Applied per tool, not
     /// for the combined pipeline.

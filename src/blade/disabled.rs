@@ -104,11 +104,10 @@ pub mod formatting {
     use std::path::Path;
     use std::sync::atomic::AtomicBool;
 
-    use tower_lsp_server::gen_lsp_types::FormattingOptions;
-
     use crate::Backend;
     use crate::composer;
     use crate::config::FormattingConfig;
+    use crate::template::TemplateFormatOptions;
 
     /// How a Blade template is formatted: not at all.
     #[derive(Debug)]
@@ -122,18 +121,6 @@ pub mod formatting {
         pub fn describe(&self) -> &'static str {
             "formatting disabled"
         }
-    }
-
-    /// The options a template is reindented with.
-    #[derive(Debug, Clone, Default)]
-    pub struct BladeFormatOptions;
-
-    pub fn cli_options(_indent: String) -> BladeFormatOptions {
-        BladeFormatOptions
-    }
-
-    pub fn options_from_lsp(_options: &FormattingOptions) -> BladeFormatOptions {
-        BladeFormatOptions
     }
 
     pub fn resolve_blade_strategy(
@@ -152,7 +139,7 @@ pub mod formatting {
         _file_path: &Path,
         _workspace_root: Option<&Path>,
         _config: &FormattingConfig,
-        _options: &BladeFormatOptions,
+        _options: &TemplateFormatOptions,
         _cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
         Ok(None)
@@ -172,7 +159,7 @@ pub mod formatting {
             _strategy: &BladeFormattingStrategy,
             _file_path: &Path,
             _content: &str,
-            _options: &BladeFormatOptions,
+            _options: &TemplateFormatOptions,
             _cancelled: &AtomicBool,
         ) -> Result<Option<String>, String> {
             Ok(None)

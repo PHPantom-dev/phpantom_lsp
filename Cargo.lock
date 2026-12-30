@@ -1318,6 +1318,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4644ff98cd5b991700b167246c2fab0c24cb0503e45946815f54d92717ba02e"
 
 [[package]]
+name = "mago-twig-formatter"
+version = "1.69.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8479bf223b516878794645f6bf892357d3c2b662c23fb60eed23d5a51ced3edf"
+dependencies = [
+ "mago-allocator",
+ "mago-database",
+ "mago-formatter-core",
+ "mago-span",
+ "mago-twig-syntax",
+ "memchr",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "mago-twig-syntax"
+version = "1.69.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2ea48f498b4657cedab37f8324efb4b0081f1814de0afe16833f7b15fb6756b"
+dependencies = [
+ "mago-allocator",
+ "mago-database",
+ "mago-span",
+ "mago-syntax-core",
+ "memchr",
+ "paste",
+ "strum",
+]
+
+[[package]]
 name = "mago-word"
 version = "1.69.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1857,6 +1888,7 @@ dependencies = [
  "mago-phpdoc-syntax",
  "mago-span",
  "mago-syntax",
+ "mago-twig-formatter",
  "memchr",
  "memmap2",
  "mimalloc",

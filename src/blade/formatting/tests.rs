@@ -14,13 +14,13 @@ use std::sync::atomic::AtomicBool;
 use mago_formatter::settings::FormatSettings;
 
 use crate::config::FormattingConfig;
+use crate::template::TemplateFormatOptions as Options;
 use crate::types::PhpVersion;
 
 use super::blade_formatter::BINARY;
-use super::reindent::{Options, reindent};
+use super::reindent::reindent;
 use super::{
-    BladeFormattingStrategy, format_blade_content, is_whitespace_sensitive, options_from_lsp,
-    resolve_blade_strategy,
+    BladeFormattingStrategy, format_blade_content, is_whitespace_sensitive, resolve_blade_strategy,
 };
 
 /// Reindent `input` and check it against `expected`, then check the two
@@ -921,11 +921,48 @@ fn indentation_restores_level_after_conditional_wrap_and_tracks_forgotten_closin
     );
 }
 
+/// A closing tag that is only there some of the time says nothing about the
+/// lines after the block it is in.
 #[test]
-fn indentation_keeps_a_directive_open_across_an_elements_closing_tag() {
+fn indentation_ignores_a_conditional_closing_tag_after_its_block() {
     check(
         "\n<div>\n@if ($x)\n</div>\n@endif\n<p>After</p>",
-        "\n<div>\n    @if ($x)\n    </div>\n@endif\n<p>After</p>",
+        "\n<div>\n    @if ($x)\n        </div>\n    @endif\n    <p>After</p>",
+    );
+}
+
+/// Starting a new row every few items.
+#[test]
+fn indentation_survives_an_element_that_is_closed_and_reopened_in_a_block() {
+    check(
+        "<div class=\"row\">\n@foreach ($items as $item)\n<b>{{ $item }}</b>\n@if ($loop->iteration % 3 === 0)\n</div><div class=\"row\">\n@endif\n@endforeach\n</div>\n<p>After</p>\n",
+        "<div class=\"row\">\n    @foreach ($items as $item)\n        <b>{{ $item }}</b>\n        @if ($loop->iteration % 3 === 0)\n            </div><div class=\"row\">\n        @endif\n    @endforeach\n</div>\n<p>After</p>\n",
+    );
+}
+
+#[test]
+fn indentation_closes_the_element_that_both_branches_open() {
+    check(
+        "<div>\n@if ($wide)\n<div class=\"wide\">\n@else\n<div>\n@endif\n<p>Text</p>\n</div>\n<p>After</p>\n</div>\n",
+        "<div>\n    @if ($wide)\n        <div class=\"wide\">\n    @else\n        <div>\n    @endif\n    <p>Text</p>\n    </div>\n    <p>After</p>\n</div>\n",
+    );
+}
+
+// ── Elements inside one of the same name ───────────────────────
+
+#[test]
+fn indentation_tells_an_inline_element_from_the_one_around_it() {
+    check(
+        "<span>\n<span>Text</span>\n<b>One</b>\n<span>Two\n</span>\n<b>Three</b>\n</span>\n",
+        "<span>\n    <span>Text</span>\n    <b>One</b>\n    <span>Two\n    </span>\n    <b>Three</b>\n</span>\n",
+    );
+}
+
+#[test]
+fn indentation_ends_an_element_whose_end_tag_is_left_out() {
+    check(
+        "<ul>\n<li>One\n<li>\nTwo\n<li>Three\n</ul>\n<select>\n@foreach ($options as $option)\n<option>{{ $option }}\n@endforeach\n</select>\n<p>After</p>\n",
+        "<ul>\n    <li>One\n    <li>\n        Two\n    <li>Three\n</ul>\n<select>\n    @foreach ($options as $option)\n        <option>{{ $option }}\n    @endforeach\n</select>\n<p>After</p>\n",
     );
 }
 
@@ -1175,47 +1212,18 @@ fn builtin_strategy_skips_whitespace_sensitive_templates() {
     assert_eq!(formatted.as_deref(), Some("<div>\n    <p>x</p>\n</div>"));
 }
 
-// ── Editor options ──────────────────────────────────────────────
-
-#[test]
-fn lsp_options_choose_the_indent_unit() {
-    use tower_lsp_server::gen_lsp_types::FormattingOptions;
-    let spaces = options_from_lsp(&FormattingOptions {
-        tab_size: 2,
-        insert_spaces: true,
-        ..FormattingOptions::default()
-    });
-    assert_eq!(spaces.indent, "  ");
-    let tabs = options_from_lsp(&FormattingOptions {
-        tab_size: 8,
-        insert_spaces: false,
-        ..FormattingOptions::default()
-    });
-    assert_eq!(tabs.indent, "\t");
-    let unset = options_from_lsp(&FormattingOptions {
-        tab_size: 0,
-        insert_spaces: true,
-        trim_trailing_whitespace: Some(true),
-        ..FormattingOptions::default()
-    });
-    assert_eq!(unset.indent, "    ");
-    assert!(unset.trim_trailing_whitespace);
-}
-
 // ── Strategy resolution ─────────────────────────────────────────
 
 /// A workspace whose `composer.json` requires Pint and whose `vendor/bin`
 /// holds a runnable `pint` script with `body` as its shell commands.
 fn pint_workspace(body: &str) -> (tempfile::TempDir, crate::composer::ComposerPackage) {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("vendor/bin")).unwrap();
-    let pint = dir.path().join("vendor/bin/pint");
-    std::fs::write(&pint, format!("#!/bin/sh\n{body}\n")).unwrap();
+    let bin = dir.path().join("vendor/bin");
+    std::fs::create_dir_all(&bin).unwrap();
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&pint, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    crate::formatting::tests::write_fake_tool(&bin, "pint", body);
+    #[cfg(not(unix))]
+    std::fs::write(bin.join("pint"), format!("#!/bin/sh\n{body}\n")).unwrap();
     let composer: crate::composer::ComposerPackage = serde_json::from_value(serde_json::json!({
         "require-dev": { "laravel/pint": "^1.30" }
     }))

@@ -119,7 +119,7 @@ src/
 ├── laravel/                # Laravel and Livewire behind the `laravel` feature: Eloquent and other virtual members, routes, config, translations, gates, the string-key judgements and completions of Laravel's kinds; mod.rs is the facade, disabled.rs its twin
 ├── blade/                  # Blade templates behind the same feature: preprocessing to virtual PHP, components, directives, sections, Blade diagnostics, completion, formatting; mod.rs is the facade, disabled.rs its twin
 ├── symfony/                # Symfony behind the `symfony` feature: service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, Messenger buses and handlers, and the services Sylius registers for each resource: YAML/XML/XLIFF/Twig scanners
-├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
+├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them; and the built-in Twig formatter
 ├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
 ├── stylesheets.rs          # CSS class selectors of the workspace's `.css`, `.scss`, and `.less` files, which the class names a Yii tag's `class()` and `addClass()` take resolve against
 ├── references/, rename/, highlight/
@@ -147,7 +147,7 @@ src/
 │   # Templates & shared utilities
 ├── blade/                  # Laravel Blade template support (directives, preprocessor)
 ├── tempest/                # Tempest templates, routes, and model property names
-├── template/               # Shared virtual PHP source maps and LSP coordinate translation, and what any template language reads alike: signature docblocks, call-site data, attribute names
+├── template/               # Shared virtual PHP source maps and LSP coordinate translation, what any template language reads alike (signature docblocks, call-site data, attribute names), and the reindenter that lays out Blade and Twig templates
 ├── expr_walker.rs, array_file/, dotenv.rs   # Visiting every expression of a file; the array a PHP configuration file returns; dotenv files
 └── util.rs, text_position.rs, text_scan.rs, atom.rs, call_args.rs, return_collection.rs, toposort.rs, ci_map.rs, process.rs, progress.rs
 
@@ -177,13 +177,15 @@ every consumer benefits.
 ## External Crates
 
 PHPantom uses several crates from the [Mago](https://github.com/carthage-software/mago)
-project for PHP parsing and type representation:
+project for PHP parsing, type representation, and formatting:
 
 | Crate                 | Purpose                                                    |
 | --------------------- | ---------------------------------------------------------- |
+| `mago-formatter`      | The built-in PHP formatter                                 |
 | `mago-names`          | Use-statement and namespace resolution                     |
 | `mago-phpdoc-syntax`  | PHPDoc parsing, including the PHPStan/Psalm type mini-language |
 | `mago-syntax`         | PHP source to CST                                          |
+| `mago-twig-formatter` | How the built-in Twig formatter writes a tag               |
 
 `mago-phpdoc-syntax` parses a docblock comment and the type expressions
 embedded in its tags in one pass. `src/docblock/parser.rs` adapts its CST

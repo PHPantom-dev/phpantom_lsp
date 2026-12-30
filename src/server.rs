@@ -39,7 +39,7 @@ use tower_lsp_server::jsonrpc::Result;
 
 use crate::Backend;
 use crate::PurgeThreadHeapOnDrop;
-use crate::formatting;
+use crate::formatting::{self, Language};
 
 /// Run `f` on a blocking thread in a way that survives `$/cancelRequest`.
 ///
@@ -137,9 +137,10 @@ impl Backend {
     /// file), which the client serves with another extension.  PHPantom
     /// answers there only for the names it reads (completion, hover,
     /// definition, references, rename, and the code actions on a string
-    /// key); every other request answers nothing, so the editor keeps that
-    /// extension's formatter, highlighting, outline, and folding rather
-    /// than having PHPantom's PHP features displace them.
+    /// key), and formats a Twig template; every other request answers
+    /// nothing, so the editor keeps that extension's formatter,
+    /// highlighting, outline, and folding rather than having PHPantom's PHP
+    /// features displace them.
     fn is_foreign_document(&self, uri: &Uri) -> bool {
         self.is_resource_uri(uri.as_str())
     }
@@ -358,7 +359,8 @@ impl Backend {
         options: &FormattingOptions,
         range: Option<Range>,
     ) -> Result<Option<Vec<TextEdit>>> {
-        if self.is_foreign_document(uri) {
+        let is_twig = self.is_twig_template_uri(uri.as_str());
+        if !is_twig && self.is_foreign_document(uri) {
             return Ok(None);
         }
         let uri = uri.to_string();
@@ -371,11 +373,12 @@ impl Backend {
             return Ok(None);
         };
 
-        // Blade markup isn't PHP, so a template resolves its own strategy:
-        // Pint or blade-formatter when the project formats Blade with one,
-        // the built-in reindenter otherwise.
+        // Template markup isn't PHP, so a template resolves its own
+        // strategy: for Blade, Pint or blade-formatter when the project
+        // formats Blade with one, for Twig, twig-cs-fixer when the project
+        // uses it, and a built-in formatter otherwise.
         let is_blade = self.is_blade_file(&uri);
-        let blade_options = crate::blade::formatting::options_from_lsp(options);
+        let options = crate::template::TemplateFormatOptions::from_lsp(options);
 
         // Resolving the strategy reads composer.json and running it may
         // spawn an external tool, so all of it stays off the async runtime.
@@ -387,11 +390,20 @@ impl Backend {
                     &strategy,
                     &file_path,
                     &content,
-                    &blade_options,
+                    &options,
+                    &backend.shutdown_flag,
+                )
+            } else if is_twig {
+                let strategy = backend.resolve_formatting_strategy(Language::Twig);
+                backend.format_twig_content(
+                    &strategy,
+                    &file_path,
+                    &content,
+                    &options,
                     &backend.shutdown_flag,
                 )
             } else {
-                let strategy = backend.resolve_formatting_strategy();
+                let strategy = backend.resolve_formatting_strategy(Language::Php);
                 let cancelled = &backend.shutdown_flag;
                 match range {
                     Some(range) => backend

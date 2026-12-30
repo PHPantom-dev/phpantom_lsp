@@ -62,11 +62,16 @@
 //! from its working directory, so every tool runs with the workspace
 //! root as its working directory.
 //!
-//! ## Blade templates
+//! ## Templates
 //!
-//! A `.blade.php` file is resolved separately, see [`blade`]: Pint when
-//! the project has its Blade rule on, blade-formatter when the project
-//! uses it, the built-in reindenter otherwise.
+//! A `.blade.php` file is resolved separately, see
+//! [`crate::blade::formatting`]: Pint when the project has its Blade rule
+//! on, blade-formatter when the project uses it, the built-in reindenter
+//! otherwise.
+//!
+//! A Twig template goes by the rules above with a tool of its own,
+//! twig-cs-fixer, and [`crate::twig`]'s built-in formatter in place of
+//! mago-formatter ([`Language::Twig`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -104,14 +109,13 @@ pub enum Tool {
     PhpCsFixer,
     Phpcbf,
     /// shufo/blade-formatter, which formats Blade templates only and so
-    /// is never part of the PHP pipeline ([`Tool::ALL`]); see [`blade`].
+    /// belongs to no [`Language`]; see [`crate::blade::formatting`].
     BladeFormatter,
+    /// VincentLanglet/Twig-CS-Fixer, which formats Twig templates.
+    TwigCsFixer,
 }
 
 impl Tool {
-    /// Every PHP formatter, in the order a pipeline runs them.
-    pub const ALL: [Tool; 3] = [Tool::Pint, Tool::PhpCsFixer, Tool::Phpcbf];
-
     /// The binary's name, which is also the name used in logs.
     pub fn name(self) -> &'static str {
         match self {
@@ -119,6 +123,7 @@ impl Tool {
             Tool::PhpCsFixer => "php-cs-fixer",
             Tool::Phpcbf => "phpcbf",
             Tool::BladeFormatter => "blade-formatter",
+            Tool::TwigCsFixer => "twig-cs-fixer",
         }
     }
 
@@ -130,6 +135,7 @@ impl Tool {
             Tool::PhpCsFixer => config.php_cs_fixer.as_deref(),
             Tool::Phpcbf => config.phpcbf.as_deref(),
             Tool::BladeFormatter => config.blade_formatter.as_deref(),
+            Tool::TwigCsFixer => config.twig_cs_fixer.as_deref(),
         }
     }
 
@@ -161,7 +167,12 @@ impl Tool {
             Tool::PhpCsFixer => {
                 composer_json.is_some_and(|package| {
                     composer::has_require_dev(package, "friendsofphp/php-cs-fixer")
-                }) || workspace_root.is_some_and(has_php_cs_fixer_config)
+                }) || workspace_root.is_some_and(|root| has_any(root, &PHP_CS_FIXER_CONFIGS))
+            }
+            Tool::TwigCsFixer => {
+                composer_json.is_some_and(|package| {
+                    composer::has_require_dev(package, "vincentlanglet/twig-cs-fixer")
+                }) || workspace_root.is_some_and(|root| has_any(root, &TWIG_CS_FIXER_CONFIGS))
             }
             Tool::BladeFormatter => {
                 workspace_root.is_some_and(crate::blade::formatting::uses_blade_formatter)
@@ -188,7 +199,7 @@ pub struct ResolvedTool {
 pub enum FormattingStrategy {
     /// Run one or more external tools in sequence.
     External(Vec<ResolvedTool>),
-    /// Use the built-in mago-formatter with optional `mago.toml`
+    /// Use the built-in formatter with optional `mago.toml`
     BuiltIn(Option<PathBuf>),
     /// Formatting is explicitly disabled.
     Disabled,
@@ -202,14 +213,42 @@ pub enum FormattingStrategy {
 /// The config files php-cs-fixer reads from the project root.
 const PHP_CS_FIXER_CONFIGS: [&str; 2] = [".php-cs-fixer.php", ".php-cs-fixer.dist.php"];
 
-fn has_php_cs_fixer_config(root: &Path) -> bool {
-    PHP_CS_FIXER_CONFIGS
-        .iter()
-        .any(|name| root.join(name).is_file())
+/// The config files twig-cs-fixer reads from the project root.
+const TWIG_CS_FIXER_CONFIGS: [&str; 2] = [".twig-cs-fixer.php", ".twig-cs-fixer.dist.php"];
+
+/// Whether one of the files `names` is in `root`.
+fn has_any(root: &Path, names: &[&str]) -> bool {
+    names.iter().any(|name| root.join(name).is_file())
 }
 
-/// Resolve the formatting strategy from config, Composer metadata, and
-/// the workspace root.
+/// The files a [`FormattingStrategy`] is resolved for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Language {
+    Php,
+    Twig,
+}
+
+impl Language {
+    /// The external formatters for it, in the order a pipeline runs them.
+    fn tools(self) -> &'static [Tool] {
+        match self {
+            Language::Php => &[Tool::Pint, Tool::PhpCsFixer, Tool::Phpcbf],
+            Language::Twig => &[Tool::TwigCsFixer],
+        }
+    }
+
+    /// Whether the workspace `mago.toml` records Mago as the project's
+    /// formatter for it.
+    fn formats_with_mago(self, workspace_root: &Path) -> bool {
+        match self {
+            Language::Php => crate::mago::formats_with_mago(workspace_root),
+            Language::Twig => crate::mago::formats_twig_with_mago(workspace_root),
+        }
+    }
+}
+
+/// Resolve the formatting strategy for PHP files from config, Composer
+/// metadata, and the workspace root.
 ///
 /// Resolution rules:
 /// - If `config.is_disabled()` (`enabled = false`) → `Disabled`.
@@ -231,6 +270,7 @@ pub fn resolve_strategy(
     bin_dir: Option<&str>,
 ) -> FormattingStrategy {
     resolve_strategy_with(
+        Language::Php,
         workspace_root,
         config,
         phpcs_standard,
@@ -240,9 +280,30 @@ pub fn resolve_strategy(
     )
 }
 
-/// [`resolve_strategy`] with the `PATH` lookup supplied, so tests do not
+/// [`resolve_strategy`] for the project's Twig templates: twig-cs-fixer in
+/// place of the PHP tools, and `[twig.formatter]` in place of
+/// `[formatter]`.
+pub fn resolve_twig_strategy(
+    workspace_root: Option<&Path>,
+    config: &FormattingConfig,
+    composer_json: Option<&ComposerPackage>,
+    bin_dir: Option<&str>,
+) -> FormattingStrategy {
+    resolve_strategy_with(
+        Language::Twig,
+        workspace_root,
+        config,
+        None,
+        composer_json,
+        bin_dir,
+        &|name| crate::process::which(name).ok(),
+    )
+}
+
+/// The strategy resolvers with the `PATH` lookup supplied, so tests do not
 /// depend on what the machine running them has installed.
 fn resolve_strategy_with(
+    language: Language,
     workspace_root: Option<&Path>,
     config: &FormattingConfig,
     phpcs_standard: Option<&str>,
@@ -263,9 +324,10 @@ fn resolve_strategy_with(
     };
 
     // Explicit config wins, and skips detection entirely.
-    let explicit: Vec<ResolvedTool> = Tool::ALL
-        .into_iter()
-        .filter_map(|tool| {
+    let explicit: Vec<ResolvedTool> = language
+        .tools()
+        .iter()
+        .filter_map(|&tool| {
             let command = tool.configured(config)?;
             (!command.is_empty()).then(|| resolved(tool, PathBuf::from(command)))
         })
@@ -276,8 +338,10 @@ fn resolve_strategy_with(
 
     // A tool set to `""` is disabled even when the project would select it.
     let bin = bin_dir.unwrap_or("vendor/bin");
-    let detected: Vec<Tool> = Tool::ALL
-        .into_iter()
+    let detected: Vec<Tool> = language
+        .tools()
+        .iter()
+        .copied()
         .filter(|tool| tool.configured(config) != Some(""))
         .filter(|tool| tool.detected(workspace_root, phpcs_standard, composer_json))
         .collect();
@@ -292,12 +356,15 @@ fn resolve_strategy_with(
     if !installed.is_empty() {
         return FormattingStrategy::External(installed);
     }
-    // A `[formatter]` table in `mago.toml` says just as plainly how the
+    // A formatter table in `mago.toml` says just as plainly how the
     // project formats, and the built-in formatter honours it.
     if let Some(&tool) = detected.first()
-        && !workspace_root.is_some_and(crate::mago::formats_with_mago)
+        && !workspace_root.is_some_and(|root| language.formats_with_mago(root))
     {
         return FormattingStrategy::Unavailable(tool);
+    }
+    if language == Language::Twig && workspace_root.is_some_and(crate::mago::leaves_twig_alone) {
+        return FormattingStrategy::Disabled;
     }
 
     let config_path = workspace_root
@@ -346,8 +413,9 @@ impl Backend {
         }
     }
 
-    /// Resolve the workspace's formatting strategy from `.phpantom.toml`,
-    /// the root `composer.json`, and the workspace root.
+    /// Resolve the workspace's formatting strategy for its PHP files or its
+    /// Twig templates from `.phpantom.toml`, the root `composer.json`, and
+    /// the workspace root.
     ///
     /// Reads `composer.json` from disk, so call it once per request (or
     /// once per run), not per file.
@@ -355,16 +423,24 @@ impl Backend {
     /// A strategy that runs an external tool in a workspace that is not
     /// trusted resolves to `Disabled` rather than the built-in formatter,
     /// which would rewrite the file in a style the project does not use.
-    pub(crate) fn resolve_formatting_strategy(&self) -> FormattingStrategy {
+    pub(crate) fn resolve_formatting_strategy(&self, language: Language) -> FormattingStrategy {
         let inputs = self.formatting_inputs();
         let (composer_json, bin_dir) = inputs.composer();
-        let strategy = resolve_strategy(
-            inputs.workspace_root.as_deref(),
-            &inputs.config.formatting,
-            inputs.config.phpcs.standard.as_deref(),
-            composer_json.as_ref(),
-            bin_dir.as_deref(),
-        );
+        let strategy = match language {
+            Language::Php => resolve_strategy(
+                inputs.workspace_root.as_deref(),
+                &inputs.config.formatting,
+                inputs.config.phpcs.standard.as_deref(),
+                composer_json.as_ref(),
+                bin_dir.as_deref(),
+            ),
+            Language::Twig => resolve_twig_strategy(
+                inputs.workspace_root.as_deref(),
+                &inputs.config.formatting,
+                composer_json.as_ref(),
+                bin_dir.as_deref(),
+            ),
+        };
         match strategy {
             FormattingStrategy::External(_) if !self.may_run_project_tools() => {
                 FormattingStrategy::Disabled
@@ -386,16 +462,7 @@ impl Backend {
         content: &str,
         cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
-        if let FormattingStrategy::Unavailable(tool) = strategy {
-            self.log_detached(
-                tower_lsp_server::gen_lsp_types::MessageType::Warning,
-                format!(
-                    "Not formatting: this project formats with {0}, but {0} is not installed \
-                     (looked in the Composer bin-dir and on PATH)",
-                    tool.name()
-                ),
-            );
-        }
+        self.warn_unavailable(strategy);
         let inputs = self.formatting_inputs();
         format_content(
             strategy,
@@ -406,6 +473,21 @@ impl Backend {
             self.php_version(),
             cancelled,
         )
+    }
+
+    /// Log that nothing is formatted because the project's own formatter is
+    /// not installed, when that is what `strategy` says.
+    pub(crate) fn warn_unavailable(&self, strategy: &FormattingStrategy) {
+        if let FormattingStrategy::Unavailable(tool) = strategy {
+            self.log_detached(
+                tower_lsp_server::gen_lsp_types::MessageType::Warning,
+                format!(
+                    "Not formatting: this project formats with {0}, but {0} is not installed \
+                     (looked in the Composer bin-dir and on PATH)",
+                    tool.name()
+                ),
+            );
+        }
     }
 
     /// Format the part of `content` that `range` selects with `strategy`

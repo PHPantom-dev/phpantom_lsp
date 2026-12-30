@@ -1,18 +1,18 @@
-//! External formatter runners: php-cs-fixer, Laravel Pint, phpcbf and
-//! blade-formatter.
+//! External formatter runners: php-cs-fixer, Laravel Pint, phpcbf,
+//! blade-formatter and twig-cs-fixer.
 //!
 //! Every tool runs through [`crate::process::run_command_with_timeout`],
 //! which never inherits the server's stdin (so a child cannot steal bytes
 //! from the JSON-RPC pipe) and drains stdout/stderr while the child is
 //! alive.  A tool that rewrites its argument in place (php-cs-fixer,
-//! phpcbf) works on a sibling temp file so its config discovery finds the
-//! project rules; a tool that formats stdin (Pint) is told the real path
-//! with `--stdin-filename` for the same reason.  Every tool runs with the
-//! workspace root as its working directory: Pint reads `pint.json` from
-//! there (and, for Blade, the project's `node_modules`), and
-//! blade-formatter, given stdin, looks for its `.bladeformatterrc` from
-//! there, not from the directory the language server happened to be
-//! started in.
+//! phpcbf, twig-cs-fixer) works on a sibling temp file so its config
+//! discovery finds the project rules; a tool that formats stdin (Pint) is
+//! told the real path with `--stdin-filename` for the same reason.  Every
+//! tool runs with the workspace root as its working directory: Pint reads
+//! `pint.json` from there (and, for Blade, the project's `node_modules`),
+//! twig-cs-fixer its `.twig-cs-fixer.php`, and blade-formatter, given
+//! stdin, looks for its `.bladeformatterrc` from there, not from the
+//! directory the language server happened to be started in.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -41,7 +41,7 @@ impl Tool {
     fn invocation(self) -> Invocation {
         match self {
             Tool::Pint | Tool::BladeFormatter => Invocation::Stdin,
-            Tool::PhpCsFixer | Tool::Phpcbf => Invocation::SiblingFile,
+            Tool::PhpCsFixer | Tool::Phpcbf | Tool::TwigCsFixer => Invocation::SiblingFile,
         }
     }
 
@@ -74,6 +74,14 @@ impl Tool {
                 arguments
             }
             Tool::BladeFormatter => vec!["--stdin".into()],
+            // Not `--quiet`, which hides why a run failed.
+            Tool::TwigCsFixer => vec![
+                "lint".into(),
+                "--fix".into(),
+                "--no-cache".into(),
+                "--no-interaction".into(),
+                file_path.into(),
+            ],
         }
     }
 
@@ -96,6 +104,11 @@ impl Tool {
             //  16 = processing error
             //  64 = requirements not met
             Tool::Phpcbf => code >= 0 && code & (16 | 64) == 0,
+            // twig-cs-fixer exit codes:
+            //   0 = OK
+            //   1 = violations it cannot fix remain
+            //   2 = the run failed
+            Tool::TwigCsFixer => matches!(code, 0 | 1),
         }
     }
 }
@@ -248,7 +261,8 @@ fn execute(
     if tool.tool.succeeded(output.code) {
         return Ok(output);
     }
-    // blade-formatter reports a template it cannot parse on stdout.
+    // blade-formatter reports a template it cannot parse on stdout, and
+    // twig-cs-fixer everything.
     let (stream, detail) = match output.stderr.trim() {
         "" => ("stdout", output.stdout.trim()),
         stderr => ("stderr", stderr),

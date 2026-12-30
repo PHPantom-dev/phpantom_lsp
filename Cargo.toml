@@ -46,6 +46,7 @@ mago-span = "=1.69.1"
 mago-formatter = { version = "=1.69.1", features = ["serde"] }
 mago-php-version = "=1.69.1"
 mago-composer = "=1.69.1"
+mago-twig-formatter = { version = "=1.69.1", features = ["serde"], optional = true }
 ignore = "0.4"
 globset = "0.4"
 regex = "1"
@@ -128,7 +129,7 @@ magento = []
 symfony = ["twig"]
 tempest = []
 # Twig templates, in any project that uses them.
-twig = []
+twig = ["dep:mago-twig-formatter"]
 wordpress = []
 yii = []
 # Deep-size accounting of the long-lived symbol stores, printed at the

@@ -1,5 +1,6 @@
 //! Twig templates, in any project that uses Twig: where they live, the
-//! names they are loaded by, and the places that name one.
+//! names they are loaded by, the places that name one, and how one is
+//! formatted (see [`formatting`]).
 //!
 //! The template names a project's PHP and templates read are
 //! [`TwigTemplate`](crate::symbol_map::StringKeyKind::TwigTemplate) string
@@ -28,6 +29,8 @@ mod completion;
 #[cfg(feature = "twig")]
 mod extraction;
 #[cfg(feature = "twig")]
+mod formatting;
+#[cfg(feature = "twig")]
 mod hover;
 #[cfg(feature = "twig")]
 mod project;
@@ -55,11 +58,13 @@ pub(crate) use extraction::{
     record_twig_render_context,
 };
 #[cfg(feature = "twig")]
+pub(crate) use formatting::{discover_twig_templates, format_twig_content};
+#[cfg(feature = "twig")]
 pub(crate) use project::TwigState;
 #[cfg(feature = "twig")]
 pub(crate) use roots::{
     is_candidate_path as is_template_candidate_path, is_candidate_uri as is_template_candidate_uri,
-    is_twig_uri,
+    is_twig_path, is_twig_uri,
 };
 #[cfg(feature = "twig")]
 pub(crate) use sites::FileFacts;

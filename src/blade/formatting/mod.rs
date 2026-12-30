@@ -31,11 +31,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use tower_lsp_server::gen_lsp_types::FormattingOptions;
-
 use crate::Backend;
 use crate::composer;
 use crate::config::FormattingConfig;
+use crate::template::TemplateFormatOptions;
 
 use crate::formatting::{
     FormattingStrategy, ResolvedTool, Tool, external, mago, pint, resolve_strategy,
@@ -48,7 +47,6 @@ pub mod reindent;
 mod tests;
 
 pub(crate) use blade_formatter::uses_blade_formatter;
-pub use reindent::Options as BladeFormatOptions;
 
 /// How a Blade template is formatted.
 #[derive(Debug)]
@@ -82,15 +80,6 @@ impl BladeFormattingStrategy {
             Self::Pint { .. } => Tool::Pint.name(),
             Self::BladeFormatter { .. } => Tool::BladeFormatter.name(),
         }
-    }
-}
-
-/// The options a `format` run reindents templates with: `indent` for one
-/// level, the defaults otherwise.
-pub fn cli_options(indent: String) -> BladeFormatOptions {
-    BladeFormatOptions {
-        indent,
-        ..BladeFormatOptions::default()
     }
 }
 
@@ -224,7 +213,7 @@ pub fn format_blade_content(
     file_path: &Path,
     workspace_root: Option<&Path>,
     config: &FormattingConfig,
-    options: &BladeFormatOptions,
+    options: &TemplateFormatOptions,
     cancelled: &AtomicBool,
 ) -> Result<Option<String>, String> {
     let formatted = match strategy {
@@ -276,26 +265,6 @@ pub fn format_blade_content(
     Ok((formatted != content).then_some(formatted))
 }
 
-/// The reindenter's options as an editor's formatting request states
-/// them. A client that sends no tab size gets four spaces.
-pub fn options_from_lsp(options: &FormattingOptions) -> BladeFormatOptions {
-    let indent = if options.insert_spaces {
-        " ".repeat(if options.tab_size == 0 {
-            4
-        } else {
-            options.tab_size as usize
-        })
-    } else {
-        "\t".to_string()
-    };
-    BladeFormatOptions {
-        indent,
-        trim_trailing_whitespace: options.trim_trailing_whitespace.unwrap_or(false),
-        insert_final_newline: options.insert_final_newline.unwrap_or(false),
-        trim_final_newlines: options.trim_final_newlines.unwrap_or(false),
-    }
-}
-
 impl Backend {
     /// Resolve how the workspace formats Blade templates, from
     /// `.phpantom.toml`, the root `composer.json`, `pint.json`, and
@@ -330,7 +299,7 @@ impl Backend {
         strategy: &BladeFormattingStrategy,
         file_path: &Path,
         content: &str,
-        options: &BladeFormatOptions,
+        options: &TemplateFormatOptions,
         cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
         let inputs = self.formatting_inputs();

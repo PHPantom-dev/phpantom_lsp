@@ -781,6 +781,19 @@ fn parses_formatting_phpcbf_command() {
 }
 
 #[test]
+fn parses_formatting_twig_cs_fixer_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(CONFIG_FILE_NAME);
+    std::fs::write(&path, "[formatting]\ntwig-cs-fixer = \"twig-cs-fixer\"\n").unwrap();
+    let config = load_config(dir.path()).unwrap();
+    assert_eq!(
+        config.formatting.twig_cs_fixer.as_deref(),
+        Some("twig-cs-fixer")
+    );
+    assert!(config.formatting.php_cs_fixer.is_none());
+}
+
+#[test]
 fn parses_formatting_timeout() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(CONFIG_FILE_NAME);
