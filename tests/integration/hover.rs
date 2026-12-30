@@ -20812,3 +20812,92 @@ fn a_builtin_output_parameter_shows_the_type_it_is_left_with() {
     let text = hover_text(&hover);
     assert!(text.contains("**$signature** `string`"), "got: {text}");
 }
+
+/// A `static` closure has no `$this` of its own, but the arguments beside
+/// it are read where the call is written, which does.
+#[test]
+fn static_callback_parameter_reads_the_sibling_arguments_through_this() {
+    const DECLARATIONS: &str = r#"<?php
+class Node { public function id(): int { return 1; } }
+class Ext extends Node {}
+/**
+ * @template T
+ * @param callable(T): mixed $fn
+ * @param T[] $items
+ */
+function each_of(callable $fn, array $items): void {}
+class Lists {
+    /**
+     * @template T
+     * @param T[] $items
+     * @param callable(T): mixed $fn
+     */
+    public static function each(array $items, callable $fn): void {}
+    /**
+     * @template T
+     * @param T[] $items
+     * @param callable(T): mixed $fn
+     */
+    public function walk(array $items, callable $fn): void {}
+}
+"#;
+    let backend = create_test_backend_with_full_stubs();
+    for call in [
+        "array_map(static fn($n) => $n->id(), $this->items)",
+        "array_map(static fn(Node $n) => $n->id(), $this->items)",
+        "array_map(static function ($n) { return $n->id(); }, $this->items)",
+        "array_map(static fn($n, $m) => $n->id(), $this->items, $this->items)",
+        "array_udiff($this->items, $this->items, static fn($n, $m) => $n->id())",
+        "each_of(static fn($n) => $n->id(), $this->items)",
+        "Lists::each($this->items, static fn($n) => $n->id())",
+        "(new Lists())->walk($this->items, static fn($n) => $n->id())",
+        "$this->lists->walk($this->items, static fn($n) => $n->id())",
+        "array_map(fn($o) => array_map(static fn($n) => $n->id(), $this->items), [1])",
+    ] {
+        let content = format!(
+            "{DECLARATIONS}class Demo {{\n    /** @var Ext[] */\n    private array $items = [];\n    private Lists $lists;\n    public function run(): void {{\n        {call};\n    }}\n}}\n"
+        );
+        let at = crate::common::offset_position(&content, content.rfind("$n->id").unwrap() + 1);
+        let hover = hover_at(
+            &backend,
+            "file:///test.php",
+            &content,
+            at.line,
+            at.character,
+        )
+        .unwrap_or_else(|| panic!("no hover: {call}"));
+        let text = hover_text(&hover);
+        assert!(text.contains("Ext"), "{call}: {text}");
+    }
+}
+
+/// Inside a static method, or a `static` closure around the call, there is
+/// no `$this` to read the sibling arguments through.
+#[test]
+fn static_callback_parameter_reads_nothing_through_a_missing_this() {
+    let backend = create_test_backend_with_full_stubs();
+    for (modifier, body) in [
+        (
+            "static ",
+            "array_map(static fn($n) => $n->id(), $this->items);",
+        ),
+        (
+            "",
+            "$f = static fn() => array_map(static fn($n) => $n->id(), $this->items);",
+        ),
+    ] {
+        let content = format!(
+            "<?php\nclass Ext {{ public function id(): int {{ return 1; }} }}\nclass Demo {{\n    /** @var Ext[] */\n    private array $items = [];\n    public {modifier}function run(): void {{\n        {body}\n    }}\n}}\n"
+        );
+        let at = crate::common::offset_position(&content, content.rfind("$n->id").unwrap() + 1);
+        let hover = hover_at(
+            &backend,
+            "file:///test.php",
+            &content,
+            at.line,
+            at.character,
+        );
+        let text = hover.as_ref().map(hover_text).unwrap_or_default();
+        assert!(!text.contains("Ext"), "{body}: {text}");
+    }
+}

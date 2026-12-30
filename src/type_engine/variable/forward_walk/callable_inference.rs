@@ -22,6 +22,14 @@ use crate::types::{ClassInfo, ResolvedType};
 // resolver injected so that variable lookups during receiver resolution
 // read from the forward walker's scope.
 
+/// Where the arguments beside a callback are read: at the call, not at the
+/// request's cursor.  The cursor can be inside the callback, whose `$this`
+/// is not the caller's: a `static` closure has none, and a
+/// `@param-closure-this` parameter binds another object.
+fn call_site_offset(argument_list: &ArgumentList<'_>) -> u32 {
+    argument_list.span().start.offset
+}
+
 /// Infer callable parameter types for a closure passed at position
 /// `arg_idx` to a standalone function call.
 pub(crate) fn infer_callable_params_from_function_fw(
@@ -34,7 +42,7 @@ pub(crate) fn infer_callable_params_from_function_fw(
     let scope_resolver = scope_variable_resolver(scope);
     let var_ctx = ctx.var_ctx_for_with_scope(
         "$__infer",
-        ctx.cursor_offset,
+        call_site_offset(argument_list),
         &scope_resolver,
         Some(scope.proofs()),
     );
@@ -628,7 +636,7 @@ pub(crate) fn infer_callable_params_from_static_receiver_fw(
     let scope_resolver = scope_variable_resolver(scope);
     let var_ctx = ctx.var_ctx_for_with_scope(
         "$__infer",
-        ctx.cursor_offset,
+        call_site_offset(argument_list),
         &scope_resolver,
         Some(scope.proofs()),
     );

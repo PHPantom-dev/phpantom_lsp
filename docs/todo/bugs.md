@@ -77,38 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1246. A `static` callback hides `$this` from the other arguments of its call
-
-**Impact: Low · Complexity: Medium**
-
-Hover, completion and go-to-definition inside a `static` closure type its
-parameters without the array the call hands it, when that array is read
-through `$this->`:
-
-```php
-/** @var Ext[] */
-private array $items = [];
-
-public function run(): array {
-    return array_map(static fn(Node $n) => $n->more(), $this->items);
-    //                                         ^ Node, should be Ext
-}
-```
-
-An untyped `$n` gets no type at all. Without `static`, or with the array in a
-local variable first, it is `Ext`. Diagnostics and Find References are right,
-since they read the whole-file walk's snapshots.
-
-`infer_callable_params_from_function_fw`
-(`src/type_engine/variable/forward_walk/callable_inference.rs`) resolves the
-sibling arguments with the request's cursor offset, which is inside the
-closure. `resolve_this_subject` (`src/type_engine/resolver/variable_subjects.rs`)
-then asks `find_closure_this_types` whether there is a `$this` at that offset
-and is told there is none. The question has to be asked where the argument is
-written. The method and static-call variants of the inference build their
-context the same way (`TrinaryLogic::lazyMaxMin($this->methods, static fn …)`
-in `phpstan-src` fails too).
-
 ### B1247. Diagnostics lose a variable a closure captures in a loop head
 
 **Impact: Low · Complexity: Medium**
