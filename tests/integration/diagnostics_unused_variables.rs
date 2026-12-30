@@ -160,6 +160,32 @@ function foo(string $value, string $method) {
     }
 
     #[test]
+    fn no_diagnostic_when_variable_is_used_in_first_class_callable_method_name() {
+        let diags = collect(
+            r#"<?php
+class Greeter {
+    public function callable(): \Closure {
+        $method = 'hello';
+        return $this->$method(...);
+    }
+    public function braced(): \Closure {
+        $name = 'hello';
+        return $this->{$name}(...);
+    }
+    public static function staticCallable(): \Closure {
+        $method = 'world';
+        return static::$method(...);
+    }
+}
+"#,
+        );
+        assert!(
+            diags.is_empty(),
+            "dynamic method name in a first-class callable should count as a read, got: {diags:?}"
+        );
+    }
+
+    #[test]
     fn skips_unused_parameter() {
         // Parameters are intentionally not flagged until suppression
         // support is available — callbacks, interface implementations,

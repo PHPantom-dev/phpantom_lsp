@@ -692,9 +692,11 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             }
             PartialApplication::Method(method_pa) => {
                 walk_expression(method_pa.object, collector);
+                walk_member_selector_read(&method_pa.method, collector);
             }
             PartialApplication::StaticMethod(static_pa) => {
                 walk_expression(static_pa.class, collector);
+                walk_member_selector_read(&static_pa.method, collector);
             }
         },
         // ── Anonymous class ──
