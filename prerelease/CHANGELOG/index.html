@@ -1392,6 +1392,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#twig-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Twig templates
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#magento" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1934,7 +1945,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#twig-templates" class="md-nav__link">
+  <a href="#twig-templates_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Twig templates
@@ -4486,6 +4497,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#twig-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Twig templates
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#magento" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -5028,7 +5050,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#twig-templates" class="md-nav__link">
+  <a href="#twig-templates_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Twig templates
@@ -7527,6 +7549,10 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <ul>
 <li><strong>Navigate Doctrine XML fields.</strong> A field or association name in an XML mapping goes to the property it maps and shows its hover, and find references and rename on the property include the mapping. Contributed by @shuvroroy. Reported by @emilmolner.</li>
 </ul>
+<h4 id="twig-templates">Twig templates<a class="headerlink" href="#twig-templates" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Format Twig templates.</strong> Formatting a Twig template indents its lines by the HTML elements and Twig blocks around them and writes the spacing inside its tags the way Twig's coding standards ask for, so <code>{{post.title | upper}}</code> becomes <code>{{ post.title|upper }}</code>. No line is wrapped or joined. A project that uses twig-cs-fixer gets its templates formatted by that instead, and a <code>[twig.formatter]</code> table in <code>mago.toml</code> is followed. See <a href="../configuration/#code-formatting">Code Formatting</a>.</li>
+</ul>
 <h4 id="magento">Magento<a class="headerlink" href="#magento" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Magento templates are checked.</strong> In a Magento store, a module, or a project that requires Magento's framework, <code>.phtml</code> templates are indexed and analysed as PHP, in the editor and by <code>analyze</code>.</li>
@@ -7605,6 +7631,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>A subclass that declares no templates stays itself after a <code>static&lt;…&gt;</code> return.</strong> On <code>/** @extends Collection&lt;int, Book&gt; */ class BookCollection extends Collection {}</code>, a call such as <code>$books-&gt;map(…)</code> or <code>$books-&gt;keyBy(…)</code> returns a plain <code>BookCollection</code> with the types its <code>@extends</code> binds, as PHPStan has it, instead of a <code>BookCollection&lt;…&gt;</code> carrying arguments the class does not take.</li>
 <li><strong>A stub class corrects the class it overrides instead of replacing it.</strong> A class in a <code>[stubs]</code> path now only needs to declare the members it changes: each takes the stub's types while keeping the real declaration's parameters and location, and every member the stub leaves out stays as the real class declares it. See <a href="../configuration/#stubs"><code>[stubs]</code></a>.</li>
 <li><strong><code>analyze</code> checks the whole project.</strong> Files Composer does not autoload, such as a WordPress plugin's main file and templates, a legacy application's own class tree, or a Laravel project's <code>config/</code>, <code>routes/</code> and <code>database/</code>, are now analysed too, the way the editor already reported them. <code>fix</code> and <code>format</code> cover the same files. Set <code>[indexing] strategy = "composer"</code> to keep to the PSR-4 directories.</li>
+<li><strong><code>format</code> covers Twig templates.</strong> <code>phpantom_lsp format</code> now formats a project's Twig templates along with its PHP files and Blade templates, so <code>format --check</code> also fails for a Twig template that is not formatted. Pass <code>--indent-size 2</code> if yours indent by two spaces.</li>
 <li><strong>The WebAssembly module ships compressed with Brotli.</strong> The release asset is now <code>phpantom_lsp-wasm32-wasip1.wasm.br</code> instead of a <code>.tar.gz</code>, about 30% smaller, and a web server can send it as it is with <code>Content-Encoding: br</code>. See <a href="../wasm/#prebuilt-module">wasm.md</a>.</li>
 <li><strong>Static closures show as <code>static-Closure</code>.</strong> Hover shows a closure that takes no <code>$this</code>, such as a <code>static</code> closure or the first-class callable of a static method, as <code>static-Closure(…)</code>, as PHPStan does. Docblocks PHPantom writes keep the plain <code>Closure(…)</code>, which PHPDoc reads.</li>
 <li><strong>Narrower docblock types are asked for their <code>null</code> too.</strong> The hint on a <code>@param</code> or <code>@return</code> tag that leaves out the <code>null</code> its nullable native type allows now also covers a tag that narrows the type, such as <code>@param list&lt;int&gt; $items</code> on <code>?array $items</code>, and "Update docblock" adds the <code>|null</code>.</li>
@@ -8260,6 +8287,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Self-typed component properties in Blade views.</strong> A component property typed <code>self</code>, <code>static</code> or <code>parent</code> gives its view variable the class it names, so <code>$next-&gt;</code> offers the component's members.</li>
 <li><strong><code>$app</code> is defined in every Blade template.</strong> Laravel shares the application with all views, so <code>{{ $app-&gt;getLocale() }}</code> is no longer reported as an undefined variable and its members complete.</li>
 <li><strong>No unknown-component report for a bare tag a package path answers.</strong> <code>&lt;x-badge&gt;</code> reaches a template a package registered with <code>Blade::anonymousComponentPath()</code> under a prefix, as Laravel resolves it, so it is no longer reported as unknown.</li>
+<li><strong>Formatting a Blade template whose tags do not pair up on every path.</strong> A closing tag inside an <code>@if</code>, such as the <code>&lt;/div&gt;&lt;div class="row"&gt;</code> that starts a new row, no longer shifts the lines after it, and neither does a <code>&lt;li&gt;</code> or <code>&lt;option&gt;</code> whose end tag is left out, or a <code>&lt;span&gt;</code> inside another.</li>
 </ul>
 <h4 id="testing_1">Testing<a class="headerlink" href="#testing_1" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8286,6 +8314,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>A Twig <code>for</code> variable ends with its loop.</strong> The loop's variable is no longer offered, or shown on hover as set by the loop, in its <code>{% else %}</code> branch or after <code>{% endfor %}</code>, and a template included after the loop no longer receives it.</li>
 <li><strong>Symfony, Yii and Tempest applications in a monorepo subdirectory.</strong> When the workspace opens at a monorepo's top with the application in a folder such as <code>backend/</code>, its templates, bundle resources, aliases, params, migrations, view paths and discovery are read from that folder rather than the workspace root, as Laravel applications already were.</li>
 <li><strong>Symfony, Twig and Doctrine through a distribution.</strong> A project that requires a distribution such as Sylius, which installs Symfony, Twig and Doctrine for it, now gets their support, as one that requires them directly does.</li>
+<li><strong>The contents of <code>{% verbatim %}</code> are text.</strong> Template names, blocks and translation keys in Twig code that a template only shows are no longer completed, navigated or reported as if the template used them.</li>
+<li><strong>Twig tags with a mapping inside another are read to their end.</strong> In <code>{{ include('card.html.twig', {options: {wide: true}}) ~ footer }}</code>, <code>footer</code> now completes, hovers and navigates like any other variable.</li>
 </ul>
 <h4 id="completion-hover-and-editor-features">Completion, hover, and editor features<a class="headerlink" href="#completion-hover-and-editor-features" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8580,7 +8610,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Doctrine query results typed by their DQL.</strong> A query from <code>createQuery()</code> or a query builder is typed by what its DQL selects, so <code>getResult()</code> and the other result methods return the selected entities or a shape of the selected fields, keyed by the <code>INDEX BY</code> field when there is one. An <code>UPDATE</code> or <code>DELETE</code> returns the number of rows it affects. A query builder keeps its DQL when it is held in a variable, changed in a branch, or returned by a method that sets it up.</li>
 <li><strong>DQL aggregates, functions, and <code>NEW</code> typed.</strong> A <code>COUNT()</code> in a query's <code>SELECT</code> is an <code>int&lt;0, max&gt;</code>, a string function or a <code>CASE</code> of strings is a <code>string</code>, and a <code>NEW Dto(...)</code> row is a <code>Dto</code>. An expression whose value depends on the database driver, like <code>SUM()</code>, is typed for the driver the project connects with, and stays <code>mixed</code> when that is not known. When a query aggregates without a <code>GROUP BY</code>, its other columns may be <code>null</code>.</li>
 </ul>
-<h4 id="twig-templates">Twig templates<a class="headerlink" href="#twig-templates" title="Permanent link">&para;</a></h4>
+<h4 id="twig-templates_1">Twig templates<a class="headerlink" href="#twig-templates_1" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Twig templates outside Symfony.</strong> In any project that uses Twig, from Drupal and Craft to an application that builds its own <code>Twig\Environment</code>, a template name completes, jumps to its file, and lists its references wherever PHP renders it or another template extends or includes it, and a name no template holds is reported. The template directories are found from the names the templates reference, with no configuration, and <code>.html</code> templates work as well as <code>.twig</code> ones. A name that several themes hold jumps to each of them. Reported by @Bleksak.</li>
 <li><strong>Unknown names in Twig templates.</strong> A template, route name, or translation key that nothing declares is now reported in the Twig template that names it, as it is in PHP, with the quick fixes that change a template name or create the missing template. Creating or deleting a template updates the warnings in the open files that name it.</li>

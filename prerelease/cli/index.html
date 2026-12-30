@@ -2189,7 +2189,7 @@ in your editor and what CI reports.</p>
 </tr>
 <tr>
 <td><code>phpantom_lsp format</code></td>
-<td>Format PHP files and Blade templates</td>
+<td>Format PHP files and Blade and Twig templates</td>
 </tr>
 <tr>
 <td><code>phpantom_lsp move</code></td>
@@ -2665,12 +2665,12 @@ all issues are already resolved, the command exits with code 0 and
 writes nothing.</p>
 <hr />
 <h2 id="format"><code>format</code><a class="headerlink" href="#format" title="Permanent link">&para;</a></h2>
-<p>Formats every PHP file and Blade template in the project with the same
-formatter the editor runs on save, or, with <code>--check</code>, reports the files
-that are not formatted and exits non-zero without writing anything. That
-is the role <code>blade-formatter -c</code>, <code>phpcs</code>, and <code>php-cs-fixer --dry-run</code>
-play in a pipeline, so a CI job can require that a pull request ran the
-formatter.</p>
+<p>Formats every PHP file and every Blade and Twig template in the project
+with the same formatter the editor runs on save, or, with <code>--check</code>,
+reports the files that are not formatted and exits non-zero without
+writing anything. That is the role <code>blade-formatter -c</code>, <code>phpcs</code>, and
+<code>php-cs-fixer --dry-run</code> play in a pipeline, so a CI job can require that
+a pull request ran the formatter.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>phpantom_lsp<span class="w"> </span>format<span class="w">                               </span><span class="c1"># format the whole project</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>phpantom_lsp<span class="w"> </span>format<span class="w"> </span>--check<span class="w">                       </span><span class="c1"># report unformatted files, write nothing</span>
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>phpantom_lsp<span class="w"> </span>format<span class="w"> </span>resources/views<span class="w">               </span><span class="c1"># restrict to a subdirectory</span>
@@ -2680,12 +2680,14 @@ formatter.</p>
 </code></pre></div>
 <p>Each file goes through the strategy PHPantom resolves for the project, so
 a run honours a Laravel Pint, php-cs-fixer, or PHP_CodeSniffer the project
-depends on, and uses the built-in formatter otherwise. Blade templates
-resolve separately: Pint or blade-formatter when the project formats
-Blade with one, the built-in reindenter otherwise. See
-<a href="../configuration/#formatting"><code>[formatting]</code></a> for how that is decided and how
-to override it. The run opens with a line on stderr naming what it
-resolved, so a CI log records which formatter enforced the result.</p>
+depends on, and uses the built-in formatter otherwise. Templates resolve
+separately: a Blade template goes to Pint or blade-formatter when the
+project formats Blade with one, a Twig template to twig-cs-fixer when the
+project uses it, and both to a built-in formatter otherwise. See
+<a href="../configuration/#code-formatting">Code Formatting</a> for how that is
+decided and how to override it. The run opens with a line on stderr
+naming what it resolved, so a CI log records which formatter enforced the
+result.</p>
 <p>Templates whose indentation is output rather than layout (Envoy task
 files, Markdown mail templates, Laravel Boost guidelines) are left alone,
 and <code>--check</code> never fails a project for having one. Formatting turned off
@@ -2710,11 +2712,11 @@ as formatted.</p>
 </tr>
 <tr>
 <td><code>--indent-size &lt;N&gt;</code></td>
-<td>Spaces per indentation level for Blade templates (default 4).</td>
+<td>Spaces per indentation level for templates (default 4).</td>
 </tr>
 <tr>
 <td><code>--use-tabs</code></td>
-<td>Indent Blade templates with tabs instead of spaces.</td>
+<td>Indent templates with tabs instead of spaces.</td>
 </tr>
 <tr>
 <td><code>--project-root &lt;DIR&gt;</code></td>
@@ -2730,10 +2732,13 @@ as formatted.</p>
 </tr>
 </tbody>
 </table>
-<p><code>--indent-size</code> and <code>--use-tabs</code> reach the built-in Blade reindenter
-only, which takes indentation from the editor over LSP and has no other
-source for it on the command line. PHP files are formatted to the
-project's own rules either way.</p>
+<p><code>--indent-size</code> and <code>--use-tabs</code> reach the built-in Blade and Twig
+formatters only, which take indentation from the editor over LSP and have
+no other source for it on the command line. Pass <code>--indent-size 2</code> in a
+project whose templates indent by two spaces, as Drupal's do. An
+indentation the project sets under <code>[twig.formatter]</code> in <code>mago.toml</code> goes
+before both, and PHP files are formatted to the project's own rules either
+way.</p>
 <h3 id="exit-codes_3">Exit codes<a class="headerlink" href="#exit-codes_3" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

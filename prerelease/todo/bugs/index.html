@@ -1044,6 +1044,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1251-files-a-magotoml-keeps-out-of-formatting-are-formatted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1251. Files a <code>mago.toml</code> keeps out of formatting are formatted
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1695,6 +1712,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1251-files-a-magotoml-keeps-out-of-formatting-are-formatted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1251. Files a <code>mago.toml</code> keeps out of formatting are formatted
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1814,7 +1848,24 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1251-files-a-magotoml-keeps-out-of-formatting-are-formatted">B1251. Files a <code>mago.toml</code> keeps out of formatting are formatted<a class="headerlink" href="#b1251-files-a-magotoml-keeps-out-of-formatting-are-formatted" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>The built-in formatters follow the <code>[formatter]</code> and <code>[twig.formatter]</code>
+tables of a <code>mago.toml</code>, except for their <code>excludes</code>, and <code>[source]
+excludes</code>, which applies to every Mago tool, is not read either:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">[source]</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">excludes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"cache/**"</span><span class="p">]</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="k">[formatter]</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">excludes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"src/Generated"</span><span class="p">]</span>
+</code></pre></div>
+<p>Files under both paths are still reformatted by the editor and by
+<code>phpantom_lsp format</code>, and <code>format --check</code> reports them, where <code>mago fmt
+--check</code> passes.</p>
+<p>A pattern is a path prefix or a glob, read with the options in
+<code>[source.glob]</code>. <code>load_mago_format_settings</code> (<code>src/formatting/mago.rs</code>)
+and <code>mago_twig_formatter_table</code> (<code>src/twig/formatting/mod.rs</code>) read the
+tables.</p>
 
 
 

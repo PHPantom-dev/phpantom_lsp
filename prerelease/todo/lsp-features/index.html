@@ -2991,32 +2991,6 @@ the language does not:</p>
 </ul>
 <p>Found by Phoxite's <code>navigate/tests/symfony.rs</code>.</p>
 <hr />
-<h2 id="f86-format-twig-templates">F86. Format Twig templates<a class="headerlink" href="#f86-format-twig-templates" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>Formatting a Twig template does nothing, while a Blade template gets
-the built-in reindenter. Add the same for Twig: indentation from the
-nesting of HTML elements and Twig blocks (<code>if</code>/<code>else</code>/<code>endif</code>, <code>for</code>,
-<code>block</code>, <code>embed</code>, <code>apply</code>, an extension's tag when its <code>end…</code> tag is
-there), and the spacing inside tags that Twig's coding standards ask
-for (<code>{{x}}</code> to <code>{{ x }}</code>, no spaces around a filter's <code>|</code>). Nothing is
-rewrapped or joined; <code>&lt;pre&gt;</code>, <code>&lt;textarea&gt;</code>, <code>{% verbatim %}</code>, comments
-and tags written over several lines keep their lines, and <code>&lt;script&gt;</code>
-and <code>&lt;style&gt;</code> bodies move as a unit, as in the Blade formatter. A
-project that formats Twig with its own tool (<code>twig-cs-fixer</code> in
-<code>composer.json</code>, <code>vendor/bin/twig-cs-fixer</code>) gets that tool instead,
-the way PHP files get Pint or php-cs-fixer.</p>
-<p>Phoxite's <code>crates/phoxite/src/twig/format.rs</code> is the reference for the
-rules, and mago's <code>mago-twig-syntax</code> crate (which Phoxite uses) could
-replace hand-written tag scanning here and in <code>src/twig/</code>.</p>
-<p>The mago version PHPantom pins also ships <code>mago-twig-formatter</code>
-("formats Twig tags and expressions while preserving template text"),
-which is not a dependency yet. It could take the spacing inside tags off
-our hands, leaving only the indentation to write, or replace a
-hand-written reindenter outright if its output fits.</p>
-<p><strong>Where to look:</strong> <code>src/formatting/blade/</code> (the reindenter to share or
-mirror), <code>src/formatting/mod.rs</code> (strategy resolution),
-<code>src/formatting/external.rs</code>.</p>
-<hr />
 <h2 id="f87-rename-a-twig-template">F87. Rename a Twig template<a class="headerlink" href="#f87-rename-a-twig-template" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>A template name lists its references across PHP (<code>render()</code>,
