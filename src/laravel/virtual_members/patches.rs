@@ -148,6 +148,10 @@ pub(crate) fn contract_concrete_mixin(fqn: &str) -> Option<&'static str> {
         // container binds `AuthManager`, whose `@mixin Guard` supplies
         // `user()`, `check()`, `id()`, … via `__call` to the default guard.
         "Illuminate\\Contracts\\Auth\\Factory" => Some("Illuminate\\Auth\\AuthManager"),
+        // `Cache::store()` and `Cache::driver()` declare the contract, but the
+        // manager builds the concrete, whose `__call` forwards `lock()` and
+        // the store's other methods.
+        "Illuminate\\Contracts\\Cache\\Repository" => Some("Illuminate\\Cache\\Repository"),
         _ => None,
     }
 }

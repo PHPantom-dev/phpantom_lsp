@@ -138,3 +138,78 @@ class Renderer {
         "contract-typed value should not raise unknown-member diagnostics once the concrete mixin is bound, got: {members:?}"
     );
 }
+
+/// `Cache::store('redis')` is declared to return the contract, which has no
+/// `lock()`: the concrete repository forwards it to the store.
+#[test]
+fn the_cache_repository_contract_forwards_store_methods() {
+    let composer = r#"{
+    "require": { "laravel/framework": "^11.0" },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/",
+            "Illuminate\\Contracts\\Cache\\": "vendor/illuminate/contracts/Cache/",
+            "Illuminate\\Cache\\": "vendor/illuminate/cache/",
+            "Illuminate\\Support\\Facades\\": "vendor/illuminate/support/Facades/"
+        }
+    }
+}"#;
+    let contract = "\
+<?php
+namespace Illuminate\\Contracts\\Cache;
+interface Repository {
+    public function pull(string $key): mixed;
+}
+";
+    let concrete = "\
+<?php
+namespace Illuminate\\Cache;
+class Repository implements \\Illuminate\\Contracts\\Cache\\Repository {
+    public function pull(string $key): mixed { return null; }
+    public function __call(string $method, array $parameters): mixed { return null; }
+}
+";
+    let facade = "\
+<?php
+namespace Illuminate\\Support\\Facades;
+/**
+ * @method static \\Illuminate\\Contracts\\Cache\\Repository store(string|null $name = null)
+ */
+class Cache {}
+";
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Contracts\\Cache\\Repository;
+use Illuminate\\Support\\Facades\\Cache;
+class Importer {
+    public function handle(Repository $cache): void {
+        Cache::store('redis')->lock('import', 10);
+        $cache->lock('import', 10);
+        $cache->pull('import');
+    }
+}
+";
+    let (backend, _dir) = create_psr4_workspace(
+        composer,
+        &[
+            ("vendor/illuminate/contracts/Cache/Repository.php", contract),
+            ("vendor/illuminate/cache/Repository.php", concrete),
+            ("vendor/illuminate/support/Facades/Cache.php", facade),
+            ("src/Importer.php", consumer),
+        ],
+    );
+
+    let uri = "file:///src/Importer.php";
+    backend.update_ast(uri, consumer);
+    let mut diagnostics = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri, consumer, &mut diagnostics);
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .collect();
+    assert!(
+        messages.is_empty(),
+        "lock() reaches the store through the concrete repository, got: {messages:?}"
+    );
+}
