@@ -2832,10 +2832,9 @@ within the same impact tier.</p>
 its parameter types from it, but <code>infer_callable_params_for_call</code>
 (<code>forward_walk/callable_inference.rs</code>) only takes a <code>Call</code>, so a
 constructor argument gets none. The diagnostic walk passes no call for an
-<code>Instantiation</code>'s arguments (<code>walk_closures_in_call_args</code> in
-<code>diagnostic_walk.rs</code>), and the cursor walk (<code>try_enter_closure</code> in
-<code>forward_walk/closures.rs</code>) only enters closures among a <code>Call</code>'s
-arguments. Completion, hover and diagnostics inside the body all see an
+<code>Instantiation</code>'s arguments (<code>walk_closures_in_expr</code> in
+<code>forward_walk/closure_walk.rs</code>), and neither does the cursor walk
+(<code>try_enter_closure_expr</code> in <code>forward_walk/closures.rs</code>). Completion, hover and diagnostics inside the body all see an
 untyped parameter. An anonymous class's constructor arguments
 (<code>walk_closure_in_partial_call_args</code>) have the same gap.</p>
 <p><strong>Plan.</strong> Teach the inference an <code>Instantiation</code> and an anonymous class's
@@ -3875,14 +3874,13 @@ function outside any class has no <code>$this</code> either
 <a id="__codelineno-33-4" name="__codelineno-33-4" href="#__codelineno-33-4"></a><span class="x">takesCb($c ? fn ($x) =&gt; $x : fn ($y) =&gt; $y);   // $x and $y: nothing, should be int</span>
 <a id="__codelineno-33-5" name="__codelineno-33-5" href="#__codelineno-33-5"></a><span class="x">takesClosure($maybe ?? fn ($x) =&gt; $x);         // same</span>
 </code></pre></div>
-<p>A closure written as a branch of a ternary or a <code>match</code> arm is entered
-with the branch's narrowing (05f5ddf00), but <code>try_enter_closure_in_branch</code>
-passes <code>None</code> for the parameter types
-(<code>src/type_engine/variable/forward_walk/closures.rs:1309</code>), so the
-callable type of the parameter the whole expression is passed to is lost.
-The right operand of <code>??</code> and <code>?:</code> takes the same path without any
-branch handling. Carry the inferred parameter types through into each
-branch, as PHPStan does (89e8a3fb1); a ternary that is not an argument
+<p>A closure written as a branch of a ternary, a <code>match</code> arm or an operand of
+<code>??</code> is entered from the scope of that branch, but without parameter types:
+<code>walk_closures_in_call_args</code> (<code>forward_walk/closure_walk.rs</code>) and
+<code>try_enter_closure_in_call_args</code> (<code>forward_walk/closures.rs</code>) only infer them
+for an argument that is itself a closure literal, and <code>note_call_reached</code>
+only keeps the call's scope for one. Carry the inferred parameter types
+through into each branch, as PHPStan does (89e8a3fb1); a ternary that is not an argument
 still gets nothing. PHPStan's <code>closure-argument-in-ternary-match-coalesce.php</code>
 is the fixture to port.</p>
 <hr />

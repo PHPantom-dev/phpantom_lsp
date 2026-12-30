@@ -5226,6 +5226,12 @@ that lets them run. A walk to the cursor answers with the scope of the
 innermost expression holding it, and walks to the same position within
 one request are shared, so asking about several variables and member
 paths there costs one walk.</p>
+<p>A closure captures the variables as they are where it is created, so the
+expression walk notes the scope it reaches each closure on
+(<code>ReachedScopes</code> in <code>forward_walk/closure_walk.rs</code>). Closure bodies are
+walked once the statement around them is done, entered from the noted scope:
+all of them by the diagnostic walk, the one holding the cursor by a walk to
+the cursor.</p>
 <p>The same walk answers which branches cannot run
 (<code>forward_walk/reachability.rs</code>): a guard whose value the source decides
 (a boolean literal, the logical operators over decidable operands, or a
