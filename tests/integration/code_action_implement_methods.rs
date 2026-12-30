@@ -881,3 +881,30 @@ class ConcreteService extends BaseService {
         text
     );
 }
+
+/// A `@param` tag that names no parameter of the signature documents an
+/// argument read through `func_get_args()` or a variadic. Writing it into the
+/// override would make PHP refuse the override as incompatible.
+#[test]
+fn stub_leaves_out_parameters_only_the_docblock_names() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+abstract class Base {
+    /** @param string $name */
+    abstract public function run();
+    /** @param string $event */
+    abstract public function fire(...$args);
+}
+
+class Impl extends Base {
+}
+"#;
+
+    backend.update_ast(uri, content);
+    let actions = get_code_actions_at(&backend, uri, content, 9, 0);
+    let action = find_action(&actions, "Implement").expect("should offer to implement");
+    let text = all_edit_text(action);
+    assert!(text.contains("function run()"), "got: {text}");
+    assert!(text.contains("function fire(...$args)"), "got: {text}");
+}

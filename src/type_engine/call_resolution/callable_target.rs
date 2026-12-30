@@ -1362,6 +1362,7 @@ fn unreachable_method_target(
             param_out_type: None,
             callable_invocation: None,
             expected_values: None,
+            is_docblock_only: false,
         }]
         .into(),
         return_type: handler.return_type.clone(),
@@ -1510,6 +1511,7 @@ fn callable_type_as_target(return_type: &PhpType) -> Option<ResolvedCallableTarg
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 })
                 .collect();
             Some(ResolvedCallableTarget {

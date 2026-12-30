@@ -59,24 +59,30 @@ const FACADE_FQN: &str = "Illuminate\\Support\\Facades\\Facade";
 ///
 /// The container looks a string up among its keys before it tries it as a
 /// class name, so `app('redis')` is the class bound to `redis` even where
-/// PHP's own `Redis` class exists.
+/// PHP's own `Redis` class exists.  A key that spells a namespaced class
+/// (`'App\Contracts\Clock'`) is that class, as `Clock::class` is: which
+/// implementation a provider binds to it is not part of its type.
 pub(crate) fn container_string_class(
     key: &str,
     backend: Option<&Backend>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<Arc<ClassInfo>> {
-    match backend.and_then(|backend| backend.container_alias_concrete_fqn(key)) {
+    match backend.and_then(|backend| backend.container_named_key_fqn(key)) {
         Some(fqn) => class_loader(Fqn::new(&fqn)),
         None => class_loader(Fqn::new(key)),
     }
 }
 
-/// Whether `method_name` is one of the container methods that return what is
-/// bound to the key they are given.
-pub(crate) fn is_container_make_method(method_name: &str) -> bool {
-    ["make", "makeWith", "get"]
-        .iter()
-        .any(|name| method_name.eq_ignore_ascii_case(name))
+/// The parameter that takes the key, when `method_name` is one of the
+/// container methods that return what is bound to the key they are given.
+pub(crate) fn container_make_key_param(method_name: &str) -> Option<&'static str> {
+    [
+        ("make", "abstract"),
+        ("makeWith", "abstract"),
+        ("get", "id"),
+    ]
+    .into_iter()
+    .find_map(|(name, param)| method_name.eq_ignore_ascii_case(name).then_some(param))
 }
 
 /// The two alias tables PHPantom resolves, both keyed by the string as written
@@ -264,21 +270,28 @@ impl Backend {
         self.laravel_aliases().container.get(key).cloned()
     }
 
-    /// The class `method_name(key)` on `owner` returns when it asks the
-    /// container for a registered key.  `None` for a key nothing registers,
-    /// which leaves a class name to the method's declared return type.
+    /// [`container_alias_concrete_fqn`](Self::container_alias_concrete_fqn)
+    /// for a key that is a name of its own rather than a namespaced class.
+    fn container_named_key_fqn(&self, key: &str) -> Option<String> {
+        (!key.contains('\\'))
+            .then(|| self.container_alias_concrete_fqn(key))
+            .flatten()
+    }
+
+    /// The class a [`container_make_key_param`] method on `owner` returns for
+    /// `key` when that asks the container for a registered key.  `None` for a
+    /// key nothing registers, which leaves a class name to the method's
+    /// declared return type.
     pub(crate) fn container_make_class(
         &self,
         owner: &ClassInfo,
-        method_name: &str,
         key: &str,
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<Arc<ClassInfo>> {
-        let fqn = self.container_alias_concrete_fqn(key)?;
-        if !is_container_make_method(method_name)
-            || !CONTAINER_FQNS
-                .iter()
-                .any(|container| is_subtype_of(owner, container, class_loader))
+        let fqn = self.container_named_key_fqn(key)?;
+        if !CONTAINER_FQNS
+            .iter()
+            .any(|container| is_subtype_of(owner, container, class_loader))
         {
             return None;
         }

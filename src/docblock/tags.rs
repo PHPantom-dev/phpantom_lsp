@@ -928,27 +928,47 @@ pub(crate) fn merge_param_docblock_into_parameters(
     // similar mechanisms and should appear in hover/signature.  They name
     // the leading arguments a variadic collects (`event(...$args)` with
     // `@param $event`), so they go ahead of it: a variadic stays last, where
-    // argument binding expects it.
-    let mut extra_at = parameters
-        .iter()
-        .position(|p| p.is_variadic)
-        .unwrap_or(parameters.len());
+    // argument binding expects it.  Such an argument is still one of the
+    // variadic's, so it is taken by reference when that is, and its native
+    // hint overrules a tag it contradicts.
+    //
+    // With a parameter ahead of the variadic that has no tag of its own, the
+    // extra tag is what is left of that one's old name, and describes none
+    // of the collected arguments.
+    let variadic_at = parameters.iter().position(|p| p.is_variadic);
+    if let Some(at) = variadic_at
+        && parameters[..at]
+            .iter()
+            .any(|p| extract_param_raw_type_from_info(info, &p.name).is_none())
+    {
+        return;
+    }
+    let mut extra_at = variadic_at.unwrap_or(parameters.len());
+    let (native_type_hint, is_reference) = parameters
+        .get(extra_at)
+        .map(|variadic| (variadic.native_type_hint.clone(), variadic.is_reference))
+        .unwrap_or_default();
     for (tag_name, tag_type) in extract_all_param_tags_from_info(info) {
         if !declares(&tag_name) {
             let description = extract_param_description_from_info(info, &tag_name);
             let extra = ParameterInfo {
                 name: atom(&tag_name),
                 is_required: false,
-                type_hint: Some(tag_type),
-                native_type_hint: None,
+                type_hint: resolve_effective_type_with_template_bounds(
+                    native_type_hint.as_ref(),
+                    Some(&tag_type),
+                    template_bounds,
+                ),
+                native_type_hint: native_type_hint.clone(),
                 description,
                 default_value: None,
                 is_variadic: false,
-                is_reference: false,
+                is_reference,
                 closure_this_type: None,
                 param_out_type: None,
                 callable_invocation: None,
                 expected_values: None,
+                is_docblock_only: true,
             };
             parameters.insert(extra_at, extra);
             extra_at += 1;

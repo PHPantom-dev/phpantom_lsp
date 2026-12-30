@@ -835,7 +835,11 @@ impl<'a> ArgumentCheck<'a> {
             // circular and can only produce false positives.
             // Its template's `of` bound is still a constraint, so that is
             // what the argument is checked against instead.
+            //
+            // A tag that names no parameter of the signature describes the
+            // arguments without declaring a type for them.
             let declared = match call.target.self_bound_params.get(&param.name) {
+                _ if param.is_docblock_only => None,
                 Some(bound) => bound.as_ref(),
                 None => param.type_hint.as_ref(),
             };

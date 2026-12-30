@@ -316,6 +316,12 @@ impl MethodExtras {
 }
 
 impl MethodInfo {
+    /// The parameters the signature declares, without those only a `@param`
+    /// tag names.  What writes the method out as PHP code reads these.
+    pub(crate) fn native_parameters(&self) -> impl Iterator<Item = &ParameterInfo> {
+        self.parameters.iter().filter(|p| !p.is_docblock_only)
+    }
+
     /// Compare two methods by signature-relevant fields only.
     ///
     /// Ignores fields that change on every keystroke (byte offsets).

@@ -19,7 +19,7 @@ pub(crate) fn format_params(
 ) -> String {
     let mut parts = Vec::new();
 
-    for param in &method.parameters {
+    for param in method.native_parameters() {
         let mut s = String::new();
 
         // Type hint — only the native PHP signature.  Do not fall back to
@@ -308,6 +308,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
                 ParameterInfo {
                     name: crate::atom::atom("$age"),
@@ -322,6 +323,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
             ]
             .into(),
@@ -349,6 +351,7 @@ mod tests {
                 param_out_type: None,
                 callable_invocation: None,
                 expected_values: None,
+                is_docblock_only: false,
             }]
             .into(),
             ..MethodInfo::virtual_method("getAttribute", None)
@@ -375,6 +378,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
                 ParameterInfo {
                     name: crate::atom::atom("$out"),
@@ -389,6 +393,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
             ]
             .into(),

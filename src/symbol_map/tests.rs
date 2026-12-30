@@ -4453,11 +4453,14 @@ fn inline_see_tag_after_an_apostrophe() {
         "/**\n",
         " * It's a {@see UserService}, isn't {@link OrderService} it? {@seealso Nothing}\n",
         " *\n",
+        " * It's wrapped: {@see\n",
+        " * WrappedService}\n",
+        " *\n",
         " * @param int $id The user's {@see UserId}\n",
         " */\n",
         "function find($id) {}\n",
     );
-    let expected: Vec<(String, u32)> = ["UserService", "OrderService", "UserId"]
+    let expected: Vec<(String, u32)> = ["UserService", "OrderService", "WrappedService", "UserId"]
         .into_iter()
         .map(|name| (name.to_string(), php.find(name).unwrap() as u32))
         .collect();

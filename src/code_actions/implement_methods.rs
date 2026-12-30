@@ -602,6 +602,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
                 ParameterInfo {
                     name: crate::atom::atom("$options"),
@@ -616,6 +617,7 @@ mod tests {
                     param_out_type: None,
                     callable_invocation: None,
                     expected_values: None,
+                    is_docblock_only: false,
                 },
             ]
             .into(),

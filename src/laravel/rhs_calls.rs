@@ -38,11 +38,16 @@ pub(crate) fn laravel_helper_call(
     // call_resolution.rs so the binding survives being assigned to a
     // variable instead of being chained off the call directly.
     if matches!(normalized_func, "app" | "resolve") {
-        let arg_texts = extract_arg_texts_from_ast(argument_list, ctx.file.content);
-        if let Some(first_arg) = arg_texts.first()
-            && let Some(alias) = crate::util::unescape_php_string_literal(first_arg.trim())
+        let param = if normalized_func == "app" {
+            "abstract"
+        } else {
+            "name"
+        };
+        if let Some(key) = crate::call_args::first_param_arg(argument_list, param)
+            && let Some((key, _, _)) =
+                crate::parser::resolved_string_literal(key.value(), ctx.file.content)
             && let Some(cls) = crate::laravel::virtual_members::container_string_class(
-                &alias,
+                key,
                 ctx.file.backend,
                 ctx.file.class_loader,
             )
@@ -354,15 +359,13 @@ pub(crate) fn try_resolve_container_make_type(
     argument_list: &ArgumentList<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    if !crate::laravel::virtual_members::is_container_make_method(method_name) {
-        return None;
-    }
-    let argument = argument_list.arguments.first()?.value();
+    let param = crate::laravel::virtual_members::container_make_key_param(method_name)?;
+    let argument = crate::call_args::first_param_arg(argument_list, param)?.value();
     let (key, _, _) = crate::parser::resolved_string_literal(argument, ctx.file.content)?;
-    let class =
-        ctx.file
-            .backend?
-            .container_make_class(owner, method_name, key, ctx.file.class_loader)?;
+    let class = ctx
+        .file
+        .backend?
+        .container_make_class(owner, key, ctx.file.class_loader)?;
     Some(ResolvedType::from_classes(vec![class]))
 }
 

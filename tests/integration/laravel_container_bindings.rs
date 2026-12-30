@@ -758,6 +758,8 @@ async fn a_key_spelled_like_a_global_class_resolves_to_its_binding() {
         "app('clock')->now()",
         "app()->make('clock')->now()",
         "app()->makeWith('clock', [])->now()",
+        "app(abstract: 'clock')->now()",
+        "app()->make(parameters: [], abstract: 'clock')->now()",
         "\\App::make('clock')->now()",
     ] {
         let consumer = format!(
@@ -776,6 +778,43 @@ async fn a_key_spelled_like_a_global_class_resolves_to_its_binding() {
         assert!(
             text.contains("string"),
             "expected {call} to reach App\\Support\\Clock::now(), got: {text}"
+        );
+    }
+}
+
+/// A string that spells a namespaced class is that class, as `::class` is:
+/// which implementation a provider binds to it is not part of its type.
+#[tokio::test]
+async fn a_key_spelling_a_namespaced_class_is_that_class() {
+    let provider = r#"<?php
+namespace App;
+class AppServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind('App\Support\Timepiece', Support\Clock::class);
+    }
+}
+"#;
+    for call in [
+        "app('App\\Support\\Timepiece')",
+        "app()->make('App\\Support\\Timepiece')",
+    ] {
+        let consumer = consumer_class(call);
+        let text = hover_over_x_with_extra_files(
+            &[
+                ("src/AppServiceProvider.php", provider),
+                (
+                    "src/Support/Timepiece.php",
+                    "<?php\nnamespace App\\Support;\ninterface Timepiece {}\n",
+                ),
+            ],
+            &consumer,
+        )
+        .await;
+        assert!(
+            text.contains("Timepiece") && !text.contains("Clock"),
+            "expected {call} to stay the contract, got: {text}"
         );
     }
 }

@@ -375,6 +375,10 @@ pub(crate) fn try_resolve_command_accessor_type(
     None
 }
 
+pub(crate) fn container_make_key_param(_method_name: &str) -> Option<&'static str> {
+    None
+}
+
 pub(crate) fn try_resolve_container_make_type(
     _owner: &ClassInfo,
     _method_name: &str,
@@ -912,7 +916,6 @@ impl Backend {
     pub(crate) fn container_make_class(
         &self,
         _owner: &ClassInfo,
-        _method_name: &str,
         _key: &str,
         _class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<Arc<ClassInfo>> {

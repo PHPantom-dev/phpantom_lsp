@@ -123,6 +123,38 @@ it reads from the reference index, follow only the mixins a class declares.
 A class that implements the contract must stay out of the scope, since it
 does not get the concrete's members.
 
+### B1258. A container key held in a variable is read as a class name
+
+**Impact: Low · Complexity: Low**
+
+```php
+$key = 'redis';
+app($key)->connection(); // resolves to the PHP extension's Redis class
+```
+
+`app('redis')` looks among the container's keys first, but only for a string
+written in the call (`laravel_helper_call` in `src/laravel/rhs_calls.rs`,
+`laravel_helper_call_class` in `src/laravel/return_types.rs`, and
+`container_make_class` in
+`src/type_engine/call_resolution/return_types/call_arms.rs`). A variable
+holding the same literal falls through to the `class-string` branch of the
+declared return type. The key should be read from the argument's
+resolved literal type.
+
+### B1262. Commands are not re-indexed when their base class changes
+
+**Impact: Low · Complexity: Medium**
+
+A command whose parent is the project's own class (`class Prune extends
+NightlyTask`) is indexed only if that parent leads to Laravel's or Symfony's
+`Command`. The answer is stored with the child's file. Adding `extends
+Command` to `NightlyTask` later leaves `Artisan::call('tasks:prune')` reported
+as unknown until the child is edited or the server restarts, and removing it
+leaves the command known. `refresh_laravel_command_index` in
+`src/laravel/backend/commands.rs` re-scans only the edited file. An edit that
+changes a class's parent should also re-scan the files of the classes that
+extend it.
+
 ## Blade
 
 No outstanding items.
@@ -137,7 +169,14 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1259. `pure-Closure` is reported as an unknown class
+
+**Impact: Low · Complexity: Low**
+
+`@param pure-Closure(): string $f`, with or without a signature, reports
+"Class pure-Closure not found". `pure-closure` in lowercase is recognised.
+PHPStan compares these keywords without regard to case, so `Pure-Callable`
+has the same problem. The keyword table is in `src/php_type/keywords.rs`.
 
 ## Code actions
 
@@ -186,3 +225,23 @@ placeholders keeping their positions. A callee on an inferred receiver
 (`$obj->fill(?, $out)`) is looked up through its call site
 (`ByRefCallKind::CallAt`), and the symbol map records none for a partial
 application, so that has to be added too.
+
+### B1261. Reassigning a variable hides that its first value was unused
+
+**Impact: Low · Complexity: Medium**
+
+```php
+try {
+    run();
+} catch (Exception $e) { // never read, not reported
+}
+$e = 'done';
+echo $e;
+```
+
+The same goes for `$a = 1; $a = 2; echo $a;`. The unused variable check
+(`has_reads_in_scope` and `is_caught_value_read_later` in
+`src/diagnostics/unused_variables.rs`) asks whether the name is read anywhere
+the value could reach, not whether another write always comes first. It has to
+know which write a read sees, on every path: a write in one branch, in a loop
+or in a `try` that may throw leaves the first value readable.

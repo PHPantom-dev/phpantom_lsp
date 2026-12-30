@@ -594,7 +594,9 @@ fn emit_see_tag_symbol(
 /// Emit the reference the value `raw` of a `@see` or `@link` tag starts
 /// with, `file_offset` being where `raw` starts in the file.
 fn emit_see_text_symbol(raw: &str, file_offset: u32, tag: TagKind, spans: &mut Vec<SymbolSpan>) {
-    let trimmed = raw.trim_start();
+    // An inline tag wrapped after its name continues behind the ` * ` of the
+    // next line.
+    let trimmed = raw.trim_start_matches(|c: char| c.is_whitespace() || c == '*');
     let Some(reference) = trimmed.split_whitespace().next() else {
         return;
     };

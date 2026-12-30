@@ -18,6 +18,7 @@ fn params(names: &[&str]) -> Vec<ParameterInfo> {
             param_out_type: None,
             callable_invocation: None,
             expected_values: None,
+            is_docblock_only: false,
         })
         .collect()
 }

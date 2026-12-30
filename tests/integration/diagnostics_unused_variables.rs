@@ -487,6 +487,13 @@ function foo() {
             "try { something(); } catch (\\Exception $e) {} return fn () => $e;",
             "try { something(); } catch (\\Exception $e) {} return function () use ($e) { return $e; };",
             "while (true) { if (isset($e)) { report($e); } try { return something(); } catch (\\Exception $e) {} }",
+            // Read by the block the `try` is in, which binds the same name.
+            "try { something(); } catch (\\TypeError $e) { try { something(); } catch (\\Exception $e) {} report($e); }",
+            "try { something(); } catch (\\Exception $e) {} return compact('e');",
+            "try { something(); } catch (\\Exception $e) {} include 'error.php';",
+            // Written through a reference, for whoever holds the other end.
+            "global $e; try { something(); } catch (\\Exception $e) {}",
+            "$e = null; $run = function () use (&$e) { try { something(); } catch (\\Exception $e) {} }; $run(); return $e;",
         ] {
             let diags = collect(&format!("<?php\nfunction foo() {{ {body} }}\n"));
             assert!(diags.is_empty(), "{body}: {diags:?}");
@@ -501,6 +508,7 @@ function foo() {
             "try { something(); } catch (\\Exception $e) {} return fn ($e) => $e;",
             "try { something(); } catch (\\Exception $e) {} return function ($e) { return $e; };",
             "$e = something(); report($e); try { something(); } catch (\\Exception $e) {}",
+            "include 'setup.php'; $run = function () { try { something(); } catch (\\Exception $e) {} }; $run();",
         ] {
             let diags = collect(&format!("<?php\nfunction foo() {{ {body} }}\n"));
             assert_eq!(diags.len(), 1, "{body}: {diags:?}");

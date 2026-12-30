@@ -12632,10 +12632,11 @@ takesInts(static fn (int $a, string $b) => null);
     );
 }
 
-/// `@param` tags that name the arguments a `...$args` collects type them in
-/// order, not from the variadic's second argument on.
+/// `@param` tags that name the arguments a `...$args` collects describe them
+/// in order, not from the variadic's second argument on.  They name no
+/// parameter of the signature, so no argument is held to them.
 #[test]
-fn documented_parameters_of_a_variadic_type_its_leading_arguments() {
+fn documented_parameters_of_a_variadic_describe_its_leading_arguments() {
     let php = r#"<?php
 /**
  * @param string|object $event
@@ -12644,16 +12645,88 @@ fn documented_parameters_of_a_variadic_type_its_leading_arguments() {
  * @return array|null
  */
 function event(...$args) {}
+/**
+ * @param string $name
+ * @param callable(int): void $callback
+ */
+function listen(...$args): void {}
+function takesArray(array $value): void {}
 
 event('orders.created', ['id' => 1]);
 event('orders.created', ['id' => 1], true, 5);
 event(['id' => 1]);
+listen('orders.created', function ($id) { takesArray($id); });
 "#;
     let messages = messages_with_code(&collect(php), "type_mismatch_argument");
-    assert_eq!(
-        messages,
-        ["Argument 1 ($event) expects string|object, got array{id: 1}"]
-    );
+    assert_eq!(messages, ["Argument 1 ($value) expects array, got int"]);
+}
+
+/// An argument such a tag names is still one the variadic collects: a tag
+/// the native hint contradicts, left over from a rename, does not retype it,
+/// and neither does one left over from a parameter ahead of the variadic.
+#[test]
+fn a_documented_leading_argument_keeps_the_hint_of_the_variadic() {
+    let php = r#"<?php
+class Foo {}
+class Bar {}
+/** @param string[] $values */
+function stale(string ...$items): void {}
+/** @param Foo $first */
+function narrowed(Foo|Bar ...$items): void {}
+/**
+ * @param callable $function
+ * @param mixed ...$args
+ */
+function renamed(callable $callback, ...$args): void {}
+/**
+ * @param callable $callback
+ * @param int $count
+ */
+function tagged(callable $callback, ...$args): void {}
+
+stale('a', 'b');
+renamed('trim', 1, 2);
+tagged('trim', 1, 'x');
+tagged('trim', 'x');
+narrowed(new Foo(), new Bar());
+narrowed(new Bar());
+narrowed('x');
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages, ["Argument 1 ($first) expects Foo|Bar, got 'x'"]);
+}
+
+/// The `...$args` of an override collects every argument, so what the parent
+/// documents about its first one does not describe them all.
+#[test]
+fn a_variadic_override_does_not_take_the_type_of_one_parent_parameter() {
+    let php = r#"<?php
+class Foo {}
+class Bar {}
+class Base {
+    /** @param Foo $first */
+    public function documented(...$args): void {}
+    /**
+     * @param Foo $a
+     * @param Bar $b
+     */
+    public function listed($a, $b): void {}
+    /** @param Foo ...$args */
+    public function same(...$args): void {}
+}
+class Child extends Base {
+    public function documented(...$args): void {}
+    public function listed(...$args): void {}
+    public function same(...$args): void {}
+}
+function test(Child $child): void {
+    $child->documented(new Foo(), 'x');
+    $child->listed(new Foo(), new Bar());
+    $child->same(new Foo(), new Bar());
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages, ["Argument 2 ($args) expects Foo, got Bar"]);
 }
 
 /// A template in the specification binds from the closure itself, so the

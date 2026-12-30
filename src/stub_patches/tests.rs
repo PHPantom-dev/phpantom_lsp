@@ -65,6 +65,7 @@ fn param(name: &str, type_hint: &str) -> crate::types::ParameterInfo {
         param_out_type: None,
         callable_invocation: None,
         expected_values: None,
+        is_docblock_only: false,
     }
 }
 

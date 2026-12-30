@@ -1725,15 +1725,13 @@ fn container_make_class<'o>(
     text_args: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Arc<ClassInfo>> {
+    let param = crate::laravel::container_make_key_param(method_name)?;
     let backend = ctx.file.backend?;
-    if !text_args.trim_start().starts_with(['\'', '"']) {
-        return None;
-    }
     let args = split_top_level_commas(text_args);
-    let key = crate::text_scan::unquote_php_string(args.first()?.trim())?;
-    owners.find_map(|owner| {
-        backend.container_make_class(owner, method_name, key, ctx.file.class_loader)
-    })
+    let key = crate::text_scan::unquote_php_string(crate::call_args::first_param_text_arg(
+        &args, param,
+    )?)?;
+    owners.find_map(|owner| backend.container_make_class(owner, key, ctx.file.class_loader))
 }
 
 /// The class declaring the private method a `Class::method()` call written in

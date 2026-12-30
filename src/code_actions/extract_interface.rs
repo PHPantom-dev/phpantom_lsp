@@ -340,7 +340,7 @@ fn format_interface_params(
 ) -> String {
     let mut parts = Vec::new();
 
-    for param in &method.parameters {
+    for param in method.native_parameters() {
         let mut s = String::new();
 
         if let Some(ref hint) = param.native_type_hint {

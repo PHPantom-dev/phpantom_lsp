@@ -77,6 +77,14 @@ pub struct ParameterInfo {
     /// since a parameter list is cloned far more often than it carries
     /// the attribute.
     pub expected_values: Option<Arc<ExpectedValues>>,
+    /// Whether only a `@param` tag names this parameter: the signature has
+    /// none by that name, and the argument is read through
+    /// `func_get_args()` or collected by a variadic.
+    ///
+    /// Such a parameter documents the call. It is no part of the signature
+    /// PHP compares an override with, and its type is not one an argument is
+    /// held to.
+    pub is_docblock_only: bool,
 }
 
 /// The values an `#[ExpectedValues]` attribute declares for a parameter.
@@ -156,6 +164,7 @@ impl ParameterInfo {
             && self.param_out_type == other.param_out_type
             && self.callable_invocation == other.callable_invocation
             && self.expected_values == other.expected_values
+            && self.is_docblock_only == other.is_docblock_only
     }
 
     /// Fold `null` into the effective type when the default value is the

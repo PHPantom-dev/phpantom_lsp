@@ -898,7 +898,7 @@ pub(super) fn written_parameters(
 ) -> (Vec<String>, Vec<String>) {
     let mut parameters: Vec<String> = Vec::new();
     let mut arguments: Vec<String> = Vec::new();
-    for parameter in &method.parameters {
+    for parameter in method.native_parameters() {
         let mut text = String::new();
         if let Some(hint) = parameter.native_type_hint.as_ref().and_then(hint) {
             text.push_str(&names.write(&hint));
