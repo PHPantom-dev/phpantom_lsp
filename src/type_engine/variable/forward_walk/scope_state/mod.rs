@@ -801,6 +801,33 @@ impl ScopeState {
         }
     }
 
+    /// Keep only the member paths, offsets and calls `keep` accepts, so that
+    /// the next read of any other takes its type afresh.
+    pub fn retain_compound_keys(&mut self, keep: impl FnMut(&Atom) -> bool) {
+        for key in self.locals.retain_compound(keep) {
+            self.forget_how_certain(&key);
+        }
+    }
+
+    /// Forget the type of the member path or offset `key`, so that the next
+    /// read takes it afresh.
+    pub fn forget_compound_key(&mut self, key: &Atom) {
+        self.locals.remove(key);
+        self.forget_how_certain(key);
+    }
+
+    /// Drop what is recorded about how certain the type of `key` is, once
+    /// the type itself is gone.  Left behind, it would tell two scopes apart
+    /// that say the same thing about every value.
+    fn forget_how_certain(&mut self, key: &Atom) {
+        if !self.native_bounds.is_empty() {
+            self.native_bounds.remove(key);
+        }
+        if !self.unproven_offsets.is_empty() {
+            self.unproven_offsets.remove(key);
+        }
+    }
+
     /// Remove a variable (e.g. after `unset($x)`).
     pub fn remove(&mut self, var_name: &str) {
         let key = atom(var_name);

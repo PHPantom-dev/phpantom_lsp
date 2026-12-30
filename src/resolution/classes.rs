@@ -92,7 +92,8 @@ impl Backend {
         // Defensively strip nullable prefix (`?Foo` → `Foo`) and generic
         // parameters (`Collection<int, User>` → `Collection`) so that
         // callers don't need to normalise before lookup.
-        if let Some(cls) = self.find_or_load_class_typed(&PhpType::parse(class_name)) {
+        if let Some(cls) = self.find_or_load_class_typed(&class_loader_memo::parse_name(class_name))
+        {
             return Some(cls);
         }
         self.class_load_fallback(class_name)
@@ -170,9 +171,7 @@ impl Backend {
         // depends on, before the memo below can answer it without touching
         // the class index.  A name that finds nothing is reported too: it
         // gains a declaration as readily as an existing one changes.
-        if let Some(base) = ty.base_name() {
-            crate::resolution_deps::record(base);
-        }
+        crate::resolution_deps::record_with(|| ty.base_name());
         // The name search is memoised per thread on the interned type
         // handle: the diagnostic pass asks for the same types millions of
         // times, and every miss costs two case-insensitive hash lookups
@@ -232,7 +231,7 @@ impl Backend {
         // other.
         let loader = |name: Fqn<'_>| {
             sources.borrow_mut().push(name.to_string());
-            let found = self.find_indexed_class(&PhpType::parse(&name));
+            let found = self.find_indexed_class(&class_loader_memo::parse_name(&name));
             missed.set(missed.get() || found.is_none());
             found
         };

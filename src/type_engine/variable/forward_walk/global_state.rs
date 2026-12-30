@@ -178,7 +178,7 @@ pub(super) fn forget_global_state(writes: GlobalWrites, scope: &mut ScopeState) 
         return;
     }
     let superglobals = writes.superglobals || writes.everything;
-    scope.locals.retain_compound(|key| {
+    scope.retain_compound_keys(|key| {
         let key: &str = key;
         !((writes.everything && condition_facts::is_call_key(key))
             || ((writes.filesystem || writes.everything) && is_stat_call(key))

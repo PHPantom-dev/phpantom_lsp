@@ -131,8 +131,7 @@ impl ScopeState {
     /// the value the key was recorded against is gone, so whatever was
     /// tracked for it describes the old one.
     pub fn invalidate_dependent_keys(&mut self, var_name: &str) {
-        self.locals
-            .retain_compound(|key| !key_reads_variable(key, var_name));
+        self.retain_compound_keys(|key| !key_reads_variable(key, var_name));
         self.retain_key_facts(
             |_, _| true,
             |_| true,
@@ -151,7 +150,7 @@ impl ScopeState {
             self.invalidate_dependent_keys(var_name);
             return;
         }
-        self.locals.retain_compound(|key| {
+        self.retain_compound_keys(|key| {
             !key_reads_variable(key, var_name) || rewrite.keeps(key, var_name)
         });
     }
@@ -203,7 +202,7 @@ impl ScopeState {
                     MemberInvalidation::Members { kept } => !kept.keeps(receiver, key),
                 }
         };
-        self.locals.retain_compound(|key| !reads_receiver(key));
+        self.retain_compound_keys(|key| !reads_receiver(key));
         self.non_null_implications
             .retain_mentioning(receiver, |_, implied| {
                 !implied.iter().any(|k| reads_receiver(k))

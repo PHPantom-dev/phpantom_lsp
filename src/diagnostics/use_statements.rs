@@ -76,24 +76,27 @@ pub(crate) fn scan_use_statements(content: &str) -> Vec<UseStatementScan> {
         // braces inside strings and comments only to the extent that
         // single-line `//` and `#` comments are trimmed, which covers
         // the vast majority of real-world PHP.
-        let code = line.split("//").next().unwrap_or(line);
-        let code = code.split('#').next().unwrap_or(code);
+        let line_bytes = line.as_bytes();
+        let comment = line_bytes.iter().enumerate().position(|(at, byte)| {
+            *byte == b'#' || (*byte == b'/' && line_bytes.get(at + 1) == Some(&b'/'))
+        });
+        let code = &line_bytes[..comment.unwrap_or(line.len())];
 
         let trimmed = line.trim_start();
 
         // Detect `namespace Foo {` so we know that depth 1 is still
         // "top-level" for use-import purposes.
-        if trimmed.starts_with("namespace ") && code.contains('{') {
+        if trimmed.starts_with("namespace ") && code.contains(&b'{') {
             // The opening brace on this line will bump brace_depth;
             // record that the namespace block starts at the *current*
             // depth (before the brace is counted).
             namespace_brace_depth = Some(brace_depth);
         }
 
-        for ch in code.chars() {
-            match ch {
-                '{' => brace_depth += 1,
-                '}' => {
+        for byte in code {
+            match byte {
+                b'{' => brace_depth += 1,
+                b'}' => {
                     brace_depth = brace_depth.saturating_sub(1);
                     // If we've closed the namespace block, clear the marker.
                     if namespace_brace_depth == Some(brace_depth) {
@@ -401,8 +404,8 @@ fn is_name_byte(byte: u8) -> bool {
 /// Deeper `use` statements are left out: a trait import inside a class body
 /// is a real reference to the trait and must keep its diagnostics.
 pub(crate) fn compute_use_line_ranges(content: &str) -> Vec<ByteRange> {
-    scan_use_statements(content)
-        .into_iter()
+    crate::parser::use_statements(content)
+        .iter()
         .filter(|stmt| stmt.top_level)
         .map(|stmt| (stmt.line_start, stmt.end))
         .collect()
@@ -422,8 +425,8 @@ pub(crate) fn compute_use_line_ranges(content: &str) -> Vec<ByteRange> {
 /// with an alias from the file's import table, so a trait `use` in a class
 /// body is only ever reached when no real import matched.
 pub(crate) fn compute_use_statement_spans(content: &str) -> Vec<ByteRange> {
-    scan_use_statements(content)
-        .into_iter()
+    crate::parser::use_statements(content)
+        .iter()
         .map(|stmt| (stmt.keyword_start, stmt.end))
         .collect()
 }

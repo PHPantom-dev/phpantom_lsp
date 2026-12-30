@@ -223,8 +223,9 @@ pub(crate) fn walk_top_level_statements<'a, 'b: 'a>(
 
     // A `global` statement reads the variables the file's top-level code
     // leaves behind, the same scope the request path builds for it.
-    let globals = (diag_ctx.globals.is_none() && diag_ctx.content.contains("global "))
-        .then(|| top_level_scope_for_globals(statements.iter().copied(), &ctx).locals);
+    let globals = (diag_ctx.globals.is_none()
+        && crate::parser::may_import_globals(diag_ctx.content))
+    .then(|| top_level_scope_for_globals(statements.iter().copied(), &ctx).locals);
     let globals_ctx;
     let diag_ctx = match &globals {
         Some(locals) => {

@@ -217,6 +217,27 @@ impl<V: ProofSubjects> ProofMap<V> {
 }
 
 impl<T: Clone + ProofItem> ProofMap<Vec<T>> {
+    /// [`Self::insert`] for a list whose first `listed` items were in the
+    /// list `holder` had in this map, or in the one it was cloned from,
+    /// and so are indexed already.
+    pub fn insert_grown(&mut self, holder: Atom, items: Vec<T>, listed: usize) {
+        let mentions = &mut self.mentions;
+        let mut note = |variable: Atom| note_mention(mentions, variable, holder);
+        if listed == 0 {
+            each_variable(&holder, &mut note);
+        }
+        // A join records proofs about one key after another, so a run of
+        // them is looked up once.
+        let mut last = None;
+        for subject in items[listed..].iter().filter_map(ProofItem::subject) {
+            if last != Some(subject) {
+                each_variable(subject, &mut note);
+                last = Some(subject);
+            }
+        }
+        self.map.insert(holder, items);
+    }
+
     /// Append `item` to `holder`'s list unless an item `same` matches is
     /// already there.
     pub fn push_unique(&mut self, holder: Atom, item: T, same: impl Fn(&T, &T) -> bool) {

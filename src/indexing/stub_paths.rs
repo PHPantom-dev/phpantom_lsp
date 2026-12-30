@@ -13,6 +13,7 @@
 //! whether or not it sits inside the workspace.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -42,6 +43,10 @@ pub(crate) struct ExternalStubIndex {
     pub(crate) functions: CiMap<PathBuf>,
     /// Keyed by name as declared: constants are case-sensitive.
     pub(crate) constants: HashMap<String, PathBuf>,
+    /// The URI of each stub file a lookup has read, by path. A project's
+    /// built-in functions all resolve through these, and spelling the URI
+    /// out again costs more than the rest of the lookup.
+    uris: parking_lot::RwLock<HashMap<OsString, Arc<str>>>,
     /// The stub file that declares WordPress, when one does.
     pub(crate) wordpress: Option<crate::wordpress::WordPressStubs>,
 }
@@ -80,8 +85,21 @@ impl ExternalStubIndex {
             classes,
             functions,
             constants: scan.constant_index.clone(),
+            uris: Default::default(),
             wordpress: None,
         }
+    }
+
+    /// The URI of the stub file at `path`.
+    pub(crate) fn uri_of(&self, path: &Path) -> Arc<str> {
+        if let Some(uri) = self.uris.read().get(path.as_os_str()) {
+            return Arc::clone(uri);
+        }
+        let uri: Arc<str> = crate::util::path_to_uri(path).into();
+        self.uris
+            .write()
+            .insert(path.as_os_str().to_os_string(), Arc::clone(&uri));
+        uri
     }
 
     /// Whether no stub path is in force.

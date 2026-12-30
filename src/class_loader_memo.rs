@@ -49,9 +49,10 @@
 //! [`SymbolIndex`]: crate::symbol_index::SymbolIndex
 
 use std::cell::RefCell;
+use std::hash::Hasher;
 use std::sync::Arc;
 
-use crate::php_type::PhpType;
+use crate::php_type::{FxHasher, PhpType, TypeKind};
 use crate::types::ClassInfo;
 
 /// Slots per thread, a power of two so the index is a mask.
@@ -140,6 +141,40 @@ pub(crate) fn store(owner: u64, generation: u64, ty: &PhpType, class: &Option<Ar
             generation,
         };
     });
+}
+
+thread_local! {
+    /// The types class names were last parsed to, by the names' text.
+    static NAMES: RefCell<Option<Box<[Option<PhpType>]>>> = const { RefCell::new(None) };
+}
+
+/// [`PhpType::parse`] for the name of a class to load.
+///
+/// The loader is handed names, while [`probe`] is keyed on types, so every
+/// repeat lookup would otherwise scan its name for type syntax and intern
+/// it only to find the type it found last time.  What a text parses to
+/// never changes, so a slot is good for as long as it holds the name.
+pub(crate) fn parse_name(name: &str) -> PhpType {
+    let mut hasher = FxHasher::default();
+    hasher.write(name.as_bytes());
+    let index = hasher.finish() as usize & (SLOTS - 1);
+    let known = NAMES.with(|table| {
+        let table = table.borrow();
+        let ty = table.as_ref()?[index].as_ref()?;
+        matches!(ty.kind(), TypeKind::Named(held) if held.as_str() == name).then(|| ty.clone())
+    });
+    if let Some(known) = known {
+        return known;
+    }
+    let ty = PhpType::parse(name);
+    if matches!(ty.kind(), TypeKind::Named(held) if held.as_str() == name) {
+        NAMES.with(|table| {
+            let mut table = table.borrow_mut();
+            let table = table.get_or_insert_with(|| vec![None; SLOTS].into());
+            table[index] = Some(ty.clone());
+        });
+    }
+    ty
 }
 
 /// One memoised refinement: the class as linked, and the class every

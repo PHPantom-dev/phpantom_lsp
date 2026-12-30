@@ -471,7 +471,9 @@ impl PhpType {
         // and never see the entries the shape lists, so two shapes are
         // settled here, entry by entry.
         if let (Some(sub), Some(wider)) = (self.shape_parts(), supertype.shape_parts()) {
-            return Some(shape_is_subshape(&sub, &wider, &|a, b| a.is_subtype_of(b)));
+            return Some(super::memo::is_subshape(self, supertype, || {
+                shape_is_subshape(&sub, &wider, &|a, b| a.is_subtype_of(b))
+            }));
         }
 
         if let TypeKind::ArrayShape(entries, _) = self.kind()

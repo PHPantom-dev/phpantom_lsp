@@ -281,7 +281,90 @@ pub(in crate::type_engine) fn try_extract_member_exists_guard(
     }
 }
 
+/// The function `expr` calls by name under any parentheses and `!`, without
+/// its leading namespace separator.
+fn guarding_call<'b>(expr: &'b Expression<'b>) -> Option<&'b str> {
+    match expr {
+        Expression::Parenthesized(inner) => guarding_call(inner.expression),
+        Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
+            guarding_call(prefix.operand)
+        }
+        Expression::Call(Call::Function(call)) => match call.function {
+            Expression::Identifier(ident) => {
+                Some(bytes_to_str(ident.value()).trim_start_matches('\\'))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether [`try_extract_class_string_guard`] could answer for some subject
+/// of `expr`, read off the function it calls alone.
+pub(in crate::type_engine) fn may_guard_class_string(expr: &Expression<'_>) -> bool {
+    guarding_call(expr).is_some_and(|name| {
+        [
+            "is_a",
+            "class_exists",
+            "interface_exists",
+            "enum_exists",
+            "trait_exists",
+        ]
+        .iter()
+        .any(|guard| name.eq_ignore_ascii_case(guard))
+    })
+}
+
+/// Whether [`try_extract_member_exists_guard`] could answer for some subject
+/// of `expr`, read off the construct or function it names alone.
+pub(in crate::type_engine) fn may_guard_member(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::Parenthesized(inner) => may_guard_member(inner.expression),
+        Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
+            may_guard_member(prefix.operand)
+        }
+        Expression::Construct(Construct::Isset(isset)) => {
+            isset.values.iter().any(|value| fetches_property(value))
+        }
+        Expression::Construct(Construct::Empty(empty)) => fetches_property(empty.value),
+        _ => guarding_call(expr).is_some_and(|name| {
+            name.eq_ignore_ascii_case("property_exists")
+                || name.eq_ignore_ascii_case("method_exists")
+        }),
+    }
+}
+
+fn fetches_property(expr: &Expression<'_>) -> bool {
+    matches!(
+        expr,
+        Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
+    )
+}
+
 // ── in_array strict-mode narrowing ───────────────────────────────
+
+/// The `in_array()` call `expr` is, under at most one pair of parentheses.
+fn in_array_call<'b>(expr: &'b Expression<'b>) -> Option<&'b FunctionCall<'b>> {
+    let expr = match expr {
+        Expression::Parenthesized(inner) => inner.expression,
+        other => other,
+    };
+    let Expression::Call(Call::Function(call)) = expr else {
+        return None;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return None;
+    };
+    crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
+        .eq_ignore_ascii_case("in_array")
+        .then_some(call)
+}
+
+/// Whether `expr` is a call [`try_extract_in_array`] could read a needle and
+/// a haystack from.
+pub(in crate::type_engine) fn is_in_array_call(expr: &Expression<'_>) -> bool {
+    in_array_call(expr).is_some()
+}
 
 /// Extract the haystack expression from an
 /// `in_array($needle, $haystack, true)` call where the needle
@@ -298,21 +381,7 @@ pub(in crate::type_engine) fn try_extract_in_array<'b>(
     expr: &'b Expression<'b>,
     var_name: &str,
 ) -> Option<&'b Expression<'b>> {
-    let expr = match expr {
-        Expression::Parenthesized(inner) => inner.expression,
-        other => other,
-    };
-    let func_call = match expr {
-        Expression::Call(Call::Function(fc)) => fc,
-        _ => return None,
-    };
-    let name = match func_call.function {
-        Expression::Identifier(ident) => bytes_to_str(ident.value()),
-        _ => return None,
-    };
-    if !crate::util::strip_fqn_prefix(name).eq_ignore_ascii_case("in_array") {
-        return None;
-    }
+    let func_call = in_array_call(expr)?;
     let args: Vec<_> = func_call.argument_list.arguments.iter().collect();
     if args.len() < 3 {
         return None;

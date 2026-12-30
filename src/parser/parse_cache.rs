@@ -38,6 +38,10 @@ use std::sync::Arc;
 
 use mago_syntax::cst::Program;
 
+use super::method_bodies::MethodBodies;
+use crate::diagnostics::existence_guards::{ExistenceGuards, collect_existence_guards};
+use crate::diagnostics::use_statements::{UseStatementScan, scan_use_statements};
+
 /// How many files besides the pass's own one the cache keeps parsed.
 const MAX_CACHED_OTHER_FILES: usize = 4;
 
@@ -112,6 +116,16 @@ struct CachedFile {
     docblock_type_names: std::cell::OnceCell<crate::names::DocblockTypeNames>,
     /// The file's comments, collected from its trivia on first use.
     comments: std::cell::OnceCell<Vec<CommentSpan>>,
+    /// The file's `use` statements, scanned on first use.
+    use_statements: std::cell::OnceCell<Rc<[UseStatementScan]>>,
+    /// The existence checks the file makes, collected on first use.
+    existence_guards: std::cell::OnceCell<Rc<ExistenceGuards>>,
+    /// Whether the file may hold a `global` statement, scanned on first use.
+    global_statement: std::cell::OnceCell<bool>,
+    /// Where each line of the file starts, found on first use.
+    line_starts: std::cell::OnceCell<Vec<usize>>,
+    /// The bodies of the file's methods, collected on first use.
+    method_bodies: std::cell::OnceCell<MethodBodies>,
     /// Address and length of each borrowed copy of `content` a live
     /// [`ParseCacheGuard`] registered this file from.
     ///
@@ -137,6 +151,11 @@ impl CachedFile {
             fcc_assignments: std::cell::OnceCell::new(),
             docblock_type_names: std::cell::OnceCell::new(),
             comments: std::cell::OnceCell::new(),
+            use_statements: std::cell::OnceCell::new(),
+            existence_guards: std::cell::OnceCell::new(),
+            global_statement: std::cell::OnceCell::new(),
+            line_starts: std::cell::OnceCell::new(),
+            method_bodies: std::cell::OnceCell::new(),
             aliases: RefCell::new(Vec::new()),
             pins: std::cell::Cell::new(0),
         })
@@ -330,6 +349,16 @@ pub(crate) fn with_parsed_file_cache(
     }
     guard.alias_text(&file, text);
     guard
+}
+
+/// Where the text of the active pass's own file lies, which is what a walk
+/// of that file reads whoever starts it.  It stays there until the pass
+/// ends, unlike that of the other files the pass reads.
+pub(crate) fn own_file_address() -> Option<(usize, usize)> {
+    PARSE_CACHE.with(|cell| {
+        let cache = cell.borrow();
+        Some(text_address(&cache.as_ref()?.files.first()?.content))
+    })
 }
 
 fn text_address(content: &str) -> (usize, usize) {
@@ -538,6 +567,94 @@ pub(crate) fn with_fcc_assignments<T: Default>(
             ))
         }),
     }
+}
+
+/// The `use` statements of `content` (see [`scan_use_statements`]).
+///
+/// A file in the active parse cache is scanned once per pass, for every
+/// collector that leaves its import lines alone.
+pub(crate) fn use_statements(content: &str) -> Rc<[UseStatementScan]> {
+    match cached_file(content) {
+        Some(file) => Rc::clone(
+            file.use_statements
+                .get_or_init(|| scan_use_statements(&file.content).into()),
+        ),
+        None => scan_use_statements(content).into(),
+    }
+}
+
+/// The existence checks `content` makes (see [`collect_existence_guards`]),
+/// collected once per pass for a file in the active parse cache.
+pub(crate) fn existence_guards(content: &str) -> Rc<ExistenceGuards> {
+    match cached_file(content) {
+        Some(file) => Rc::clone(
+            file.existence_guards
+                .get_or_init(|| Rc::new(collect_existence_guards(&file.content))),
+        ),
+        None => Rc::new(collect_existence_guards(content)),
+    }
+}
+
+/// Whether `content` may hold a `global` statement, judged by its spelling:
+/// the word, then a variable.  Prose in a comment can still pass for one,
+/// but a mention of "the global size" does not.
+///
+/// Scanned once per pass for a file in the active parse cache.
+pub(crate) fn may_import_globals(content: &str) -> bool {
+    match cached_file(content) {
+        Some(file) => *file
+            .global_statement
+            .get_or_init(|| scan_global_statement(&file.content)),
+        None => scan_global_statement(content),
+    }
+}
+
+fn scan_global_statement(content: &str) -> bool {
+    const KEYWORD: &[u8] = b"global";
+    let bytes = content.as_bytes();
+    memchr::memmem::find_iter(bytes, KEYWORD).any(|at| {
+        let rest = &bytes[at + KEYWORD.len()..];
+        let next = rest.iter().position(|byte| !byte.is_ascii_whitespace());
+        // A comment may sit between the keyword and the variable.
+        next.is_some_and(|next| match rest[next] {
+            b'$' => next > 0,
+            b'/' | b'#' => true,
+            _ => false,
+        })
+    })
+}
+
+/// The zero-based line `offset` is on in `content`.
+///
+/// A file in the active parse cache answers from line starts found once
+/// per pass rather than counting the lines before `offset` every time.
+pub(crate) fn line_at_offset(content: &str, offset: usize) -> usize {
+    match cached_file(content) {
+        Some(file) => {
+            file.line_starts
+                .get_or_init(|| crate::text_position::line_starts(&file.content))
+                .partition_point(|&start| start <= offset)
+                - 1
+        }
+        None => crate::text_position::offset_to_position(content, offset).line as usize,
+    }
+}
+
+/// Whether `offset` is in the body of an instance method of `content` and
+/// outside every closure written there, where `$this` can only be the
+/// object the method was called on.
+///
+/// Only answered for a file in the active parse cache, where one walk of
+/// a body serves every offset in it.  `false` otherwise.
+pub(crate) fn in_method_outside_closures(content: &str, offset: u32) -> bool {
+    cached_file(content).is_some_and(|file| {
+        with_cached_file(file, "in_method_outside_closures", |file| {
+            let program = file.program();
+            file.method_bodies
+                .get_or_init(|| MethodBodies::collect(program))
+                .outside_closures(program, offset)
+        })
+    })
 }
 
 /// What kind of comment a [`CommentSpan`] is.
@@ -858,5 +975,31 @@ mod with_parsed_program_tests {
             reading_program,
             "the file being read keeps its parse"
         );
+    }
+}
+
+#[cfg(test)]
+mod global_statement_tests {
+    use super::may_import_globals;
+
+    #[test]
+    fn only_a_global_statement_imports_globals() {
+        for text in [
+            "global $x;",
+            "{global $x, $y;}",
+            "global\n    $x;",
+            "global /* db */ $x;",
+        ] {
+            assert!(may_import_globals(text), "{text}");
+        }
+        for text in [
+            "// the global size",
+            "$global = 1;",
+            "$globals[$x]",
+            "globals($x)",
+            "global",
+        ] {
+            assert!(!may_import_globals(text), "{text}");
+        }
     }
 }

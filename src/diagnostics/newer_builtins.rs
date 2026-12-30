@@ -12,6 +12,8 @@
 //! `function_exists()`, `class_exists()`, `method_exists()` or `defined()`
 //! naming it, or under a check of `PHP_VERSION_ID` and its siblings.
 
+use std::rc::Rc;
+
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
@@ -58,7 +60,7 @@ impl Backend {
         };
         let target = self.php_version();
         let _parse_guard = crate::parser::with_parse_cache(content);
-        let mut guards: Option<ExistenceGuards> = None;
+        let mut guards: Option<Rc<ExistenceGuards>> = None;
         let mut comments: Option<Vec<ByteRange>> = None;
 
         for span in &symbol_map.spans {

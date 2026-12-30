@@ -452,7 +452,7 @@ fn with_top_level_scope<'c>(
     stmts: &[&Statement<'_>],
     ctx: &VarResolutionCtx<'c>,
 ) -> Option<VarResolutionCtx<'c>> {
-    if ctx.top_level_scope.is_some() || !ctx.file.content.contains("global ") {
+    if ctx.top_level_scope.is_some() || !crate::parser::may_import_globals(ctx.file.content) {
         return None;
     }
     // Guard 1: prevent re-entrant top-level scope construction for the

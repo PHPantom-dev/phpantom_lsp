@@ -191,6 +191,8 @@ fn read_names(backend: &Backend, path: &Path) -> ReadNames {
 /// its top level reads from the including scope, but no less.
 fn scan_read_names(backend: &Backend, path: &Path) -> ReadNames {
     let content = backend.get_file_content_arc(&crate::util::path_to_uri(path))?;
+    // The walk that follows reads the same parse.
+    let _parse_guard = crate::parser::with_parse_cache_arc(Arc::clone(&content));
     crate::parser::with_parsed_program(&content, "include_reads", |program, content| {
         let statements = program.statements.as_slice();
         // What a nested include reads comes from this scope too.

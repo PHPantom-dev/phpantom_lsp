@@ -477,3 +477,22 @@ fn a_proof_both_paths_hold_is_kept_once_however_long_the_list() {
         .expect("the proofs survive");
     assert_eq!(joined.len(), 21);
 }
+
+/// Two scopes that hold the same types compare equal once a key only one of
+/// them had is dropped, whatever was known about how certain it was.
+#[test]
+fn an_offset_dropped_at_a_join_leaves_nothing_behind() {
+    let mut a = ScopeState::new();
+    a.set("$row", typed(PhpType::parse("array<string, int>")));
+    let mut b = a.clone();
+    let key = r#"$row["id"]"#;
+    b.set(key, typed(PhpType::int()));
+    b.set_native_bound(key, PhpType::mixed());
+    b.note_unproven_offset(key);
+
+    let before = a.clone();
+    a.merge_branch_rereading_one_sided_keys(&b);
+
+    assert!(a.get(key).is_empty());
+    assert!(a.walks_the_same_as(&before));
+}

@@ -556,6 +556,7 @@ pub(crate) struct BodyMemos {
     _closure_text: super::closure_returns::ClosureTextMemoGuard,
     _include: crate::type_engine::variable::forward_walk::IncludeMemoGuard,
     _form_request_rules: crate::laravel::RulesMemoGuard,
+    _types: crate::php_type::TypeMemoGuard,
 }
 
 /// Activate every request-scoped type-engine memo for the current
@@ -638,6 +639,7 @@ fn body_memos(scope: MemoScope) -> BodyMemos {
         _closure_text: super::closure_returns::with_closure_text_memo(scope),
         _include: crate::type_engine::variable::forward_walk::with_include_memo(scope),
         _form_request_rules: crate::laravel::with_rules_memo(scope),
+        _types: crate::php_type::with_type_memo(),
     }
 }
 

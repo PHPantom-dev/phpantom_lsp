@@ -9,8 +9,7 @@
 mod entries;
 mod resolved_members;
 
-use std::collections::{HashMap, HashSet};
-use std::hash::BuildHasherDefault;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -18,7 +17,6 @@ use parking_lot::RwLock;
 
 use crate::Backend;
 use crate::atom::{AtomMap, AtomSet, atom};
-use crate::php_type::FxHasher;
 use crate::symbol_map::{StringKeyKind, SymbolMap};
 
 pub(crate) use resolved_members::ResolvedMemberFile;
@@ -26,7 +24,7 @@ pub(crate) use resolved_members::ResolvedMemberFile;
 /// The maps of the reference index.  The whole workspace index publishes
 /// into them, and SipHash over the `Arc<str>` and key strings was a
 /// quarter of that serial merge; nothing here needs a DoS-resistant hash.
-pub(crate) type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
+pub(crate) use crate::php_type::FxMap;
 
 /// The pairs a file contributes to the index, each a distinct key and how
 /// many of the file's spans count as a reference to it (see

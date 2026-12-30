@@ -651,6 +651,10 @@ fn static_property_of_key(key: &str) -> Option<(&str, &str)> {
 /// Whether a scope key reads through a static property: `self::$x`,
 /// `Foo::$x->y`, `static::$x['k']`, or a call on one of those.
 fn is_static_property_key(key: &str) -> bool {
+    // Asked of every key a scope holds, most of which name a variable.
+    if key.starts_with('$') {
+        return false;
+    }
     key.split_once("::").is_some_and(|(class, rest)| {
         rest.starts_with('$')
             && !class.is_empty()

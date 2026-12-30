@@ -36,7 +36,7 @@ impl Backend {
         // uses a stub package's classes reaches for too. Caching only the
         // classes here would leave the first function lookup to parse the
         // whole file a second time.
-        let uri = self.parse_external_stub_globals(path)?;
+        let uri = self.parse_external_stub_globals(&stubs, path)?;
         let stub = self
             .shared_classes_for_uri(&uri)?
             .into_iter()
@@ -140,7 +140,7 @@ impl Backend {
         let (name, path) = candidates
             .iter()
             .find_map(|&name| stubs.functions.get_key_value(name))?;
-        let uri = self.parse_external_stub_globals(path)?;
+        let uri = self.parse_external_stub_globals(&stubs, path)?;
         let mut function = self.function_declared_by(name, &uri)?;
         if let Some(wordpress) = &stubs.wordpress {
             wordpress.apply(path, &mut function);
@@ -159,21 +159,16 @@ impl Backend {
         if !self.has_external_stubs() {
             return None;
         }
-        let (name, path) = {
-            let stubs = self.external_stubs.read();
-            candidates.iter().find_map(|&name| {
-                stubs
-                    .constants
-                    .get_key_value(name)
-                    .map(|(name, path)| (name.clone(), path.clone()))
-            })?
-        };
-        let uri = self.parse_external_stub_globals(&path)?;
+        let stubs = self.external_stubs();
+        let (name, path) = candidates
+            .iter()
+            .find_map(|&name| stubs.constants.get_key_value(name))?;
+        let uri = self.parse_external_stub_globals(&stubs, path)?;
         self.symbols
             .global_defines
             .read()
-            .get(&name)
-            .filter(|define| define.file_uri == uri)
+            .get(name)
+            .filter(|define| define.file_uri == *uri)
             .map(read)
     }
 
@@ -184,16 +179,20 @@ impl Backend {
     /// Claimed like any other lazy parse, so the workers of a diagnostic
     /// pass that all reach for built-ins at once parse each large stub
     /// file once rather than once per worker.
-    fn parse_external_stub_globals(&self, path: &std::path::Path) -> Option<String> {
-        let uri = crate::util::path_to_uri(path);
-        let parsed = || self.files.read().contains_key(&uri);
+    fn parse_external_stub_globals(
+        &self,
+        stubs: &ExternalStubIndex,
+        path: &std::path::Path,
+    ) -> Option<Arc<str>> {
+        let uri = stubs.uri_of(path);
+        let parsed = || self.files.read().contains_key(&*uri);
         if parsed() {
             return Some(uri);
         }
         let _guard = if self.parse_inflight.try_claim(&uri) {
             Some(InflightGuard {
                 inflight: &self.parse_inflight,
-                uri: uri.clone(),
+                uri: uri.to_string(),
             })
         } else {
             // The claim may be a class lookup's, which leaves the globals
@@ -204,6 +203,6 @@ impl Backend {
         if parsed() {
             return Some(uri);
         }
-        self.update_ast_from_path(path)
+        self.update_ast_from_path(path).map(Arc::from)
     }
 }

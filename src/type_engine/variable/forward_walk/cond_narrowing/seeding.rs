@@ -210,9 +210,7 @@ pub(crate) fn is_synthetic_key(key: &str) -> bool {
 /// the body and joined with what the body wrote, so it is the property's
 /// type after the loop.
 pub(crate) fn strip_loop_synthetic_keys(scope: &mut ScopeState, pre_loop: &ScopeState) {
-    scope
-        .locals
-        .retain_compound(|key| !is_synthetic_key(key) || pre_loop.locals.contains_key(key));
+    scope.retain_compound_keys(|key| !is_synthetic_key(key) || pre_loop.locals.contains_key(key));
     scope.assertions.retain_items(|c| {
         !is_synthetic_key(&c.subject) || pre_loop.locals.contains_key(&c.subject)
     });
@@ -234,7 +232,7 @@ pub(crate) fn retain_synthetic_keys_common_to_all(
     scope: &mut ScopeState,
     surviving: &[&ScopeState],
 ) {
-    scope.locals.retain_compound(|key| {
+    scope.retain_compound_keys(|key| {
         !is_synthetic_key(key) || surviving.iter().all(|s| s.locals.contains_key(key))
     });
 }

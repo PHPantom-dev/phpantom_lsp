@@ -98,6 +98,18 @@ impl PhpType {
         Some(answer)
     }
 
+    /// Whether one of the values `held` stands for is an entry of an array
+    /// this type holds, at any depth, or this type contains itself.  A bare
+    /// `array` is any array, so an entry that is one says nothing.
+    pub(crate) fn nests_value_of(&self, held: &PhpType) -> bool {
+        if self.contains_recursion() {
+            return true;
+        }
+        let mut held = alternatives(held);
+        held.retain(|ty| !ty.is_bare_array());
+        nests_one_of(self, false, &held)
+    }
+
     /// This type, what a value the body of a loop computes from itself holds
     /// when one pass of the body begins, with each value the body nests in
     /// itself folded into a type that contains itself, or `None` when it
@@ -237,6 +249,12 @@ struct Comparisons {
     /// The outermost open question the innermost one has relied on so far,
     /// by its depth, or `usize::MAX` for none.
     relied_on: usize,
+}
+
+/// Whether a question about recursive types is being answered, so that an
+/// answer given meanwhile may rest on assuming it holds.
+pub(super) fn is_comparing() -> bool {
+    COMPARISONS.with(|comparisons| comparisons.borrow().depth > 0)
 }
 
 enum Answer {
@@ -531,6 +549,24 @@ pub(super) fn nests(
     }
     children_nested(ty, nested)
         .is_some_and(|nested| ty.any_child(&mut |child| nests(child, nested, replace)))
+}
+
+/// Whether `ty` holds one of `held` below an array or another type that is
+/// not a union, or is one itself while it is `nested` below something.
+///
+/// The entries an unsealed shape lists are its own: `array{a: int, ...}`
+/// does not hold an `array{a: int}` inside itself.
+fn nests_one_of(ty: &PhpType, nested: bool, held: &[&PhpType]) -> bool {
+    if nested && held.contains(&ty) {
+        return true;
+    }
+    if let Some(unsealed) = ty.as_unsealed_shape() {
+        return nests_one_of(&unsealed.shape, nested, held)
+            || nests_one_of(&unsealed.key, true, held)
+            || nests_one_of(&unsealed.value, true, held);
+    }
+    children_nested(ty, nested)
+        .is_some_and(|nested| ty.any_child(&mut |child| nests_one_of(child, nested, held)))
 }
 
 /// [`replace_nested`] on a type it replaces something in.

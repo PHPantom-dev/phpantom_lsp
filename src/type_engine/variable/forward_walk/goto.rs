@@ -101,7 +101,8 @@ pub(crate) fn enter_label<'b>(
     };
     let pre_loop_scope = scope.clone();
     let assignments = loop_assignments(&body, std::iter::empty(), None, scope);
-    let loop_ctxs = LoopBodyCtxs::new(ctx, label.span().join(last.span()));
+    let span = label.span().join(last.span());
+    let loop_ctxs = LoopBodyCtxs::new(ctx, span, span);
     let marks = exit_frame_marks(ctx.flow);
     let _loop = GotoLoopGuard::push(ctx.flow, name);
     walk_loop_body_to_fixed_point(

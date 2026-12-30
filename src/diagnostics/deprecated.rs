@@ -17,7 +17,6 @@
 //! another method (or another branch of an `instanceof` check) from
 //! reusing this one's type.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::*;
@@ -25,6 +24,7 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::class_lookup::{ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::AccessedMember;
+use crate::php_type::FxMap;
 use crate::symbol_map::{CallbackOrigin, ClassRefContext, SymbolKind};
 use crate::type_engine::resolver::{ResolutionCtx, SubjectOutcome, resolve_subject_outcome};
 use crate::type_engine::variable::closure_resolution::private_member_owner_at;
@@ -76,7 +76,7 @@ impl Backend {
         // see the same type share a single resolution pass.  This turns
         // O(n * parse) into O(k * parse) where k is the number of
         // distinct subjects, not the number of member accesses.
-        let mut var_type_cache: HashMap<SubjectCacheKey, Option<Arc<ClassInfo>>> = HashMap::new();
+        let mut var_type_cache: FxMap<SubjectCacheKey, Option<Arc<ClassInfo>>> = FxMap::default();
 
         let symbol_map = &ctx.symbol_map;
         let file_resolved_names = &ctx.file.resolved_names;

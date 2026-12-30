@@ -209,7 +209,9 @@ impl Backend {
             if fqn.contains('.') || fqn == crate::laravel::CONFIGURED_DATE_CLASS_FQN {
                 return self.find_or_load_class(fqn);
             }
-            if let Some(cls) = self.find_or_load_class_typed(&PhpType::parse(fqn)) {
+            if let Some(cls) =
+                self.find_or_load_class_typed(&crate::class_loader_memo::parse_name(fqn))
+            {
                 return Some(cls);
             }
             if let Some(local) = crate::class_lookup::find_class_by_fqn(classes, fqn) {

@@ -505,10 +505,13 @@ pub(crate) fn process_foreach<'b>(
         ForeachBody::Statement(inner) => vec![*inner],
         ForeachBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
-    let assignments = loop_assignments(&body_stmts, std::iter::empty(), Some(foreach), scope);
+    let assignments = known_loop_assignments(ctx, foreach.span(), scope, || {
+        loop_assignments(&body_stmts, std::iter::empty(), Some(foreach), scope)
+    });
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
+        foreach.span(),
         match &foreach.body {
             ForeachBody::Statement(inner) => inner.span(),
             ForeachBody::ColonDelimited(body) => body.span(),

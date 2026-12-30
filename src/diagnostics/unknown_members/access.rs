@@ -5,21 +5,20 @@
 //! `static` / `parent`, or through a chain from them that leads back to
 //! the trait or to nothing known.
 
+use std::rc::Rc;
+
 use crate::class_lookup::find_class_at_offset;
 use crate::symbol_map::{DocblockMemberRef, MappedSource, PropertyUse, SymbolKind, SymbolSpan};
 use crate::types::{AccessKind, ClassInfo, ClassLikeKind};
 
 use super::super::existence_guards::ExistenceGuards;
-use super::super::helpers::{ByteRange, is_offset_in_ranges};
+use super::super::helpers::is_offset_in_ranges;
 
 /// The file-wide facts that decide which accesses are not checked.
 pub(super) struct AccessFilters<'a> {
     pub(super) source: MappedSource<'a>,
     pub(super) local_classes: &'a [std::sync::Arc<ClassInfo>],
-    pub(super) existence_guards: ExistenceGuards,
-    /// Member/array access inside `isset()` / `empty()` never triggers a
-    /// runtime error even when the accessed member doesn't exist.
-    pub(super) isset_empty_ranges: Vec<ByteRange>,
+    pub(super) existence_guards: Rc<ExistenceGuards>,
     /// Where the method names of the array callables known to be called
     /// start, in order: the listeners of a Yii events file.
     pub(super) called_array_callables: Vec<u32>,
@@ -148,7 +147,7 @@ impl<'a> MemberAccessSite<'a> {
         // ── Skip accesses inside isset()/empty() ──────────────────
         // `isset($x->prop)` and `empty($x->prop)` never error or warn
         // even when `prop` doesn't exist — that is their purpose.
-        if is_offset_in_ranges(span.start, &filters.isset_empty_ranges) {
+        if is_offset_in_ranges(span.start, &filters.existence_guards.isset_empty_ranges) {
             return None;
         }
 

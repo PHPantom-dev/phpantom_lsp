@@ -58,11 +58,20 @@ pub(crate) fn dep_key(name: &str) -> Atom {
 /// Note that `name` was consulted, if this thread is recording.
 #[inline]
 pub(crate) fn record(name: &str) {
+    record_with(|| Some(name));
+}
+
+/// [`record`] for a name that takes work to find, which `name` only does
+/// when this thread is recording.
+#[inline]
+pub(crate) fn record_with<'a>(name: impl FnOnce() -> Option<&'a str>) {
     CONSULTED.with(|cell| {
         let Ok(mut recording) = cell.try_borrow_mut() else {
             return;
         };
-        if let Some(consulted) = recording.as_mut() {
+        if let Some(consulted) = recording.as_mut()
+            && let Some(name) = name()
+        {
             consulted.insert(dep_key(name));
         }
     });

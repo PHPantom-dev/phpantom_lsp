@@ -39,6 +39,7 @@ mod literal;
 #[cfg(feature = "laravel")]
 pub(crate) use literal::is_php_numeric_string;
 mod loop_nesting;
+mod memo;
 mod normalize;
 mod parse;
 mod predicates;
@@ -54,9 +55,10 @@ mod truthiness;
 pub(crate) use disjoint::{values_apart, values_disjoint};
 #[cfg(any(test, feature = "mem-audit"))]
 pub(crate) use intern::interned_len;
-pub(crate) use intern::{FxHasher, PassThroughHasher};
+pub(crate) use intern::{FxHasher, FxMap, PassThroughHasher};
 pub(crate) use keywords::*;
 pub use literal::LiteralValue;
+pub(crate) use memo::{TypeMemoGuard, with_type_memo};
 pub(crate) use normalize::*;
 pub(crate) use parse::*;
 pub(crate) use recursive::Folding;

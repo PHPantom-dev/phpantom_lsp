@@ -15,7 +15,7 @@ use std::sync::{Arc, Weak};
 use parking_lot::RwLock;
 
 use crate::atom::Atom;
-use crate::php_type::PhpType;
+use crate::php_type::{FxMap, PhpType};
 use crate::types::{ClassInfo, MethodInfo, PropertyInfo};
 use crate::virtual_members::member_pool::MemberPool;
 
@@ -53,7 +53,7 @@ pub type ResolvedClassCacheKey = (Atom, Vec<String>);
 #[derive(Default)]
 pub struct ResolvedCacheInner {
     /// Resolved classes keyed by FQN + concrete generic args.
-    map: HashMap<ResolvedClassCacheKey, Arc<ClassInfo>>,
+    map: FxMap<ResolvedClassCacheKey, Arc<ClassInfo>>,
     /// FQN → all cache keys (generic-arg variants) stored under it.
     fqn_keys: HashMap<String, HashSet<ResolvedClassCacheKey>>,
     /// Dependency string → cache keys whose class directly depends on it.
@@ -103,7 +103,7 @@ pub struct ResolvedCacheInner {
     /// of the same not-yet-cached key waits for the one true
     /// computation instead of racing it. See
     /// [`claim_pending`](Self::claim_pending).
-    pending: HashMap<ResolvedClassCacheKey, std::thread::ThreadId>,
+    pending: FxMap<ResolvedClassCacheKey, std::thread::ThreadId>,
     /// The claim each blocked thread is waiting on.  Together with
     /// [`pending`](Self::pending) this forms the wait-for graph that
     /// [`claim_pending`](Self::claim_pending) keeps acyclic: a thread
@@ -338,7 +338,7 @@ impl ResolvedCacheInner {
     pub(crate) fn audit_maps(
         &self,
     ) -> (
-        &HashMap<ResolvedClassCacheKey, Arc<ClassInfo>>,
+        &FxMap<ResolvedClassCacheKey, Arc<ClassInfo>>,
         &HashMap<String, HashSet<ResolvedClassCacheKey>>,
         &HashMap<String, HashSet<ResolvedClassCacheKey>>,
         usize,

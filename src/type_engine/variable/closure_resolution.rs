@@ -107,6 +107,9 @@ use crate::types::{
 /// has one.  `Some` with no entries says there is no `$this` at the cursor;
 /// `None` leaves it to the enclosing class.
 pub(crate) fn find_closure_this_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+    if crate::parser::in_method_outside_closures(ctx.file.content, ctx.cursor_offset) {
+        return None;
+    }
     let _guard = ClosureThisGuard::enter(ctx)?;
 
     with_parsed_program(ctx.file.content, "find_closure_this_types", |program, _| {
@@ -138,6 +141,9 @@ pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<Re
     // already the bound object, and a variable may not be captured.
     if let Some(bound) = ctx.bound_scope {
         return Some(bound.to_vec());
+    }
+    if crate::parser::in_method_outside_closures(ctx.file.content, ctx.cursor_offset) {
+        return None;
     }
     let _guard = ClosureThisGuard::enter(ctx)?;
 

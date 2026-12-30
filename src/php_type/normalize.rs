@@ -1645,22 +1645,23 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
 /// most pairs differ in the one key they hold.
 pub(crate) fn keys_rule_out_nesting(narrower: &[ShapeEntry], wider: &[ShapeEntry]) -> bool {
     const MAX_ENTRIES: usize = 8;
-    let plain = |entries: &[ShapeEntry]| {
-        entries.len() <= MAX_ENTRIES
-            && entries
-                .iter()
-                .all(|entry| entry.key.as_deref().is_some_and(is_plain_named_key))
-    };
-    if !plain(narrower) || !plain(wider) {
+    if narrower.len() > MAX_ENTRIES || wider.len() > MAX_ENTRIES {
         return false;
     }
     let lists = |entries: &[ShapeEntry], key: &Option<String>| {
         entries.iter().any(|entry| entry.key == *key)
     };
-    narrower.iter().any(|entry| !lists(wider, &entry.key))
+    let ruled_out = narrower.iter().any(|entry| !lists(wider, &entry.key))
         || wider
             .iter()
-            .any(|entry| !entry.optional && !lists(narrower, &entry.key))
+            .any(|entry| !entry.optional && !lists(narrower, &entry.key));
+    // Reading every key costs more than comparing the first few, so whether
+    // the comparison says anything is only asked once it has.
+    ruled_out
+        && narrower
+            .iter()
+            .chain(wider)
+            .all(|entry| entry.key.as_deref().is_some_and(is_plain_named_key))
 }
 
 /// Whether a shape key written as `key` is the string it spells: neither an
@@ -1700,7 +1701,7 @@ fn plain_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
 /// comparing every pair of them. Built only for a union long enough for
 /// that to add up.
 pub(super) struct ShapeKeyIndex<'a> {
-    by_key: HashMap<&'a str, Vec<usize>>,
+    by_key: FxMap<&'a str, Vec<usize>>,
     /// The members that are not plain shapes.
     others: Vec<usize>,
     built: bool,
@@ -1711,7 +1712,7 @@ impl<'a> ShapeKeyIndex<'a> {
 
     pub(super) fn new(members: &'a [PhpType]) -> Self {
         let mut index = ShapeKeyIndex {
-            by_key: HashMap::new(),
+            by_key: FxMap::default(),
             others: Vec::new(),
             built: members.len() >= Self::FROM_LEN,
         };

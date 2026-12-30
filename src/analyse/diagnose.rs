@@ -6,6 +6,7 @@
 //! PSR-4 loading would, and none of them serialise on each other.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(debug_assertions)]
 use std::time::Duration;
@@ -15,7 +16,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::diagnostics::ignore_rules::CompiledIgnoreRule;
-use crate::parser::with_parse_cache;
+use crate::parser::with_parse_cache_arc;
 use crate::type_engine::resolver::LendsLoaders;
 use crate::virtual_members::with_active_resolved_class_cache;
 
@@ -109,15 +110,22 @@ pub(super) fn collect_diagnostics(pass: DiagnosticPass<'_>) -> Vec<(String, Vec<
                         // A Blade template is analysed as the virtual PHP it
                         // lowers to, which `update_ast` produced in Phase 1;
                         // every other file is analysed as itself.
-                        let analysable = backend.analysable_content_or(uri, original_content);
-                        let content: &str = &analysable;
+                        //
+                        // Held by the parse cache as this very allocation:
+                        // a walk that reaches the file through the cache
+                        // shares what the pass worked out only when both
+                        // read the same copy of the text.
+                        let text = backend
+                            .template_virtual_php_arc(uri)
+                            .unwrap_or_else(|| Arc::new(original_content.clone()));
+                        let content: &str = &text;
 
                         // Activate ONE parse cache for the entire file so
                         // all collectors share the same parsed AST.  Each
                         // collector's own `with_parse_cache` call becomes
                         // a no-op (nested guard).
                         let _project_guard = backend.enter_project_scope(uri);
-                        let _parse_guard = with_parse_cache(content);
+                        let _parse_guard = with_parse_cache_arc(Arc::clone(&text));
                         let _cache_guard =
                             with_active_resolved_class_cache(&backend.resolved_class_cache);
                         let _chain_guard =

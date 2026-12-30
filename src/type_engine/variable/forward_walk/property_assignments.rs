@@ -176,7 +176,7 @@ pub(crate) fn join_assigned_to_inferred(
 /// Only an ordinary property is read: one that is declared, holds no
 /// hooks, and is not reached through `__set`.  A private property is only
 /// written by the class that declares it.
-fn assigned_property_classes(
+pub(super) fn assigned_property_classes(
     backend: &Backend,
     owner: &ClassInfo,
     prop_name: &str,
@@ -302,6 +302,9 @@ pub(crate) struct Solver {
     gained: bool,
     /// Whether a property was left unread for being too many classes away.
     cut: bool,
+    /// Whether what a property is assigned changed after a walk read it,
+    /// a new class or not.
+    changed: bool,
     /// Changes whenever what a walk can see may have, and is unique to this
     /// solver.
     state: u64,
@@ -342,6 +345,7 @@ impl Solver {
             walking: 0,
             gained: false,
             cut: false,
+            changed: false,
             state: next_state(),
         };
         let class = solver.add(class, 0);
@@ -421,6 +425,7 @@ impl Solver {
             return false;
         }
         self.cut = false;
+        self.changed = false;
         self.state = next_state();
         for class in &mut self.classes {
             class.walked.clear();
@@ -452,6 +457,7 @@ impl Solver {
                     self.gained |= reading.names.insert(name) && reading.read;
                 }
             }
+            self.changed |= reading.read && !same_types(&reading.classes, &classes);
             reading.classes = classes;
         }
     }
@@ -504,6 +510,7 @@ struct Source {
 
 /// What `prop` of `class` is assigned, worked out by a [`Solver`].
 fn solve(backend: &Backend, class: &Arc<ClassInfo>, prop: Atom) -> Vec<ResolvedType> {
+    let own_text = crate::parser::own_file_address();
     SOLVER.set(Some(Solver::new(class, prop)));
     // Before the memos below, which hold what was found in these texts by
     // their address.
@@ -530,7 +537,23 @@ fn solve(backend: &Backend, class: &Arc<ClassInfo>, prop: Atom) -> Vec<ResolvedT
         }
         Solver::with(|solver| solver.classes[index].pending = false);
     }
+    // Every property the last walks read held what it was found to hold in
+    // the end, so they saw what a walk made from here on sees. The methods
+    // that assign a property are often the longest there are, and the pass
+    // walks those of its own file again for their diagnostics. Only that
+    // file's text is sure to outlive the memos the loops go into.
+    let reusable = match (
+        own_text,
+        Solver::with(|solver| solver.cut || solver.changed),
+    ) {
+        (Some(text), Some(false)) => settled_loops_of(
+            text,
+            crate::type_engine::call_resolution::body_inference_context(),
+        ),
+        _ => Vec::new(),
+    };
     drop(memos);
+    offer_settled_loops(reusable);
     SOLVER
         .take()
         .map(|solver| solver.finish(prop))

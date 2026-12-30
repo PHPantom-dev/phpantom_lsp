@@ -33,7 +33,7 @@ use mago_syntax::cst::*;
 use mago_syntax::walker::Walker;
 
 use crate::Backend;
-use crate::atom::{Atom, atom, atom_bytes, bytes_to_str};
+use crate::atom::{Atom, AtomMap, atom, atom_bytes, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::scope_collector::ScopeBody;
 use crate::type_engine::BoundedInference::ObjectCalls;
@@ -1294,6 +1294,9 @@ pub(crate) struct StaticWriteMemo {
     hands_out: HashMap<Atom, Option<bool>>,
     /// The packages whose code can reach a package, by its name.
     packages: HashMap<Atom, Rc<HashSet<Atom>>>,
+    /// Whose code each file asked about is, by URI: telling compares its
+    /// path with where every installed package lies.
+    origins: AtomMap<CodeOrigin>,
 }
 
 /// The body of a callee, its names resolved.
@@ -1317,6 +1320,16 @@ enum CodeOrigin {
 
 impl CodeOrigin {
     fn of(backend: &Backend, uri: &str) -> Self {
+        let key = atom(uri);
+        if let Some(known) = memo(|m| m.origins.get(&key).copied()).flatten() {
+            return known;
+        }
+        let origin = Self::look_up(backend, uri);
+        memo(|m| m.origins.insert(key, origin));
+        origin
+    }
+
+    fn look_up(backend: &Backend, uri: &str) -> Self {
         let in_package =
             backend.is_installed_package_uri(uri, &backend.workspace.vendor_uri_prefixes.lock());
         if in_package {

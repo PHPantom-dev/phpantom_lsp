@@ -174,7 +174,7 @@ fn invoke_closure_literal_held_by(
                 }
                 let name = bytes_to_str(use_var.variable.name);
                 closure_scope.locals.remove(&atom(name));
-                closure_scope.locals.retain_compound(|key| {
+                closure_scope.retain_compound_keys(|key| {
                     !crate::type_engine::type_ops::condition_facts::key_reads_variable(
                         key.as_str(),
                         name,

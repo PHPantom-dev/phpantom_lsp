@@ -8,7 +8,7 @@ use super::proofs::{
 };
 use super::*;
 use crate::php_type::ShapeEntry;
-use crate::type_engine::variable::forward_walk::is_synthetic_key;
+use crate::type_engine::variable::forward_walk::{UsedVariables, is_synthetic_key};
 
 impl ScopeState {
     /// Whether two scopes say the same thing about every name they hold.
@@ -91,14 +91,23 @@ impl ScopeState {
             && self.agrees_with(other, covered_resolved_types, true)
     }
 
-    /// Whether a local holds a type that contains itself which it did not
-    /// hold in `before`.
-    pub(crate) fn folds_more_than(&self, before: &ScopeState) -> bool {
+    /// Whether a local `used` accepts holds what it held in `before` inside
+    /// an array, or a type that contains itself, which it did not hold then.
+    pub(crate) fn nests_values_of(
+        &self,
+        before: &ScopeState,
+        used: impl Fn(&Atom) -> bool,
+    ) -> bool {
         before
             .locals
-            .diff(&self.locals, |_, _, now| {
+            .diff(&self.locals, |key, before, now| {
                 let mut types = now.into_iter().flatten();
-                if types.any(|rt| rt.type_string.contains_recursion()) {
+                let held = before.map(|types| ResolvedType::types_joined(types));
+                let nests = |ty: &PhpType| match &held {
+                    Some(held) => ty.nests_value_of(held),
+                    None => ty.contains_recursion(),
+                };
+                if types.any(|rt| nests(&rt.type_string)) && used(key) {
                     ControlFlow::Break(())
                 } else {
                     ControlFlow::Continue(())
@@ -109,11 +118,12 @@ impl ScopeState {
 
     /// Whether every state `self` describes is one `other` does too, so
     /// that a loop entered from `other` passes through everything it does
-    /// when entered from `self`.
+    /// when entered from `self`.  What a variable the loop does not `use`
+    /// holds makes no difference to it.
     ///
-    /// Stricter than it has to be: whatever is not a type has to be the
+    /// Stricter than it has to be: most of what is not a type has to be the
     /// same in both.
-    pub(crate) fn starts_within(&self, other: &ScopeState) -> bool {
+    pub(crate) fn starts_within(&self, other: &ScopeState, uses: &UsedVariables) -> bool {
         if self.unreachable != other.unreachable
             || self.rebound_this != other.rebound_this
             || self.without_this != other.without_this
@@ -126,16 +136,23 @@ impl ScopeState {
             || self.preg_outcomes != other.preg_outcomes
             || self.closure_captures != other.closure_captures
             || self.closure_literals != other.closure_literals
-            || self.key_facts != other.key_facts
+            || !facts_within(self.key_facts.as_deref(), other.key_facts.as_deref())
             || self.ref_links != other.ref_links
             || self.object_aliases != other.object_aliases
         {
             return false;
         }
+        let unused = |key: &Atom| !self.may_use(uses, key);
         let may_be_missing = other.locals.maybe_undefined();
         self.locals
             .diff(&other.locals, |key, before, now| {
                 let grew = match (before, now) {
+                    // What the loop makes of a literal can spell it out in
+                    // turn (`$rows["row $i"]`), and stays one key of its own
+                    // once the value could be any.
+                    (Some(before), Some(now)) if spells_out_values(before) => {
+                        same_resolved_types(before, now)
+                    }
                     (Some(before), Some(now)) => grew_into(before, now),
                     // A variable the loop could not read before.
                     (None, Some(_)) => may_be_missing.contains_key(key),
@@ -143,7 +160,7 @@ impl ScopeState {
                     (Some(_), None) => is_synthetic_key(key),
                     (None, None) => true,
                 };
-                if grew {
+                if grew || unused(key) {
                     ControlFlow::Continue(())
                 } else {
                     ControlFlow::Break(())
@@ -154,8 +171,19 @@ impl ScopeState {
                 .locals
                 .maybe_undefined()
                 .keys()
-                .all(|key| may_be_missing.contains_key(key))
+                .all(|key| may_be_missing.contains_key(key) || unused(key))
             && implied_narrowings_within(self, other, grew_into)
+    }
+
+    /// Whether code that uses the variables `uses` may read or write `key`
+    /// when it runs from here.  A write through a reference, an alias or a
+    /// closure reaches a variable the code does not name.
+    pub(crate) fn may_use(&self, uses: &UsedVariables, key: &Atom) -> bool {
+        self.ref_links.is_some()
+            || self.object_aliases.is_some()
+            || !self.closure_captures.is_empty()
+            || !self.closure_literals.is_empty()
+            || uses.may_use(key)
     }
 
     /// The keys whose entries the two scopes do not share: written on
@@ -423,7 +451,7 @@ impl ScopeState {
             if crate::type_engine::type_ops::condition_facts::is_call_key(key) {
                 self.remove(key.as_str());
             } else {
-                self.locals.remove(key);
+                self.forget_compound_key(key);
             }
         }
     }
@@ -722,6 +750,39 @@ fn bounds_within(before: &AtomTrie<PhpType>, now: &AtomTrie<PhpType>) -> bool {
             _ => ControlFlow::Break(()),
         })
         .is_continue()
+}
+
+/// Whether everything `now` knows about which keys arrays hold was known
+/// `before` too.
+fn facts_within(before: Option<&KeyFacts>, now: Option<&KeyFacts>) -> bool {
+    let Some(now) = now else { return true };
+    let Some(before) = before else {
+        return now.is_empty();
+    };
+    now.existing_keys
+        .iter()
+        .all(|fact| before.existing_keys.contains(fact))
+        && now
+            .key_set_aliases
+            .iter()
+            .all(|alias| before.key_set_aliases.contains(alias))
+        && now
+            .built_entries
+            .iter()
+            .all(|entry| before.built_entries.contains(entry))
+}
+
+/// Whether `types` are literals alone, `null` and booleans aside.
+fn spells_out_values(types: &[ResolvedType]) -> bool {
+    let mut literals = false;
+    types
+        .iter()
+        .flat_map(|rt| rt.type_string.union_members())
+        .all(|ty| {
+            literals |= ty.as_literal().is_some();
+            ty.as_literal().is_some() || ty.is_null() || ty.is_bool()
+        })
+        && literals
 }
 
 /// Whether every value `before` holds is one `now` holds, and whatever is

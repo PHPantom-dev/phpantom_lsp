@@ -1,7 +1,6 @@
 //! Reading and joining array and object shapes.
 
 use super::runtime_join::is_runtime_value_subtype;
-use std::collections::HashMap;
 
 use super::*;
 
@@ -741,10 +740,13 @@ pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
 /// Shapes that already outnumber the values the limit allows are not
 /// compared pair by pair first.
 fn join_bounded_shape_union(members: &mut Vec<PhpType>, groups: Option<&[usize]>, fold: ShapeFold) {
-    if !super::normalize::shapes_outnumber_join_limit(members) {
-        reduce_shape_union_in_groups(members, groups, fold);
-    }
-    super::normalize::generalize_oversized_shapes(members);
+    *members = super::memo::joined_shapes(std::mem::take(members), groups, fold, |mut members| {
+        if !super::normalize::shapes_outnumber_join_limit(&members) {
+            reduce_shape_union_in_groups(&mut members, groups, fold);
+        }
+        super::normalize::generalize_oversized_shapes(&mut members);
+        members
+    });
 }
 
 /// [`join_bounded_shape_union`] of the shapes a write leaves; see
@@ -765,8 +767,8 @@ const LARGE_UNION_KEYS: usize = 63;
 
 /// Where the shapes of a union come from, which decides how much telling
 /// them apart is worth.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ShapeFold {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum ShapeFold {
     /// The alternatives one value may take. The fold may not pair values
     /// that neither shape paired.
     Declared,
@@ -819,7 +821,7 @@ fn reduce_shape_union_in_groups(
     // visited in the order PHPStan visits them: by the first shape of the
     // pair, in the order it first shares a key, then by the second.
     let mut holders: Vec<Vec<usize>> = Vec::new();
-    let mut holders_of: HashMap<&str, usize> = HashMap::new();
+    let mut holders_of: FxMap<&str, usize> = FxMap::default();
     for (index, (_, keys)) in shapes.iter().enumerate() {
         for key in keys {
             let slot = *holders_of.entry(key.as_str()).or_insert_with(|| {
@@ -833,8 +835,8 @@ fn reduce_shape_union_in_groups(
         groups.is_some_and(|groups| groups[shapes[first].0] == groups[shapes[second].0])
     };
     let mut pairs: Vec<(usize, Vec<(usize, usize)>)> = Vec::new();
-    let mut pairs_of: HashMap<usize, usize> = HashMap::new();
-    let mut pair_at: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    let mut pairs_of: FxMap<usize, usize> = FxMap::default();
+    let mut pair_at: FxMap<(usize, usize), (usize, usize)> = FxMap::default();
     for holding in &holders {
         for (position, &first) in holding.iter().enumerate() {
             for &second in &holding[position + 1..] {

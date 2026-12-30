@@ -136,10 +136,15 @@ pub(crate) fn apply_in_array_narrowing<'b>(
     ctx: &ForwardWalkCtx<'_>,
     inverted: bool,
 ) {
-    let scope_resolver = scope.snapshot_resolver();
-
     // Unwrap parentheses and detect negation.
     let (inner, negated) = condition_facts::unwrap_condition_negation(condition);
+
+    // Most conditions make no such call, so the keys are only looked up for
+    // one that does.
+    if !condition_facts::is_in_array_call(inner) {
+        return;
+    }
+    let scope_resolver = scope.snapshot_resolver();
 
     // Check every variable the condition names as the potential needle.
     let var_names = scope_keys_named_by(condition, scope);

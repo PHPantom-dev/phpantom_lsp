@@ -21,38 +21,41 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1252. Large functions analyse slower than in 1.1.0
+### B1252. Deeply nested loops analyse slower than in 1.1.0
 
-**Impact: High · Complexity: High**
+**Impact: Medium · Complexity: High**
 
 Instructions executed by an optimized build (callgrind, so other load on the
-machine does not matter), one file at a time and PHPStan's `src/` as a whole:
+machine does not matter), analysing one WordPress file from the root of the
+project:
 
 | Analysed | 1.1.0 | Now |
 | --- | ---: | ---: |
-| `wp-includes/ID3/module.audio-video.matroska.php` (WordPress) | 2.0 G | 7.8 G |
-| `wp-admin/includes/class-pclzip.php` (WordPress) | 6.3 G | 7.8 G |
-| PHPStan's `src/` | 33.0 G | 42.3 G |
+| `wp-includes/ID3/module.audio-video.matroska.php` | 2.2 G | 2.5 G |
 
-- **Matroska** nests `while` and `switch` six deep. A nested loop entered
-  with more than it was last entered with starts from what it settled on
-  then, which leaves about 1,500 loop visits where 1.1.0 made 351. The loops
-  still settle several times over because the method is walked in three
-  contexts that share nothing (for what it assigns to a property, for its
-  out-parameter, and for its own diagnostics), each with its own inference
-  budget. Within a walk, `join_implied_narrowings` takes 13% and reading an
-  unknown key of a large shape, which joins all its values anew each time
-  (`index_segment`), 9%. `__LINE__` counts lines from the start of the file on
-  every read, 2.5%.
-- **Pclzip** spends its time inferring return types and by-reference
-  parameters of methods that declare none, once per set of argument types.
-- **PHPStan** has no single cause. The scope walk of the function bodies
-  grew by about half, spread over many small steps. The largest that stand
-  alone, as shares of the whole run: loading classes by name (10%, of which a
-  third is reading the class again in `resolve_class_fully_inner`), looking
-  for what binds `$this` in a closure from the top of the file
-  (`find_closure_this_types`, 2.5%), and reading what a call writes to static
-  properties (`forget_static_properties_after_impure_call`, 1%).
+About 1 G of either is finding the project's files. The walk of the file's
+code is most of the rest: 0.9 G in 1.1.0, 1.5 G now.
+
+`parseEBML()` there nests `while` and `switch` six deep. The method is walked
+for what it assigns to a property, for its out-parameter, and for its own
+diagnostics. The first of those walks settles the loops and the others start
+from its answer, so what is left is mostly the price of that one walk. A loop
+entered with more than it was last entered with starts from what it settled on
+then, which nearly always takes one walk of its body.
+
+A nested loop goes on from where its last walk left it, so it settles along
+with the loops around it, and each loop's body is walked 8 to 10 times in all.
+The largest steps are now joining the scopes of two branches (17% of the run,
+nearly half of it in `join_implied_narrowings`), writing array elements
+(`apply_array_write`, 9%), and giving the property paths and calls a condition
+names a type (`seed_property_keys_into_scope`, 6%).
+
+Lists nested one per loop are a separate cost. Past about eight levels the time
+still multiplies with each level, since the types themselves keep growing until
+they fold into a recursive one, and going on from the last walk joins those
+large types more often than starting over did: a synthetic nest of ten or
+twelve `while` loops, each filling its own list, takes 10-25% more instructions
+than when every pass started over, while up to six levels takes less.
 
 ## Type comparison
 

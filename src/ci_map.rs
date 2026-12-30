@@ -13,9 +13,11 @@
 //! case-sensitive in PHP.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::collections::HashSet;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasherDefault;
+
+use crate::php_type::{FxHasher, FxMap};
 
 /// ASCII-lowercase a key, borrowing when it is already lowercase.
 ///
@@ -57,13 +59,13 @@ pub(crate) fn contains_folded(s: &str, needle_lower: &str) -> bool {
 /// the existing entry untouched.
 #[derive(Debug, Clone, Default)]
 pub struct CiMap<V> {
-    inner: HashMap<String, (String, V)>,
+    inner: FxMap<String, (String, V)>,
 }
 
 impl<V> CiMap<V> {
     pub fn new() -> Self {
         Self {
-            inner: HashMap::new(),
+            inner: FxMap::default(),
         }
     }
 
@@ -215,7 +217,7 @@ impl<K: Into<String>, V, S> From<HashMap<K, V, S>> for CiMap<V> {
 /// cache).
 #[derive(Debug, Clone, Default)]
 pub struct CiSet {
-    inner: HashSet<String>,
+    inner: HashSet<String, BuildHasherDefault<FxHasher>>,
 }
 
 impl CiSet {
@@ -237,7 +239,7 @@ impl CiSet {
 
     pub fn new() -> Self {
         Self {
-            inner: HashSet::new(),
+            inner: HashSet::default(),
         }
     }
 

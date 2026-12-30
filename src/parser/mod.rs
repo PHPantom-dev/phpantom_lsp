@@ -51,6 +51,7 @@ mod functions;
 mod held_declarations;
 mod index_update;
 mod initializers;
+mod method_bodies;
 #[cfg(feature = "tempest")]
 pub(crate) use initializers::skip_heredoc;
 pub(crate) use initializers::{expand_class_file_constants, qualify_unqualified_constant_names};

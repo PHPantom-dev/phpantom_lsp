@@ -81,19 +81,18 @@ pub(crate) mod access;
 mod chains;
 mod member_check;
 
-use std::collections::HashMap;
-
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::class_lookup::ResolvedClassLoader;
 use crate::parser::with_parse_cache;
+use crate::php_type::FxMap;
 use crate::resolution::FileLoaders;
 use crate::type_engine::resolver::{
     SubjectOutcome, resolve_subject_outcome, with_chain_resolution_cache,
 };
 
-use super::existence_guards::{compute_existence_guards, compute_isset_empty_argument_ranges};
+use super::existence_guards::compute_existence_guards;
 use super::helpers::{FileDiagnosticContext, make_diagnostic};
 use super::subject_cache::SubjectCacheKey;
 use super::unresolved_member_access::UNRESOLVED_MEMBER_ACCESS_CODE;
@@ -140,7 +139,7 @@ enum MemberCheckResult {
 }
 
 /// Per-pass cache mapping subject keys to their resolution outcomes.
-type SubjectCache = HashMap<SubjectCacheKey, SubjectOutcome>;
+type SubjectCache = FxMap<SubjectCacheKey, SubjectOutcome>;
 
 /// What one unknown-member pass over a file reads for every access.
 pub(crate) struct UnknownMemberPass<'a> {
@@ -211,7 +210,6 @@ impl Backend {
             source,
             local_classes: &ctx.file.classes,
             existence_guards: compute_existence_guards(content),
-            isset_empty_ranges: compute_isset_empty_argument_ranges(content),
             called_array_callables: self.yii_listener_method_offsets(uri, content),
             drupal: &ctx.symbol_map.drupal,
         };
@@ -228,7 +226,7 @@ impl Backend {
         // ── Chain resolution cache for this diagnostic pass ─────────────
         let _chain_guard = with_chain_resolution_cache();
 
-        let mut subject_cache: SubjectCache = HashMap::new();
+        let mut subject_cache: SubjectCache = FxMap::default();
         let mut broken_chains = BrokenChains::default();
 
         // ── Walk every symbol span ──────────────────────────────────────

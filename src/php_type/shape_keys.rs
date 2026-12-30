@@ -2,7 +2,6 @@
 //! under.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 use super::*;
 
@@ -108,8 +107,10 @@ pub(crate) fn class_constant_key(key: &str) -> Option<(&str, &str)> {
 /// `Foo::class` names.  The member may carry `*` wildcards, which a shape
 /// key never does.
 pub(crate) fn class_member_reference(text: &str) -> Option<(&str, &str)> {
-    let (class, member) = text.rsplit_once("::")?;
-    class_member_reference_parts(class, member)
+    // Asked of every named type, nearly none of which hold a `:`.
+    let member_at = memchr::memrchr(b':', text.as_bytes())? + 1;
+    let class = text[..member_at].strip_suffix("::")?;
+    class_member_reference_parts(class, &text[member_at..])
 }
 
 /// The bound class and the member of a `static::NAME` reference bound over
@@ -274,7 +275,7 @@ pub(crate) fn keys_keep_order(
 /// the first time the guess misses.
 pub(crate) struct KeyPositions<'a> {
     keys: &'a [Cow<'a, str>],
-    by_key: std::cell::OnceCell<HashMap<&'a str, usize>>,
+    by_key: std::cell::OnceCell<FxMap<&'a str, usize>>,
 }
 
 impl<'a> KeyPositions<'a> {

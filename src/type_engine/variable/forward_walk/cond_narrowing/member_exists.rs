@@ -21,6 +21,9 @@ pub(crate) fn apply_member_exists_narrowing<'b>(
     let operands = collect_and_chain_operands(condition);
     let call_ran = !inverted || operands.len() == 1;
     for operand in operands {
+        if !condition_facts::may_guard_member(operand) {
+            continue;
+        }
         let var_names = scope_keys_named_by(operand, scope);
         for var_name in &var_names {
             let Some((member, is_method, negated)) =

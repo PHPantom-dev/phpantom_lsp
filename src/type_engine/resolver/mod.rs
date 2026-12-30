@@ -274,13 +274,14 @@ fn resolve_chain_link(
 /// else falls through to it wastefully, so callers guard on this before
 /// taking that path.
 fn is_bare_variable(var_name: &str) -> bool {
-    !var_name.contains("->")
-        && !var_name.contains("::")
-        && !var_name.contains('[')
-        && !var_name.contains("===")
-        && !var_name.contains("&&")
-        && !var_name.contains("??")
-        && !var_name.contains("||")
+    let bytes = var_name.as_bytes();
+    !bytes.iter().enumerate().any(|(at, byte)| match byte {
+        b'[' => true,
+        b'-' => bytes.get(at + 1) == Some(&b'>'),
+        b':' | b'&' | b'?' | b'|' => bytes.get(at + 1) == Some(byte),
+        b'=' => bytes[at + 1..].starts_with(b"=="),
+        _ => false,
+    })
 }
 
 /// Inner implementation of [`resolve_target_classes_expr`] without

@@ -3,7 +3,7 @@
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use ustr::IdentityHasher;
 
 use super::merge::same_types;
 use super::*;
-use crate::php_type::{TypeKind, dedup_hash, values_disjoint as disjoint};
+use crate::php_type::{FxHasher, FxMap, TypeKind, dedup_hash, values_disjoint as disjoint};
 use crate::type_engine::variable::forward_walk::is_synthetic_key;
 
 /// Whether no single value could be described by both type lists.
@@ -271,6 +271,21 @@ fn same_trigger(a: &ProofTrigger, b: &ProofTrigger) -> bool {
     }
 }
 
+/// Whether a holder that meets `asked` meets `trigger` as well, so that a
+/// proof asking for `trigger` says at least what one asking for `asked` does.
+fn met_whenever(trigger: &ProofTrigger, asked: &ProofTrigger) -> bool {
+    same_trigger(trigger, asked)
+        || match (trigger, asked) {
+            (ProofTrigger::Within(mine), ProofTrigger::Within(theirs)) => {
+                types_within(theirs, mine)
+            }
+            (ProofTrigger::Outside(mine), ProofTrigger::Outside(theirs)) => {
+                types_within(mine, theirs)
+            }
+            _ => false,
+        }
+}
+
 /// Whether every value `narrow` describes is one `wide` describes too.
 fn types_within(narrow: &[ResolvedType], wide: &[ResolvedType]) -> bool {
     !narrow.is_empty()
@@ -325,8 +340,8 @@ pub(super) fn implied_narrowings_within(
             let all_hold = theirs.iter().all(|q| {
                 mine.iter().any(|p| {
                     p.key == q.key
-                        && same_trigger(&p.trigger, &q.trigger)
                         && covered(&p.types, &q.types)
+                        && met_whenever(&p.trigger, &q.trigger)
                 }) || a
                     .locals
                     .get(&q.key)
@@ -550,7 +565,7 @@ pub(super) fn join_implied_narrowings(
     let mut joined = a.implied_narrowings.clone();
     // The holders whose lists the join rebuilds or adds to, written back
     // into `joined` once it is done.
-    let mut lists: HashMap<Atom, ProofList> = HashMap::new();
+    let mut lists: FxMap<Atom, ProofList> = FxMap::default();
 
     // Whether a proof the other path recorded is true of `side`, whose
     // own proofs for the holder are `recorded` and whose value for it is
@@ -682,11 +697,10 @@ pub(super) fn join_implied_narrowings(
                 // holder at all, whether or not the guard had anything to
                 // do with it — a proof per differing key at every join, to
                 // re-apply what a path did not touch.
-                if types_within(mine, theirs) && !types_within(theirs, mine) {
-                    from_b.push(ProofTrigger::Outside(mine.clone()));
-                }
-                if types_within(theirs, mine) && !types_within(mine, theirs) {
-                    from_a.push(ProofTrigger::Outside(theirs.clone()));
+                match (types_within(mine, theirs), types_within(theirs, mine)) {
+                    (true, false) => from_b.push(ProofTrigger::Outside(mine.clone())),
+                    (false, true) => from_a.push(ProofTrigger::Outside(theirs.clone())),
+                    _ => {}
                 }
             }
         } else if let Some((known, known_on_a)) = result_one_path_forgot(a, b, key) {
@@ -754,7 +768,7 @@ pub(super) fn join_implied_narrowings(
         if list.items.is_empty() {
             joined.remove(&holder);
         } else {
-            joined.insert(holder, list.items);
+            joined.insert_grown(holder, list.items, list.listed);
         }
     }
     joined
@@ -836,7 +850,7 @@ impl ProofPart {
     /// A hash two proofs share whenever they are about the same key and
     /// this part of them is the same.
     fn fingerprint(self, proof: &ImpliedNarrowing) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
         proof.key.hash(&mut hasher);
         let types = match self {
             ProofPart::Types => &proof.types,
@@ -923,12 +937,16 @@ impl ProofIndex {
 /// A holder's proof list as a join builds it.
 struct ProofList {
     items: Vec<ImpliedNarrowing>,
+    /// How many of the items, from the first, come from the list the join
+    /// started with rather than from the join.
+    listed: usize,
     index: ProofIndex,
 }
 
 impl ProofList {
     fn of(items: Vec<ImpliedNarrowing>) -> Self {
         ProofList {
+            listed: items.len(),
             items,
             index: ProofIndex::new(ProofPart::Trigger),
         }

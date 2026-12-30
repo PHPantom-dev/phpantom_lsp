@@ -307,7 +307,12 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
     ctx: &ForwardWalkCtx<'_>,
     truthy: bool,
 ) {
-    let operands = collect_and_chain_operands(condition);
+    let mut operands = collect_and_chain_operands(condition);
+    let stands_alone = operands.len() == 1;
+    operands.retain(|operand| condition_facts::may_guard_class_string(operand));
+    if operands.is_empty() {
+        return;
+    }
     let mut var_names: Vec<String> = scope_keys_named_by(condition, scope)
         .iter()
         .map(|k| k.to_string())
@@ -327,7 +332,7 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
                     // Every operand of a `&&` chain that held holds, but
                     // one operand of a failed chain may have held too.
                     if is_a
-                        && (truthy || operands.len() == 1)
+                        && (truthy || stands_alone)
                         && let Some(target) = &target
                     {
                         let fqn = ctx.written_names().resolve_class(target);

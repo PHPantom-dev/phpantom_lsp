@@ -23,6 +23,10 @@ impl PhpType {
     /// those domains must remain distinct while true value-set subsets such
     /// as `1 <: int`, `1 <: numeric`, and `'x' <: scalar` are absorbed.
     pub(crate) fn join_runtime_value_types(members: Vec<PhpType>) -> PhpType {
+        super::memo::joined_values(members, Self::join_runtime_values_afresh)
+    }
+
+    fn join_runtime_values_afresh(members: Vec<PhpType>) -> PhpType {
         fn flatten(member: PhpType, flattened: &mut Vec<PhpType>) {
             match member.kind() {
                 TypeKind::Union(members) => {

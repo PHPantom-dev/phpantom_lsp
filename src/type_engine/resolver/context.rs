@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::Backend;
 use crate::class_lookup::{ResolvedClassLoader, SourceClassLoader};
 
-use crate::php_type::PhpType;
+use crate::php_type::{FxMap, PhpType};
 use crate::type_engine::variable::forward_walk::{ExprTypes, ScopeProofs};
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::*;
@@ -48,14 +48,12 @@ pub(crate) struct ChainCache {
     /// one link shorter plus the text its last link adds, so naming every
     /// link of a chain costs the chain's length once rather than once per
     /// link.
-    chains: HashMap<String, u32>,
-    pub(super) entries: HashMap<ChainKey, Vec<ResolvedType>>,
+    chains: FxMap<String, u32>,
+    pub(super) entries: FxMap<ChainKey, Vec<ResolvedType>>,
     /// Subjects parsed from held text, by where the text lies (see
     /// [`super::shared_subjects`]).
-    pub(super) subjects: HashMap<
-        super::shared_subjects::HeldKey,
-        std::rc::Rc<super::shared_subjects::SharedSubject>,
-    >,
+    pub(super) subjects:
+        FxMap<super::shared_subjects::HeldKey, std::rc::Rc<super::shared_subjects::SharedSubject>>,
 }
 
 impl ChainCache {

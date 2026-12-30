@@ -158,11 +158,11 @@ impl Locals {
         self.maybe_undefined = marks;
     }
 
-    /// Keep only the compound keys `keep` accepts; bare variables are
-    /// kept without being looked at.
-    pub fn retain_compound(&mut self, mut keep: impl FnMut(&Atom) -> bool) {
+    /// Keep only the compound keys `keep` accepts, and return the others;
+    /// bare variables are kept without being looked at.
+    pub fn retain_compound(&mut self, mut keep: impl FnMut(&Atom) -> bool) -> Vec<Atom> {
         if self.compound.is_empty() {
-            return;
+            return Vec::new();
         }
         let doomed: Vec<Atom> = self
             .compound
@@ -173,6 +173,7 @@ impl Locals {
         for key in &doomed {
             self.remove(key);
         }
+        doomed
     }
 
     /// The keys that are not a bare variable name.

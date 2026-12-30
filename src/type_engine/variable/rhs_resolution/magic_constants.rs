@@ -171,7 +171,7 @@ pub(super) fn magic_constant_type(
         }
         MagicConstant::Line(_) => {
             let offset = magic.span().start.offset as usize;
-            let line = crate::text_position::offset_to_position(ctx.file.content, offset).line + 1;
+            let line = crate::parser::line_at_offset(ctx.file.content, offset) + 1;
             PhpType::literal_int(line.to_string())
         }
         MagicConstant::Namespace(_) => {

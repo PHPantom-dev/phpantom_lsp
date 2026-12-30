@@ -7,6 +7,7 @@
 //! the same parse, so these are read from the AST.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
@@ -14,38 +15,23 @@ use mago_syntax::cst::*;
 use super::helpers::ByteRange;
 use crate::atom::{bytes_to_str, literal_bytes_to_str};
 
-/// Compute the byte ranges of `isset(...)` and `empty(...)` argument lists,
-/// and of the property names the left side of `??` and `??=` fetches.
-///
-/// A member or array-index access inside these constructs never triggers
-/// a runtime error or warning even when the accessed member doesn't
-/// exist — that is the entire purpose of `isset()`/`empty()`.  Callers
-/// use this to suppress unknown-member, unresolved-member, and
-/// scalar-member-access diagnostics for spans that fall inside one of
-/// these ranges.
-pub(crate) fn compute_isset_empty_argument_ranges(content: &str) -> Vec<ByteRange> {
-    crate::parser::with_parsed_program(content, "isset_empty_ranges", |program, _| {
-        let mut ranges = Vec::new();
-        crate::parser::for_each_node_with_ancestors(Node::Program(program), |node, _| {
-            let parens = match node {
-                Node::IssetConstruct(isset) => (isset.left_parenthesis, isset.right_parenthesis),
-                Node::EmptyConstruct(empty) => (empty.left_parenthesis, empty.right_parenthesis),
-                Node::Binary(binary) if binary.operator.is_null_coalesce() => {
-                    push_coalesce_fetches(binary.lhs, &mut ranges);
-                    return;
-                }
-                Node::Assignment(assignment)
-                    if matches!(assignment.operator, AssignmentOperator::Coalesce(_)) =>
-                {
-                    push_coalesce_fetches(assignment.lhs, &mut ranges);
-                    return;
-                }
-                _ => return,
-            };
-            ranges.push((parens.0.end.offset as usize, parens.1.start.offset as usize));
-        });
-        ranges
-    })
+/// Push the ranges `node` fetches without a warning when what it names is
+/// missing (see [`ExistenceGuards::isset_empty_ranges`]).
+fn push_unwarned_fetches(node: Node<'_, '_>, ranges: &mut Vec<ByteRange>) {
+    let parens = match node {
+        Node::IssetConstruct(isset) => (isset.left_parenthesis, isset.right_parenthesis),
+        Node::EmptyConstruct(empty) => (empty.left_parenthesis, empty.right_parenthesis),
+        Node::Binary(binary) if binary.operator.is_null_coalesce() => {
+            return push_coalesce_fetches(binary.lhs, ranges);
+        }
+        Node::Assignment(assignment)
+            if matches!(assignment.operator, AssignmentOperator::Coalesce(_)) =>
+        {
+            return push_coalesce_fetches(assignment.lhs, ranges);
+        }
+        _ => return,
+    };
+    ranges.push((parens.0.end.offset as usize, parens.1.start.offset as usize));
 }
 
 /// Push the property names the left side of `??` fetches the way `isset()`
@@ -102,6 +88,16 @@ pub(crate) struct ExistenceGuards {
     /// of the `if` or ternary the check is the condition of, or the rest
     /// of its own statement.  Such code copes with what the version lacks.
     pub version_guards: Vec<ByteRange>,
+    /// The argument lists of `isset(...)` and `empty(...)`, and the property
+    /// names the left side of `??` and `??=` fetches.
+    ///
+    /// A member or array-index access inside these constructs never triggers
+    /// a runtime error or warning even when the accessed member doesn't
+    /// exist — that is the entire purpose of `isset()`/`empty()`.  Callers
+    /// use this to suppress unknown-member, unresolved-member, and
+    /// scalar-member-access diagnostics for spans that fall inside one of
+    /// these ranges.
+    pub isset_empty_ranges: Vec<ByteRange>,
 }
 
 impl ExistenceGuards {
@@ -183,7 +179,15 @@ fn in_any(ranges: &[ByteRange], offset: u32) -> bool {
 /// since it typically surrounds a polyfill definition, unless its `if`
 /// exits early (`if (!function_exists('f')) { return; }`): then it guards
 /// the rest of the enclosing block.
-pub(crate) fn compute_existence_guards(content: &str) -> ExistenceGuards {
+///
+/// Several collectors ask this of the same file, which is walked once for
+/// all of them (see [`crate::parser::existence_guards`]).
+pub(crate) fn compute_existence_guards(content: &str) -> Rc<ExistenceGuards> {
+    crate::parser::existence_guards(content)
+}
+
+/// [`compute_existence_guards`] without the cache in front of it.
+pub(crate) fn collect_existence_guards(content: &str) -> ExistenceGuards {
     crate::parser::with_parsed_program(content, "existence_guards", |program, _| {
         let mut guards = ExistenceGuards::default();
         let file_end = content.len();
@@ -198,6 +202,7 @@ pub(crate) fn compute_existence_guards(content: &str) -> ExistenceGuards {
                 }
                 return;
             }
+            push_unwarned_fetches(node, &mut guards.isset_empty_ranges);
             let Node::FunctionCall(call) = node else {
                 return;
             };
