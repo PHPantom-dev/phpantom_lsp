@@ -139,6 +139,9 @@ const MOCK_INTERFACE_FQN: &str = "Mockery\\MockInterface";
 /// mirrors how the Laravel PHPStan extensions resolve `Illuminate\Contracts\*`
 /// interfaces through the booted container, without executing any user code.
 ///
+/// A class that implements the contract does not get them: it is a different
+/// implementation, without the concrete's members or `__call`.
+///
 /// The map is seeded with the bindings triage has surfaced; add entries as
 /// more contracts prove to need them.
 pub(crate) fn contract_concrete_mixin(fqn: &str) -> Option<&'static str> {
@@ -148,6 +151,10 @@ pub(crate) fn contract_concrete_mixin(fqn: &str) -> Option<&'static str> {
         // container binds `AuthManager`, whose `@mixin Guard` supplies
         // `user()`, `check()`, `id()`, … via `__call` to the default guard.
         "Illuminate\\Contracts\\Auth\\Factory" => Some("Illuminate\\Auth\\AuthManager"),
+        // `Cache::store()` and `Cache::driver()` declare the contract, but the
+        // manager builds the concrete, whose `__call` forwards `lock()` and
+        // the store's other methods.
+        "Illuminate\\Contracts\\Cache\\Repository" => Some("Illuminate\\Cache\\Repository"),
         _ => None,
     }
 }
