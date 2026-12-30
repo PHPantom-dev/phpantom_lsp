@@ -379,7 +379,9 @@ fn check_scope(
 ///
 /// Catch frames inherit the parent scope, so we only flag variables
 /// that are in the catch frame's own `parameters` list (the catch
-/// variable itself, e.g. `$e` in `catch (Exception $e)`).
+/// variable itself, e.g. `$e` in `catch (Exception $e)`).  The variable
+/// outlives the block, so a read the caught exception reaches afterwards
+/// uses it too (see [`is_caught_value_read_later`]).
 fn check_catch_frame(
     frame: &crate::scope_collector::Frame,
     scope: &ScopeMap,
@@ -404,7 +406,7 @@ fn check_catch_frame(
                 && a.offset <= frame.end
         });
 
-        if has_read {
+        if has_read || is_caught_value_read_later(var_name, frame, scope) {
             continue;
         }
 
@@ -447,6 +449,36 @@ fn check_catch_frame(
             Some(DiagnosticTag::Unnecessary),
         ));
     }
+}
+
+/// Whether the exception `name` holds after the catch block `catch_frame`
+/// can reach a read outside of it: one further down in the enclosing scope,
+/// or one earlier in a loop around the whole `try`, which the next pass
+/// runs.
+///
+/// A read inside another catch block, closure, or arrow function that binds
+/// the same name reads that binding instead.
+fn is_caught_value_read_later(
+    name: &str,
+    catch_frame: &crate::scope_collector::Frame,
+    scope: &ScopeMap,
+) -> bool {
+    let Some(owner) = scope.enclosing_frame_for_range(catch_frame.start, catch_frame.end) else {
+        return false;
+    };
+    scope.accesses.iter().any(|a| {
+        a.name == name
+            && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
+            && a.offset >= owner.start
+            && a.offset <= owner.end
+            && (a.offset > catch_frame.end
+                || scope.loops.iter().any(|l| {
+                    l.start <= a.offset && a.offset < catch_frame.start && catch_frame.end <= l.end
+                }))
+            && !owner.nested_frames_at(&scope.frames, a.offset).any(|f| {
+                f.kind == FrameKind::Closure || f.parameters.iter().any(|p| p.as_str() == name)
+            })
+    })
 }
 
 /// Check whether the variable `name` has any read accesses within the

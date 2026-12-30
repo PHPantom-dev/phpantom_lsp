@@ -314,6 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **A caught exception read after its `catch` block.** `catch (Exception $e) {}` followed by a read of `$e`, whether after the `try`, in its `finally`, or before it on the next pass of a retry loop, no longer reports `$e` as unused. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` asserted to be a string.** `if ($row['id'] && Str::isUlid($row['id']))` no longer counts as a branch that never runs, which lost everything assigned inside it. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` checked for a class.** After `if ($value && $value instanceof Order)`, `$value` is an `Order` alone, so passing it where something else is expected is reported.
 - **`GMP`, `BcMath\Number` and `SimpleXMLElement` objects can be falsy.** A zero number or an empty XML element is `false` in a condition or a `(bool)` cast, so `if (!$xml)` keeps the `SimpleXMLElement`, or the class of your own that extends it. `array_filter()` treats such an entry as one it may drop.

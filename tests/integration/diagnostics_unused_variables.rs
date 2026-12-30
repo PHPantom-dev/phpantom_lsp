@@ -477,6 +477,37 @@ function foo() {
         );
     }
 
+    /// A caught exception stays in its variable after the catch block, and a
+    /// retry loop reads it on the next pass, before the `try`.
+    #[test]
+    fn no_diagnostic_for_catch_variable_read_after_the_block() {
+        for body in [
+            "try { something(); } catch (\\Exception $e) {} return $e ?? null;",
+            "try { something(); } catch (\\Exception $e) {} finally { report($e ?? null); }",
+            "try { something(); } catch (\\Exception $e) {} return fn () => $e;",
+            "try { something(); } catch (\\Exception $e) {} return function () use ($e) { return $e; };",
+            "while (true) { if (isset($e)) { report($e); } try { return something(); } catch (\\Exception $e) {} }",
+        ] {
+            let diags = collect(&format!("<?php\nfunction foo() {{ {body} }}\n"));
+            assert!(diags.is_empty(), "{body}: {diags:?}");
+        }
+    }
+
+    /// A read the caught exception cannot reach does not use it.
+    #[test]
+    fn flags_catch_variable_when_only_another_binding_is_read() {
+        for body in [
+            "try { something(); } catch (\\TypeError $e) {} catch (\\Exception $e) { report($e); }",
+            "try { something(); } catch (\\Exception $e) {} return fn ($e) => $e;",
+            "try { something(); } catch (\\Exception $e) {} return function ($e) { return $e; };",
+            "$e = something(); report($e); try { something(); } catch (\\Exception $e) {}",
+        ] {
+            let diags = collect(&format!("<?php\nfunction foo() {{ {body} }}\n"));
+            assert_eq!(diags.len(), 1, "{body}: {diags:?}");
+            assert!(message_text(&diags[0].message).contains("$e"));
+        }
+    }
+
     #[test]
     fn no_duplicate_diagnostic_for_catch_variable() {
         let diags = collect(
