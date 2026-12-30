@@ -877,10 +877,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1252-large-functions-analyse-many-times-slower-than-in-110" class="md-nav__link">
+  <a href="#b1252-large-functions-analyse-slower-than-in-110" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1252. Large functions analyse many times slower than in 1.1.0
+        B1252. Large functions analyse slower than in 1.1.0
       </span>
     </span>
   </a>
@@ -1528,10 +1528,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1252-large-functions-analyse-many-times-slower-than-in-110" class="md-nav__link">
+  <a href="#b1252-large-functions-analyse-slower-than-in-110" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1252. Large functions analyse many times slower than in 1.1.0
+        B1252. Large functions analyse slower than in 1.1.0
       </span>
     </span>
   </a>
@@ -1743,46 +1743,49 @@ task, or sweeps of the sample projects under <code>projects/</code>. Entries are
 grouped by the mechanism that has to change, not by the symptom that
 surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<h3 id="b1252-large-functions-analyse-many-times-slower-than-in-110">B1252. Large functions analyse many times slower than in 1.1.0<a class="headerlink" href="#b1252-large-functions-analyse-many-times-slower-than-in-110" title="Permanent link">&para;</a></h3>
+<h3 id="b1252-large-functions-analyse-slower-than-in-110">B1252. Large functions analyse slower than in 1.1.0<a class="headerlink" href="#b1252-large-functions-analyse-slower-than-in-110" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: High</strong></p>
-<p>Release builds, one file at a time, 1.1.0 against <code>e376015f8</code>:</p>
+<p>Release builds, CPU time, one file at a time and PHPStan's <code>src/</code> as a whole:</p>
 <table>
 <thead>
 <tr>
-<th>File (WordPress core)</th>
+<th>Analysed</th>
 <th style="text-align: right;">1.1.0</th>
 <th style="text-align: right;">Now</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>wp-includes/ID3/module.audio-video.matroska.php</code></td>
-<td style="text-align: right;">0.25 s</td>
-<td style="text-align: right;">8.7 s</td>
+<td><code>wp-includes/ID3/module.audio-video.matroska.php</code> (WordPress)</td>
+<td style="text-align: right;">0.27 s</td>
+<td style="text-align: right;">2.4 s</td>
 </tr>
 <tr>
-<td><code>wp-includes/ID3/module.audio-video.riff.php</code></td>
-<td style="text-align: right;">0.35 s</td>
-<td style="text-align: right;">1.9 s</td>
+<td><code>wp-admin/includes/class-pclzip.php</code> (WordPress)</td>
+<td style="text-align: right;">0.9 s</td>
+<td style="text-align: right;">1.35 s</td>
 </tr>
 <tr>
-<td><code>wp-admin/includes/class-pclzip.php</code></td>
-<td style="text-align: right;">0.8 s</td>
-<td style="text-align: right;">1.6 s</td>
+<td>PHPStan's <code>src/</code></td>
+<td style="text-align: right;">9.1 s (0.75 s elapsed)</td>
+<td style="text-align: right;">13.8 s (0.99 s elapsed)</td>
 </tr>
 </tbody>
 </table>
-<p>The time is all in the scope walk (<code>analyze -v</code> reports <code>scope=</code>). Whole
-projects show it too: PHPStan's <code>src/</code> takes 0.94 s instead of 0.72 s, on
-55% more CPU. For the matroska file, CPU on a debug build went up at:</p>
+<p>The time is all in the scope walk (<code>analyze -v</code> reports <code>scope=</code>).</p>
 <ul>
-<li><code>585747376</code> to <code>bd6aa7c92</code>: 2.7 s to 6.9 s (not narrowed further).</li>
-<li><code>a8821bd7c</code> to <code>2975fafb3</code>: 7.8 s to 16.5 s, in steps (not narrowed).</li>
-<li><code>16061e294</code> to <code>79bce0e03</code>: 14 s to 43 s. The two commits before
-  <code>79bce0e03</code> do not compile, so which of the three it is is not known.
-  PHPStan's <code>src/</code> takes about 6% more CPU from the same change.</li>
-<li><code>a7bbe2497</code> (improve performance on large files): 46 s to 66 s.</li>
-<li><code>e158c1614</code> (an untyped property accepts any value): 70 s to over 90 s.</li>
+<li><strong>Matroska</strong> nests <code>while</code> and <code>switch</code> six deep. A nested loop is settled
+  from scratch each time the loop around it is walked in full, so the walks
+  multiply with the depth: about 3,600 loop visits, where 1.1.0 made 351. A
+  loop entered in the exact state it was last entered in already reuses what
+  it settled on. Most of the remaining visits enter with a type that grew a
+  little, such as an array that gained an alternative. Starting those from
+  the last settled entry too would make the cost linear in the depth, but
+  must not leave a wider type than settling from scratch does.</li>
+<li><strong>Pclzip</strong> spends its time inferring return types and by-reference
+  parameters of methods that declare none, once per set of argument types.</li>
+<li><strong>PHPStan</strong> has not been profiled on its own. About 6% came with
+  <code>79bce0e03</code> or one of the two commits before it.</li>
 </ul>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
