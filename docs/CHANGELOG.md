@@ -315,6 +315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Narrowing and control flow
 
 - **A caught exception read after its `catch` block.** `catch (Exception $e) {}` followed by a read of `$e`, whether after the `try`, in its `finally`, or before it on the next pass of a retry loop, no longer reports `$e` as unused. Contributed by @saeedhosseiinii.
+- **A narrowed property inside nested calls.** After `if (in_array(null, $this->parts, true)) { return; }`, `array_map($callback, array_values($this->parts))` now sees the array without `null`. A property passed to a call inside another call was read as it is declared. Contributed by @saeedhosseiinii.
 - **`instanceof \Closure` on a documented closure signature.** For `@param string|\Closure(): string $value`, the branch where `$value instanceof \Closure` is false now leaves `string`, as it does for `string|\Closure`. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` asserted to be a string.** `if ($row['id'] && Str::isUlid($row['id']))` no longer counts as a branch that never runs, which lost everything assigned inside it. Contributed by @saeedhosseiinii.
 - **A truthy `mixed` checked for a class.** After `if ($value && $value instanceof Order)`, `$value` is an `Order` alone, so passing it where something else is expected is reported.

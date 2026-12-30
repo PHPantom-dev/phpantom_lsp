@@ -385,6 +385,17 @@ impl Backend {
                 .unwrap_or(&arg_text[..pos]);
             let prop_name = &arg_text[pos + 2..];
             if !prop_name.is_empty() && prop_name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                // What a check or a write on the way here left the property
+                // holding says more than its declaration.
+                let held = crate::type_engine::resolver::lookup_scope_for_subject(
+                    &arg_text.replace("?->", "->"),
+                    ctx,
+                )
+                .map(|types| ResolvedType::types_joined(&types))
+                .filter(|joined| joined.extract_value_type(false).is_some());
+                if held.is_some() {
+                    return held;
+                }
                 let lhs_classes = ResolvedType::into_arced_classes(
                     crate::type_engine::resolver::resolve_target_classes(
                         lhs,

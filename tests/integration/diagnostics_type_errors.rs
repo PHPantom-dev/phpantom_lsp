@@ -19874,3 +19874,25 @@ function test(array $ids, array $rows): void {
         "`> 5` proves nothing about the column: {messages:?}"
     );
 }
+
+/// The array handed to a call inside another call is the property as the
+/// check above left it, not as it is declared.
+#[test]
+fn a_nested_call_reads_the_property_a_check_narrowed() {
+    let php = r#"<?php
+class Conditions {
+    /** @var list<?string> */
+    private array $parts = [];
+    public function test(): void {
+        array_map(fn (string $p): string => $p, array_values($this->parts));
+        if (in_array(null, $this->parts, true)) {
+            return;
+        }
+        array_map(fn (string $p): string => $p, array_values($this->parts));
+    }
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [5], "got: {diags:?}");
+}
