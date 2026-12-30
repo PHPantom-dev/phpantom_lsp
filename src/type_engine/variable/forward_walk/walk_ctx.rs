@@ -221,7 +221,7 @@ pub(crate) struct ForwardWalkCtx<'a> {
     /// still gets the walks it takes to settle.
     pub settling: bool,
     /// The bounded `@template` parameters of the function or method whose
-    /// body is being walked, each mapped to its
+    /// body is being walked and of the class around it, each mapped to its
     /// [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) marker.
     /// An inline `@var` naming one of them is read through this, so an
     /// `@var array<T>` inside the body knows what its elements are.
@@ -567,6 +567,7 @@ impl<'a> ForwardWalkCtx<'a> {
         let names = self.written_names();
         ForwardWalkCtx {
             template_markers: declaration_template_markers(
+                self.current_class,
                 self.file.content,
                 decl_start as usize,
                 &names,

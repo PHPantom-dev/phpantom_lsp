@@ -19806,3 +19806,44 @@ function test($v, $w): void {
         "only a `callable`, which need not be a closure, is left: {messages:?}"
     );
 }
+
+/// The `@template` of a class is in scope in its methods, so an inline
+/// `@var` naming it reads its bound the way a `@param` does.
+#[test]
+fn an_inline_var_tag_reads_the_whole_bound_of_a_class_template() {
+    let php = r#"<?php
+interface Contract {}
+interface Named {}
+function both(Contract&Named $s): void {}
+/** @template T of Contract&Named */
+abstract class Repository {
+    /** @param iterable<object> $rows */
+    public function test(iterable $rows, object $row): void {
+        /** @var T $row */
+        both($row);
+        /** @var T $r */
+        foreach ($rows as $r) {
+            both($r);
+        }
+        /** @var T $copy */
+        $copy = $row;
+        both($copy);
+    }
+    /**
+     * @template T of Contract
+     * @param T $row
+     */
+    public function shadowed($row): void {
+        /** @var T $copy */
+        $copy = $row;
+        both($copy);
+    }
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        1,
+        "only the method's own `T` lacks `Named`: {messages:?}"
+    );
+}

@@ -446,6 +446,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Generics and templates
 
+- **An inline `@var` naming a template of the class.** In a class with `@template T of Contract&Named`, `/** @var T $row */` inside a method now gives `$row` the whole bound, as `@param T $row` does. It was read as `Contract|Named`. Contributed by @saeedhosseiinii.
 - **Templates a subclass leaves unbound.** After `if ($orders->isEmpty()) { return; }` on a `class Orders extends Collection` with no `@extends`, `$orders->first()` is no longer read as a class named `TValue`, and neither are the keys and values of a bare `Generator` read as `TKey` and `TYield`. Contributed by @saeedhosseiinii.
 - **Assertions a generic trait declares.** A `@phpstan-assert` tag naming the trait's template now promises the type the class's `@use` tag gives it, instead of a class named `T`.
 - **Generic objects used without a variable.** `(new Box(new Post()))->get()->title` and `unbox(new Box(new Post()))->title` now hover, navigate and are checked with the types the constructor arguments give the object, as they already were once it was assigned to a variable first.
