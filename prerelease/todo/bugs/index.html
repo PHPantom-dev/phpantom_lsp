@@ -1044,23 +1044,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1253-a-mago-config-spread-over-several-files-is-only-read-in-part" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1253. A Mago config spread over several files is only read in part
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1712,23 +1695,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1253-a-mago-config-spread-over-several-files-is-only-read-in-part" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1253. A Mago config spread over several files is only read in part
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1848,25 +1814,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1253-a-mago-config-spread-over-several-files-is-only-read-in-part">B1253. A Mago config spread over several files is only read in part<a class="headerlink" href="#b1253-a-mago-config-spread-over-several-files-is-only-read-in-part" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p>Mago merges the files a <code>mago.toml</code> names in <code>extends</code> into it, parents
-first, and also accepts the config as YAML or JSON (<code>mago.yaml</code>,
-<code>mago.yml</code>, <code>mago.json</code>) and as a <code>mago.dist.*</code> file. PHPantom reads the
-one <code>mago.toml</code> at the workspace root:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># mago.toml</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">extends</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"vendor/acme/standards/mago.toml"</span>
-</code></pre></div>
-<p>A <code>[formatter]</code> table, <code>excludes</code>, or <code>[linter]</code> table in the extended
-file is not seen, so the built-in formatter falls back to PER-CS,
-excluded files are formatted, and Mago's diagnostics stay off.</p>
-<p>Relative <code>extends</code> entries resolve against the file that has them, a
-directory means the config file in it, and lists such as <code>excludes</code> are
-concatenated. <code>probe_mago_toml</code> (<code>src/mago.rs</code>),
-<code>load_mago_format_settings</code> and <code>MagoExcludes::load</code>
-(<code>src/formatting/mago.rs</code>), and <code>mago_twig_formatter_table</code>
-(<code>src/twig/formatting/mod.rs</code>) each parse the file on their own and should
-share one merged reading of it.</p>
+<p>No outstanding items.</p>
 
 
 
