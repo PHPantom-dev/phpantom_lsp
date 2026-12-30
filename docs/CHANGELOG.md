@@ -671,6 +671,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### PHPDoc and attributes
 
+- **`{@see}` and `{@link}` after an apostrophe.** In `It's a {@see Gadget}`, the class now navigates, is renamed, and counts as a use of its import, like a tag on a line without an apostrophe. Contributed by @saeedhosseiinii.
 - **`@param` tags that name what a variadic collects.** On `function event(...$args)` documented with `@param string|object $event` and `@param mixed $payload`, as Laravel's `event()` is, the tags now describe the first and second argument. The first tag was checked against the second argument, so `event('orders.created', ['id' => 1])` was reported. Contributed by @saeedhosseiinii.
 - **Methods reached through `@mixin` keep their own return type.** A mixin method whose return type names no class, such as `int` or a template the class leaves open, no longer takes the return type of the class's `__call()` instead.
 - **`@return static::CONST` gives the constant's value.** A method tagged `@return static::FOO` now returns the value of `FOO` on the class it is called on, such as `'bar'` on a subclass that redeclares it, where it gave the constant's general type. A constant with a native or `@var` type still gives that type unless it, or the class, is `final`.

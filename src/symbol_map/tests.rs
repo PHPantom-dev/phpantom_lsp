@@ -4431,3 +4431,35 @@ fn generated_length_member_chain_does_not_overflow() {
         Some(2 + "->b()->c".len() * LINKS - "->c".len())
     );
 }
+
+/// The names of the classes `php` references, in source order.
+fn class_references(php: &str) -> Vec<(String, u32)> {
+    parse_and_extract(php)
+        .spans
+        .iter()
+        .filter_map(|span| match &span.kind {
+            SymbolKind::ClassReference { name, .. } => Some((name.to_string(), span.start)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An apostrophe opens a quoted string for the PHPDoc grammar, which hides
+/// the inline tags up to the next one or the end of the line.
+#[test]
+fn inline_see_tag_after_an_apostrophe() {
+    let php = concat!(
+        "<?php\n",
+        "/**\n",
+        " * It's a {@see UserService}, isn't {@link OrderService} it? {@seealso Nothing}\n",
+        " *\n",
+        " * @param int $id The user's {@see UserId}\n",
+        " */\n",
+        "function find($id) {}\n",
+    );
+    let expected: Vec<(String, u32)> = ["UserService", "OrderService", "UserId"]
+        .into_iter()
+        .map(|name| (name.to_string(), php.find(name).unwrap() as u32))
+        .collect();
+    assert_eq!(class_references(php), expected);
+}

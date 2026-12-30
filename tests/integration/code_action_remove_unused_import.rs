@@ -268,6 +268,26 @@ class Shop
     );
 }
 
+/// The docblock of a class that is named after an apostrophe on the same
+/// line still references it.
+#[test]
+fn an_import_used_by_an_inline_see_after_an_apostrophe_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Lib\Gadget;
+
+/** It's a {@see Gadget} in disguise. */
+class Shop {}
+"#;
+    let backend = create_test_backend();
+    backend.update_ast(URI, content);
+
+    let mut diags = Vec::new();
+    backend.collect_unused_import_diagnostics(URI, content, &mut diags);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
 /// A call whose `)` has not been typed yet still uses the imports it names,
 /// and so does the rest of the class it is in.
 #[test]
