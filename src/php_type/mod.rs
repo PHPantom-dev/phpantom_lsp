@@ -127,7 +127,7 @@ impl PhpType {
             | TypeKind::NextIndexShape(inner, _)
             | TypeKind::KeyedList(inner, _) => &inner.0,
             TypeKind::TemplateParam(_, bound) => bound.kind(),
-            TypeKind::UnsealedShape(unsealed) => &unsealed.widened.0,
+            TypeKind::UnsealedShape(unsealed) => &unsealed.widened().0,
             TypeKind::Recursive(recursive) => recursive.widened.kind(),
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
@@ -711,7 +711,7 @@ pub enum TypeKind {
 }
 
 /// Payload of [`TypeKind::UnsealedShape`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct UnsealedShape {
     /// The entries known to be there, as an `array{…}`, or a `list{…}`
     /// when the whole array is a list.
@@ -720,8 +720,69 @@ pub struct UnsealedShape {
     pub key: PhpType,
     /// The value type of the entries beyond the listed ones.
     pub value: PhpType,
-    /// What [`PhpType::kind`] answers for the whole shape.
-    widened: PhpType,
+    /// What [`PhpType::kind`] answers for the whole shape, worked out from
+    /// the other parts the first time it is asked for. An array built one
+    /// key at a time makes a shape per write, and joining the values of
+    /// every entry for each of them costs far more than the writes do.
+    ///
+    /// Worked out up front when the parts hold a type that contains itself.
+    /// Comparing such types can lead back to this very shape, and answers
+    /// by what is assumed at that point, so it can neither wait for a read
+    /// nor be told from the parts alone.
+    widened: std::sync::OnceLock<PhpType>,
+    /// Whether the parts hold a type that contains itself.
+    recursive: bool,
+}
+
+impl UnsealedShape {
+    fn new(shape: PhpType, key: PhpType, value: PhpType) -> Self {
+        let recursive = [&shape, &key, &value]
+            .into_iter()
+            .any(PhpType::contains_recursion);
+        let unsealed = UnsealedShape {
+            shape,
+            key,
+            value,
+            widened: std::sync::OnceLock::new(),
+            recursive,
+        };
+        if recursive {
+            // Not through `get_or_init`, which cannot be entered again.
+            let widened = constructors::widened_unsealed_shape(&unsealed);
+            let _ = unsealed.widened.set(widened);
+        }
+        unsealed
+    }
+
+    pub(crate) fn widened(&self) -> &PhpType {
+        self.widened
+            .get_or_init(|| constructors::widened_unsealed_shape(self))
+    }
+
+    /// The parts that tell two shapes apart: `widened` only does where it
+    /// does not follow from the others.
+    fn identity(&self) -> (&PhpType, &PhpType, &PhpType, Option<&PhpType>) {
+        let widened = if self.recursive {
+            self.widened.get()
+        } else {
+            None
+        };
+        (&self.shape, &self.key, &self.value, widened)
+    }
+}
+
+impl PartialEq for UnsealedShape {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity() == other.identity()
+    }
+}
+
+impl Eq for UnsealedShape {}
+
+impl std::hash::Hash for UnsealedShape {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.identity().hash(state);
+    }
 }
 
 /// Payload of [`TypeKind::Recursive`].

@@ -281,33 +281,65 @@ fn types_within(narrow: &[ResolvedType], wide: &[ResolvedType]) -> bool {
         })
 }
 
-/// Whether `a` records every proof `b` does, each about types `covered`
-/// by the ones `b` records: a proof only rules values out, so a scope
-/// holding more of them, or narrower ones, admits no value `b`'s does not.
+/// Whether no value `scope` leaves in `holder`, whose types there are
+/// `held`, could meet `trigger`, so that a proof asking for it says nothing
+/// about that path.
+fn trigger_is_vacuous(
+    scope: &ScopeState,
+    holder: &Atom,
+    held: &DisjointFrom<'_>,
+    trigger: &ProofTrigger,
+) -> bool {
+    match trigger {
+        ProofTrigger::NonNull => is_definitely_null(scope, holder),
+        ProofTrigger::Within(trigger) => held.disjoint_from(trigger),
+        ProofTrigger::Outside(trigger) => scope
+            .locals
+            .get(holder)
+            .is_some_and(|held| types_within(held, trigger)),
+    }
+}
+
+/// Whether every proof `b` records is true of `a`, so that `a` admits no
+/// value `b`'s proofs rule out.
+///
+/// `a` may record the proof itself, about types `covered` by the ones `b`
+/// records. One it does not record is still true of it where its own types
+/// say as much: the key holds nothing but what the proof concludes, or the
+/// holder nothing that meets the trigger. A loop entry often drops a proof
+/// that way (`$x !== []` proved a call `true` that every pass now leaves
+/// `true`), and taking it for a loss would walk the body again for a scope
+/// that holds nothing new.
 pub(super) fn implied_narrowings_within(
-    a: &AtomTrie<Vec<ImpliedNarrowing>>,
-    b: &AtomTrie<Vec<ImpliedNarrowing>>,
+    a: &ScopeState,
+    b: &ScopeState,
     covered: fn(&[ResolvedType], &[ResolvedType]) -> bool,
 ) -> bool {
-    b.diff(a, |_, theirs, mine| {
-        let held = match (theirs, mine) {
-            (None, _) => true,
-            (Some(theirs), Some(mine)) => theirs.iter().all(|q| {
+    b.implied_narrowings
+        .diff(&a.implied_narrowings, |holder, theirs, mine| {
+            let Some(theirs) = theirs else {
+                return ControlFlow::Continue(());
+            };
+            let mine = mine.map_or(&[][..], Vec::as_slice);
+            let held = DisjointFrom::new(a.locals.get(holder).map_or(&[][..], Vec::as_slice));
+            let all_hold = theirs.iter().all(|q| {
                 mine.iter().any(|p| {
                     p.key == q.key
                         && same_trigger(&p.trigger, &q.trigger)
                         && covered(&p.types, &q.types)
-                })
-            }),
-            (Some(theirs), None) => theirs.is_empty(),
-        };
-        if held {
-            ControlFlow::Continue(())
-        } else {
-            ControlFlow::Break(())
-        }
-    })
-    .is_continue()
+                }) || a
+                    .locals
+                    .get(&q.key)
+                    .is_some_and(|types| !types.is_empty() && covered(types, &q.types))
+                    || trigger_is_vacuous(a, holder, &held, &q.trigger)
+            });
+            if all_hold {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        })
+        .is_continue()
 }
 
 /// Whether two implied-narrowing maps record the same proofs.
@@ -537,17 +569,10 @@ pub(super) fn join_implied_narrowings(
                 .is_some_and(|t| same_types(t, &proof.types))
             // Asked last because the holder's type can be a large shape
             // and the trigger another one.
-            || match &proof.trigger {
-                // The proof is vacuous on a path whose holder could never
-                // meet the trigger: that path cannot be the one a later
-                // test showing the trigger is pointing at.
-                ProofTrigger::NonNull => is_definitely_null(side, holder),
-                ProofTrigger::Within(trigger) => held.disjoint_from(trigger),
-                ProofTrigger::Outside(trigger) => side
-                    .locals
-                    .get(holder)
-                    .is_some_and(|held| types_within(held, trigger)),
-            }
+            // The proof is vacuous on a path whose holder could never meet
+            // the trigger: that path cannot be the one a later test showing
+            // the trigger is pointing at.
+            || trigger_is_vacuous(side, holder, held, &proof.trigger)
     };
     for holder in differing_holders(&a.implied_narrowings, &b.implied_narrowings) {
         let mine = a
@@ -690,6 +715,10 @@ pub(super) fn join_implied_narrowings(
                 continue;
             };
             if *key == holder || types.is_empty() {
+                continue;
+            }
+            // `mixed` narrows nothing, so no test would ever apply it.
+            if types.iter().any(|rt| rt.type_string.is_mixed()) {
                 continue;
             }
             let differs = match skipped.locals.get(key) {

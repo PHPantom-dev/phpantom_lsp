@@ -75,10 +75,11 @@ pub(crate) fn scope_keys_named_by(expr: &Expression<'_>, scope: &ScopeState) -> 
         .copied()
         .collect();
     for key in scope.locals.compound_keys() {
-        let root = key
-            .strip_prefix('$')
-            .map(|rest| &key[..1 + rest.find(|c: char| !is_name_char(c)).unwrap_or(rest.len())]);
-        if root.is_none_or(|root| named.iter().any(|name| name.as_str() == root)) {
+        let rooted_at = |name: &Atom| {
+            key.strip_prefix(name.as_str())
+                .is_some_and(|rest| !rest.starts_with(is_name_char))
+        };
+        if !key.starts_with('$') || named.iter().any(rooted_at) {
             keys.push(*key);
         }
     }
@@ -588,8 +589,11 @@ pub(crate) fn seed_call_subject_keys(
                     | BinaryOperator::NotEqual(_)
             ) =>
         {
-            seed_call_subject(bin.lhs, scope, ctx);
-            seed_call_subject(bin.rhs, scope, ctx);
+            for (subject, value) in [(bin.lhs, bin.rhs), (bin.rhs, bin.lhs)] {
+                if !leaves_constant_as_it_is(subject, value, scope, ctx) {
+                    seed_call_subject(subject, scope, ctx);
+                }
+            }
         }
         // A bare truthy test on a call, and the argument of a type guard
         // or assertion helper written around one.
@@ -656,6 +660,38 @@ fn seed_call_subject(expr: &Expression<'_>, scope: &mut ScopeState, ctx: &Forwar
     } else if condition_facts::is_call_key(&key) {
         seed_synthetic_key(&key, Some(expr), true, scope, ctx);
     }
+}
+
+/// Whether comparing `subject` with `value` says nothing about `subject`, a
+/// constant known to hold one value: both outcomes are possible, so it
+/// holds that value in either.
+///
+/// Seeding it anyway would add a key for every label of a `switch` over
+/// constants, which every condition and join after it then pays for.
+fn leaves_constant_as_it_is(
+    subject: &Expression<'_>,
+    value: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    if !matches!(unwrap_parens(subject), Expression::ConstantAccess(_)) {
+        return false;
+    }
+    let constant = super::assignment::resolve_rhs_with_receivers_set(subject, scope, ctx);
+    if !is_one_known_value(&constant) {
+        return false;
+    }
+    let compared = super::assignment::resolve_rhs_with_receivers_set(value, scope, ctx);
+    !is_one_known_value(&compared) && !types_are_disjoint(&constant, &compared)
+}
+
+/// Whether `types` is a single scalar value (`5`, `'a'`, `true`, `null`).
+fn is_one_known_value(types: &[ResolvedType]) -> bool {
+    let [only] = types else {
+        return false;
+    };
+    let ty = &only.type_string;
+    matches!(ty.kind(), TypeKind::Literal(_)) || ty.is_true() || ty.is_false() || ty.is_null()
 }
 
 /// The array offset `expr` asks the type of (`is_null($a[$k])`,

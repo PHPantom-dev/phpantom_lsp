@@ -551,6 +551,7 @@ pub(crate) struct BodyMemos {
     _out_type: super::out_param::OutTypeMemoGuard,
     _static_write: super::static_writes::StaticWriteMemoGuard,
     _walk: crate::type_engine::variable::forward_walk::WalkMemoGuard,
+    _settled_loops: crate::type_engine::variable::forward_walk::SettledLoopsGuard,
     _closure_return: crate::type_engine::variable::rhs_resolution::ClosureReturnMemoGuard,
     _closure_text: super::closure_returns::ClosureTextMemoGuard,
     _include: crate::type_engine::variable::forward_walk::IncludeMemoGuard,
@@ -630,6 +631,7 @@ fn body_memos(scope: MemoScope) -> BodyMemos {
         _out_type: super::out_param::with_out_type_memo(scope),
         _static_write: super::static_writes::with_static_write_memo(scope),
         _walk: crate::type_engine::variable::forward_walk::with_walk_memo(scope),
+        _settled_loops: crate::type_engine::variable::forward_walk::with_settled_loops(scope),
         _closure_return: crate::type_engine::variable::rhs_resolution::with_closure_return_memo(
             scope,
         ),

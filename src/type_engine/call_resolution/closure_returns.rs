@@ -15,6 +15,7 @@ use crate::inheritance::CallingScope;
 use crate::parser::ParsedFile;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{Loaders, ResolutionCtx, with_isolated_chain_cache};
+use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::variable::closure_resolution::bind_closure_signature_type;
 use crate::type_engine::variable::closure_resolution::{closure_scope_classes, with_calling_scope};
 use crate::type_engine::variable::forward_walk::{
@@ -226,6 +227,9 @@ impl Backend {
             |scope, returns, _, fw_ctx| {
                 let resolver = |name: &str| match scope.locals.get_named(name) {
                     Some(types) if !types.is_empty() => types.clone(),
+                    // A call or member read through a parameter of the
+                    // rebuilt closure means nothing outside it.
+                    _ if reads_parameter(name, &param_types) => vec![],
                     // An array callable's receiver (`[$maker, 'item']`) is a
                     // variable of the scope the callable is written in.
                     _ => param_types
@@ -495,6 +499,9 @@ impl Backend {
             if let Some(types) = param_types.get(name) {
                 return types.clone();
             }
+            if reads_parameter(name, &param_types) {
+                return vec![];
+            }
             outer_types(name, ctx.scope_var_resolver, ctx)
         };
         // The untyped arrow function's body was just tried with nothing
@@ -706,6 +713,15 @@ fn return_text_type(text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
                 && ((text.starts_with('[') && text.ends_with(']'))
                     || (text.starts_with("array(") && text.ends_with(')'))))
         })
+}
+
+/// Whether the subject `key` is read through one of the closure parameters
+/// `params` (`$item->id`, `f($item)`), so that whatever the scope around the
+/// closure holds under the same spelling is about something else.
+fn reads_parameter(key: &str, params: &HashMap<String, Vec<ResolvedType>>) -> bool {
+    params
+        .keys()
+        .any(|param| condition_facts::key_reads_variable(key, param))
 }
 
 /// What the scope around a closure holds for `name`: the outer scope

@@ -912,15 +912,17 @@ fn joined_key_order<const N: usize>(
     joined: &[ShapeEntry],
     sides: [(&[ShapeEntry], KeyOrder); N],
 ) -> KeyOrder {
-    let Some(joined_keys) = runtime_shape_keys(joined) else {
+    let Some(joined_keys) = runtime_shape_key_spellings(joined) else {
         return if sides.iter().all(|(_, order)| *order == KeyOrder::Listed) {
             KeyOrder::Listed
         } else {
             KeyOrder::Unknown
         };
     };
+    let joined_index = KeyPositions::new(&joined_keys);
     let follows = |entries: &[ShapeEntry]| {
-        runtime_shape_keys(entries).is_some_and(|keys| keys_keep_order(&keys, true, &joined_keys))
+        runtime_shape_key_spellings(entries)
+            .is_some_and(|keys| keys_keep_order(&keys, true, &joined_index))
     };
     if sides
         .iter()

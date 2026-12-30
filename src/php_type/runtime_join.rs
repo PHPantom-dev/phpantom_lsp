@@ -7,6 +7,8 @@
 //! value containment, and that is the difference from
 //! [`PhpType::simplified`].
 
+use std::borrow::Cow;
+
 use super::normalize::{
     ShapeKeyIndex, equivalent_for_dedup, generalize_oversized_shapes, simplify_empty_string_union,
 };
@@ -426,7 +428,7 @@ pub(super) fn shape_values_contained_in(
             || equivalent_for_dedup(value, wider)
             || is_runtime_value_subtype(value, wider)
     };
-    let Some(keys) = runtime_shape_keys(entries) else {
+    let Some(keys) = runtime_shape_key_spellings(entries) else {
         return false;
     };
     if keys.iter().any(|key| is_opaque_shape_key(key)) {
@@ -438,31 +440,21 @@ pub(super) fn shape_values_contained_in(
         if supertype.is_list_shape() && !is_list {
             return false;
         }
-        let Some(wider_keys) = runtime_shape_keys(wider) else {
+        let Some(wider_keys) = runtime_shape_key_spellings(wider) else {
             return false;
         };
-        if *wider_order == KeyOrder::Listed
-            && !keys_keep_order(&keys, order == KeyOrder::Listed, &wider_keys)
-        {
-            return false;
-        }
+        let ordered = (*wider_order == KeyOrder::Listed).then_some(order == KeyOrder::Listed);
         // Every key the shape may hold is one the wider shape allows, with a
         // value it allows there, and the wider shape demands nothing the
         // shape may lack.
-        let covered = entries.iter().zip(&keys).all(|(entry, key)| {
-            wider_keys
-                .iter()
-                .position(|wider_key| wider_key == key)
-                .is_some_and(|index| {
-                    (!entry.optional || wider[index].optional)
-                        && value_fits(&entry.value_type, &wider[index].value_type)
-                })
-        });
-        return covered
-            && wider
-                .iter()
-                .zip(&wider_keys)
-                .all(|(entry, key)| entry.optional || keys.contains(key));
+        return entry_positions(entries, &keys, wider, &wider_keys, ordered).is_some_and(
+            |positions| {
+                entries
+                    .iter()
+                    .zip(positions)
+                    .all(|(entry, at)| value_fits(&entry.value_type, &wider[at].value_type))
+            },
+        );
     }
 
     let parts = match supertype.kind() {
@@ -517,12 +509,55 @@ pub(super) fn shape_values_contained_in(
         .all(|(entry, key)| key_fits(key) && value_fits(&entry.value_type, &value_type))
 }
 
+/// Where each of `entries` sits in `wider`, when `wider` allows every key
+/// they may hold and requires none they may lack, and lists them in the
+/// order `ordered` asks for.
+///
+/// `ordered` is `None` when `wider` does not know its key order, and says
+/// otherwise whether `entries` know theirs (see [`keys_keep_order`]).
+///
+/// Settled before any value is compared, since most pairs of shapes differ
+/// here and the values can be deep.
+pub(super) fn entry_positions(
+    entries: &[ShapeEntry],
+    keys: &[Cow<'_, str>],
+    wider: &[ShapeEntry],
+    wider_keys: &[Cow<'_, str>],
+    ordered: Option<bool>,
+) -> Option<Vec<usize>> {
+    let index = KeyPositions::new(wider_keys);
+    let mut positions = Vec::with_capacity(entries.len());
+    for (at, (entry, key)) in entries.iter().zip(keys).enumerate() {
+        let position = index.find(key, at)?;
+        if entry.optional && !wider[position].optional {
+            return None;
+        }
+        positions.push(position);
+    }
+    if let Some(ordered) = ordered
+        && !(if ordered {
+            positions.is_sorted()
+        } else {
+            positions.len() < 2
+        })
+    {
+        return None;
+    }
+    let index = KeyPositions::new(keys);
+    wider
+        .iter()
+        .zip(wider_keys)
+        .enumerate()
+        .all(|(at, (entry, key))| entry.optional || index.find(key, at).is_some())
+        .then_some(positions)
+}
+
 /// Whether a sealed shape with these entries, whose runtime keys are `keys`,
 /// is a list whatever it holds: its keys run `0, 1, 2, …` in the order it
 /// lists them, and an entry that may be absent is followed only by others
 /// that may be. `array{int, string}` is one, as `[$a, $b]` is, without
 /// being spelled `list{…}`.
-fn keys_run_as_list(entries: &[ShapeEntry], keys: &[String], order: KeyOrder) -> bool {
+fn keys_run_as_list(entries: &[ShapeEntry], keys: &[Cow<'_, str>], order: KeyOrder) -> bool {
     (order == KeyOrder::Listed || keys.len() < 2)
         && keys
             .iter()

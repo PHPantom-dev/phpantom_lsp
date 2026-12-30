@@ -31,26 +31,21 @@ pub(crate) fn ranges_overlap(a: &Range, b: &Range) -> bool {
 /// the position after that character, rather than never matching.
 pub(crate) fn offset_to_position(content: &str, offset: usize) -> Position {
     let bytes = content.as_bytes();
+    let mut end = offset.min(content.len());
+    while !content.is_char_boundary(end) {
+        end += 1;
+    }
     let mut line = 0u32;
-    let mut col = 0u32;
-    for (i, ch) in content.char_indices() {
-        if i >= offset {
-            return Position {
-                line,
-                character: col,
-            };
-        }
+    let mut line_start = 0;
+    for i in memchr::memchr2_iter(b'\n', b'\r', &bytes[..end]) {
         if ends_line(bytes, i) {
             line += 1;
-            col = 0;
-        } else {
-            col += ch.len_utf16() as u32;
+            line_start = i + 1;
         }
     }
-    // offset == content.len() (end of file)
     Position {
         line,
-        character: col,
+        character: content[line_start..end].encode_utf16().count() as u32,
     }
 }
 
@@ -657,6 +652,23 @@ mod tests {
             expected
         );
         assert_eq!(byte_range_to_lsp_range(other, 2, 5), expected_other);
+    }
+
+    #[test]
+    fn offsets_count_every_line_ending_and_utf16_columns() {
+        let content = "a\r\nb\rc\n\u{1F600}d";
+        let at = |offset| offset_to_position(content, offset);
+        assert_eq!(at(0), Position::new(0, 0));
+        // Between the `\r` and `\n` of one line ending.
+        assert_eq!(at(2).line, 0);
+        assert_eq!(at(3), Position::new(1, 0));
+        assert_eq!(at(5), Position::new(2, 0));
+        assert_eq!(at(7), Position::new(3, 0));
+        // Inside the emoji rounds up to the character after it.
+        assert_eq!(at(9), Position::new(3, 2));
+        assert_eq!(at(11), Position::new(3, 2));
+        assert_eq!(at(12), Position::new(3, 3));
+        assert_eq!(at(500), Position::new(3, 3));
     }
 
     #[test]

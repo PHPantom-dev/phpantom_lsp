@@ -6,3 +6,7 @@ disallowed-methods = [
     { path = "std::path::Path::canonicalize", reason = "use dunce::canonicalize, which avoids Windows' verbatim \\\\?\\ paths" },
     { path = "std::fs::canonicalize", reason = "use dunce::canonicalize, which avoids Windows' verbatim \\\\?\\ paths" },
 ]
+
+# `PhpType` compares and hashes by the address of its interned node, so the
+# value an unsealed shape fills in on first read cannot move it in a map.
+ignore-interior-mutability = ["phpantom_lsp::php_type::PhpType"]

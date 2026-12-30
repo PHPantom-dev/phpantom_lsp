@@ -20,22 +20,17 @@ impl ScopeState {
     }
 
     /// [`Self::describes_same_state_as`], with `same` deciding whether two
-    /// entries of [`Self::locals`] agree.  With `within`, `self` may also
-    /// hold proofs `other` does not (see [`implied_narrowings_within`]),
-    /// and `same` decides whether the types of its proofs agree too.
+    /// entries of [`Self::locals`] agree.  With `within`, the proofs need
+    /// not be the same as long as every one `other` holds is true of `self`
+    /// too (see [`implied_narrowings_within`]), and `same` decides whether
+    /// the types they are about agree.
     fn agrees_with(
         &self,
         other: &ScopeState,
         same: fn(&[ResolvedType], &[ResolvedType]) -> bool,
         within: bool,
     ) -> bool {
-        let proofs_agree = if within {
-            implied_narrowings_within(&self.implied_narrowings, &other.implied_narrowings, same)
-        } else {
-            same_implied_narrowings(&self.implied_narrowings, &other.implied_narrowings)
-        };
-        if !proofs_agree
-            || self.locals.len() != other.locals.len()
+        if self.locals.len() != other.locals.len()
             || self.locals.maybe_undefined() != other.locals.maybe_undefined()
             || self.unresolved != other.unresolved
             || self.native_bounds != other.native_bounds
@@ -57,6 +52,11 @@ impl ScopeState {
                 _ => ControlFlow::Break(()),
             })
             .is_continue()
+            && if within {
+                implied_narrowings_within(self, other, same)
+            } else {
+                same_implied_narrowings(&self.implied_narrowings, &other.implied_narrowings)
+            }
     }
 
     /// Whether a walk starting from `self` would come out exactly as one

@@ -1,6 +1,9 @@
 //! Array keys as PHP stores them, and the keys a shape entry is recorded
 //! under.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
+
 use super::*;
 
 /// Whether PHP stores this string as an integer array key.
@@ -66,9 +69,18 @@ pub(crate) fn class_name_shape_key(class: &str) -> String {
     format!("{class}::class")
 }
 
+/// The two sides of the last `::` in `text`.
+///
+/// Every key of every shape compared is asked, and hardly any holds a
+/// colon at all, so that is ruled out before searching for the pair.
+fn split_at_member(text: &str) -> Option<(&str, &str)> {
+    memchr::memchr(b':', text.as_bytes())?;
+    text.rsplit_once("::")
+}
+
 /// The class a shape key spelled `Foo::class` is the name of.
 pub(crate) fn class_name_key(key: &str) -> Option<&str> {
-    let (class, constant) = key.rsplit_once("::")?;
+    let (class, constant) = split_at_member(key)?;
     (constant.eq_ignore_ascii_case("class") && is_class_name_spelling(class)).then_some(class)
 }
 
@@ -87,7 +99,7 @@ fn is_class_name_spelling(text: &str) -> bool {
 /// The class a shape key spelled `Foo::CONSTANT` reads its constant from,
 /// and the constant's name.
 pub(crate) fn class_constant_key(key: &str) -> Option<(&str, &str)> {
-    let (class, constant) = key.rsplit_once("::")?;
+    let (class, constant) = split_at_member(key)?;
     (is_class_name_spelling(class) && is_class_name_spelling(constant) && !constant.contains('\\'))
         .then_some((class, constant))
 }
@@ -131,6 +143,12 @@ pub(crate) fn late_static_member_text(class: &str, member: &str) -> String {
 /// that may be absent leaves a later positional entry's index in doubt,
 /// since pairing two shapes up is only decidable when both sides' keys are.
 pub(crate) fn runtime_shape_keys(entries: &[ShapeEntry]) -> Option<Vec<String>> {
+    let keys = runtime_shape_key_spellings(entries)?;
+    Some(keys.into_iter().map(Cow::into_owned).collect())
+}
+
+/// [`runtime_shape_keys`], borrowing every key the entries spell out.
+pub(crate) fn runtime_shape_key_spellings(entries: &[ShapeEntry]) -> Option<Vec<Cow<'_, str>>> {
     let mut next: i64 = 0;
     let mut shifted = false;
     let mut keys = Vec::with_capacity(entries.len());
@@ -140,7 +158,7 @@ pub(crate) fn runtime_shape_keys(entries: &[ShapeEntry]) -> Option<Vec<String>> 
                 if shifted {
                     return None;
                 }
-                keys.push(next.to_string());
+                keys.push(Cow::Owned(next.to_string()));
                 next = next.checked_add(1)?;
                 shifted |= entry.optional;
             }
@@ -149,7 +167,7 @@ pub(crate) fn runtime_shape_keys(entries: &[ShapeEntry]) -> Option<Vec<String>> 
                     next = next.max(index.checked_add(1)?);
                     shifted |= entry.optional;
                 }
-                keys.push(key.to_string());
+                keys.push(Cow::Borrowed(key));
             }
         }
     }
@@ -227,11 +245,16 @@ pub(crate) fn is_opaque_shape_key(key: &str) -> bool {
 /// in their order at all; when not, two keys the wider shape lists may
 /// come either way round, which a wider shape that knows its order rules
 /// out.
-pub(crate) fn keys_keep_order(keys: &[String], ordered: bool, wider_keys: &[String]) -> bool {
+pub(crate) fn keys_keep_order(
+    keys: &[Cow<'_, str>],
+    ordered: bool,
+    wider_keys: &KeyPositions<'_>,
+) -> bool {
     let mut last = None;
     let mut shared = 0;
     for key in keys {
-        if let Some(index) = wider_keys.iter().position(|wider| wider == key) {
+        let expected = last.map_or(0, |last| last + 1);
+        if let Some(index) = wider_keys.find(key, expected) {
             if last.is_some_and(|last| index < last) {
                 return false;
             }
@@ -240,4 +263,47 @@ pub(crate) fn keys_keep_order(keys: &[String], ordered: bool, wider_keys: &[Stri
         }
     }
     ordered || shared < 2
+}
+
+/// Where each of a shape's keys sits, for comparing it against another
+/// shape key by key.
+///
+/// Two shapes compared are usually listed in the same order, one perhaps
+/// with a few more keys, so the key at the same position is tried first.
+/// Past that, a shape long enough for a scan per key to add up gets a map
+/// the first time the guess misses.
+pub(crate) struct KeyPositions<'a> {
+    keys: &'a [Cow<'a, str>],
+    by_key: std::cell::OnceCell<HashMap<&'a str, usize>>,
+}
+
+impl<'a> KeyPositions<'a> {
+    const MAP_FROM_LEN: usize = 16;
+
+    pub(crate) fn new(keys: &'a [Cow<'a, str>]) -> Self {
+        KeyPositions {
+            keys,
+            by_key: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// The position of `key`, which is most likely `hint`.
+    pub(crate) fn find(&self, key: &str, hint: usize) -> Option<usize> {
+        if self.keys.get(hint).is_some_and(|k| k == key) {
+            return Some(hint);
+        }
+        if self.keys.len() < Self::MAP_FROM_LEN {
+            return self.keys.iter().position(|k| k == key);
+        }
+        self.by_key
+            .get_or_init(|| {
+                self.keys
+                    .iter()
+                    .enumerate()
+                    .map(|(at, key)| (&**key, at))
+                    .collect()
+            })
+            .get(key)
+            .copied()
+    }
 }

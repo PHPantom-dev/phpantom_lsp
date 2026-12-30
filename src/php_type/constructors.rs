@@ -625,63 +625,15 @@ impl PhpType {
     /// the plain `array<K, V>` / `list<V>`; so is anything that is not a
     /// shape at all, which a transform rebuilding the parts may produce.
     pub fn unsealed_shape(shape: PhpType, key: PhpType, value: PhpType) -> PhpType {
+        let has_entries =
+            matches!(shape.kind(), TypeKind::ArrayShape(entries, _) if !entries.is_empty());
         let is_list = shape.is_list_shape();
-        let entries: &[ShapeEntry] = match shape.kind() {
-            TypeKind::ArrayShape(entries, _) => entries,
-            _ => &[],
-        };
-        let non_empty = entries.iter().any(|entry| !entry.optional);
-        let widened_value = match shape.iterable_element_type() {
-            Some(known) => PhpType::join_runtime_value_types(vec![known, value.clone()]),
-            None => value.clone(),
-        };
-        let widened = if is_list {
-            let name = if non_empty { "non-empty-list" } else { "list" };
-            PhpType::generic(name, vec![widened_value])
-        } else {
-            // A listed key the tail's key type already holds adds nothing to
-            // it: `1` beside `int<0, max>|string` leaves
-            // `int<0, max>|string`, where reading it as the `int` it is
-            // would widen the tail's keys to `int|string`.
-            let held_by_tail = |runtime_key: &str| {
-                key.is_mixed()
-                    || key.is_array_key()
-                    || super::shape_keys::shape_key_literal(runtime_key)
-                        .is_some_and(|literal| literal.is_subtype_of(&key))
-            };
-            let listed_key = match super::shape_keys::runtime_shape_keys(entries) {
-                Some(keys) => {
-                    let unheld: Vec<ShapeEntry> = entries
-                        .iter()
-                        .zip(&keys)
-                        .filter(|(_, runtime_key)| !held_by_tail(runtime_key))
-                        .map(|(entry, _)| entry.clone())
-                        .collect();
-                    PhpType::array_shape(unheld).iterable_key_type()
-                }
-                None => shape.iterable_key_type(),
-            };
-            let widened_key = match listed_key {
-                Some(known) => PhpType::join_runtime_value_types(vec![known, key.clone()]),
-                None => key.clone(),
-            };
-            let name = if non_empty {
-                "non-empty-array"
-            } else {
-                "array"
-            };
-            PhpType::generic(name, vec![widened_key, widened_value])
-        };
-        if entries.is_empty() {
-            return widened;
+        let key = if is_list { PhpType::int() } else { key };
+        let unsealed = UnsealedShape::new(shape, key, value);
+        if !has_entries {
+            return unsealed.widened().clone();
         }
-        TypeKind::UnsealedShape(Box::new(UnsealedShape {
-            shape,
-            key: if is_list { PhpType::int() } else { key },
-            value,
-            widened,
-        }))
-        .into()
+        TypeKind::UnsealedShape(Box::new(unsealed)).into()
     }
 
     /// Object shape (`object{…}`).
@@ -797,5 +749,60 @@ impl PhpType {
     /// `array<V>` generic type with only a value type (implicit integer key).
     pub fn generic_array_val(val: PhpType) -> PhpType {
         PhpType::generic("array", vec![val])
+    }
+}
+
+/// The generic array an unsealed shape reads as: the keys and values of
+/// its entries joined with those of its tail.
+pub(super) fn widened_unsealed_shape(unsealed: &UnsealedShape) -> PhpType {
+    let UnsealedShape {
+        shape, key, value, ..
+    } = unsealed;
+    let is_list = shape.is_list_shape();
+    let entries: &[ShapeEntry] = match shape.kind() {
+        TypeKind::ArrayShape(entries, _) => entries,
+        _ => &[],
+    };
+    let non_empty = entries.iter().any(|entry| !entry.optional);
+    let widened_value = match shape.iterable_element_type() {
+        Some(known) => PhpType::join_runtime_value_types(vec![known, value.clone()]),
+        None => value.clone(),
+    };
+    if is_list {
+        let name = if non_empty { "non-empty-list" } else { "list" };
+        PhpType::generic(name, vec![widened_value])
+    } else {
+        // A listed key the tail's key type already holds adds nothing to
+        // it: `1` beside `int<0, max>|string` leaves
+        // `int<0, max>|string`, where reading it as the `int` it is
+        // would widen the tail's keys to `int|string`.
+        let held_by_tail = |runtime_key: &str| {
+            key.is_mixed()
+                || key.is_array_key()
+                || super::shape_keys::shape_key_literal(runtime_key)
+                    .is_some_and(|literal| literal.is_subtype_of(key))
+        };
+        let listed_key = match super::shape_keys::runtime_shape_keys(entries) {
+            Some(keys) => {
+                let unheld: Vec<ShapeEntry> = entries
+                    .iter()
+                    .zip(&keys)
+                    .filter(|(_, runtime_key)| !held_by_tail(runtime_key))
+                    .map(|(entry, _)| entry.clone())
+                    .collect();
+                PhpType::array_shape(unheld).iterable_key_type()
+            }
+            None => shape.iterable_key_type(),
+        };
+        let widened_key = match listed_key {
+            Some(known) => PhpType::join_runtime_value_types(vec![known, key.clone()]),
+            None => key.clone(),
+        };
+        let name = if non_empty {
+            "non-empty-array"
+        } else {
+            "array"
+        };
+        PhpType::generic(name, vec![widened_key, widened_value])
     }
 }

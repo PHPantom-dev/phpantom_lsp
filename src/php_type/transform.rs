@@ -974,7 +974,7 @@ impl PhpType {
             | TypeKind::ValueOf(inner)
             | TypeKind::ClassString(Some(inner))
             | TypeKind::InterfaceString(Some(inner)) => recurse(inner),
-            TypeKind::UnsealedShape(unsealed) => recurse(&unsealed.widened),
+            TypeKind::UnsealedShape(unsealed) => recurse(unsealed.widened()),
             TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(recurse),
             TypeKind::Generic(g) => g.args.iter().any(recurse),
             TypeKind::IndexAccess(target, index) => recurse(target) || recurse(index),
@@ -1137,7 +1137,7 @@ impl PhpType {
             | TypeKind::Subtracted(inner, _) => recurse(inner),
             TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
-            TypeKind::UnsealedShape(unsealed) => recurse(&unsealed.widened),
+            TypeKind::UnsealedShape(unsealed) => recurse(unsealed.widened()),
             TypeKind::Recursive(recursive) => recurse(&recursive.body),
             TypeKind::TemplateParam(name, bound) => pred(name, false) || recurse(bound),
             TypeKind::Nullable(inner) => recurse(inner),

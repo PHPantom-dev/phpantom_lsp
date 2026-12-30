@@ -8,6 +8,7 @@ use super::*;
 use crate::atom::Atom;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
+use std::rc::Rc;
 
 use crate::php_type::{Folding, PhpType, ShapeEntry, TypeKind};
 use crate::type_engine::type_ops::int_interval::{IntInterval, widen_grown_ints};
@@ -69,12 +70,209 @@ type ConfirmPairings<'a> =
 /// not see them — after `if (!$line) { continue; }` the guard has already
 /// ruled the falsy `$line` out.  They still reach the next iteration either
 /// way: that is the back edge they take.
+///
+/// A loop entered from the state it was last entered from settles on the
+/// same entry, so it starts there; see [`SettledLoop`].
 pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     body_stmts: &[&'b Statement<'b>],
     scope: &mut ScopeState,
     walk: LoopWalk<'_>,
     mut seed: impl FnMut(&mut ScopeState, LoopSeedPoint),
 ) {
+    let Some(key) = settled_loop_key(body_stmts, &walk) else {
+        settle_loop_body(body_stmts, scope, walk, seed);
+        return;
+    };
+    let known = SETTLED_LOOPS.with(|cell| cell.borrow().as_ref()?.get(&key).cloned());
+    if let Some(known) = known
+        && known.max_passes == walk.max_passes
+        && known.pre_loop.walks_the_same_as(walk.pre_loop_scope)
+        && known.entered.walks_the_same_as(scope)
+    {
+        #[cfg(test)]
+        TEST_REUSED_LOOPS.with(|count| count.set(count.get() + 1));
+        // What runs between two passes records what it saw too (a `while`
+        // condition, a `for` loop's updates), as it was run last.
+        for (seeded, point) in known.last_seeded.iter() {
+            seed(&mut seeded.clone(), *point);
+        }
+        *scope = known.answer.entry.clone();
+        clear_exit_frame(walk.ctx.flow);
+        if known.answer.settling {
+            walk.ctx.flow.leaves_loop_unsettled(|| {
+                walk_body_forward(body_stmts.iter().copied(), scope, walk.discovery_ctx)
+            });
+        } else {
+            walk_body_forward(body_stmts.iter().copied(), scope, walk.ctx);
+        }
+        if !scope.unreachable && body_always_leaves(body_stmts, scope, walk.ctx) {
+            scope.unreachable = true;
+        }
+        if walk.fold_exit_edges {
+            drain_continue_edges(walk.ctx.flow, scope);
+        }
+        for entry in &known.answer.folded_from {
+            fold_exit_locals(walk.pre_loop_scope, entry, scope, walk.self_dependent);
+        }
+        return;
+    }
+
+    let entered = scope.clone();
+    let pre_loop = walk.pre_loop_scope.clone();
+    let max_passes = walk.max_passes;
+    let mut after_body = None;
+    let mut entry = None;
+    let answer = settle_loop_body(body_stmts, scope, walk, |next: &mut ScopeState, point| {
+        let last = match point {
+            LoopSeedPoint::AfterBody => &mut after_body,
+            LoopSeedPoint::Entry => &mut entry,
+        };
+        *last = Some(next.clone());
+        seed(next, point);
+    });
+    // One walk is no more than starting from the settled entry takes.
+    if answer.walks < 2 {
+        return;
+    }
+    let last_seeded = [
+        after_body.map(|scope| (scope, LoopSeedPoint::AfterBody)),
+        entry.map(|scope| (scope, LoopSeedPoint::Entry)),
+    ];
+    let settled = Rc::new(SettledLoop {
+        pre_loop,
+        entered,
+        max_passes,
+        last_seeded: last_seeded.into_iter().flatten().collect(),
+        answer,
+    });
+    SETTLED_LOOPS.with(|cell| {
+        if let Some(memo) = cell.borrow_mut().as_mut() {
+            memo.insert(key, settled);
+        }
+    });
+}
+
+/// What the walks of a loop body settled on, kept so that the next walk of
+/// the code around the loop does not work it out again when it enters the
+/// loop in the same state.
+///
+/// Finding the entry that holds every pass takes several walks of the
+/// body, each of which does the same for the loops nested in it, and a
+/// body is walked for more than one reason: for what it assigns to a
+/// property or an out-parameter, then for its own diagnostics.  From the
+/// settled entry a single walk gives the same types and records what it
+/// sees along the way.
+pub(crate) struct SettledLoop {
+    pre_loop: ScopeState,
+    /// The scope the first walk started from.
+    entered: ScopeState,
+    max_passes: Option<u32>,
+    /// The scopes the loop's seeding last ran on.
+    last_seeded: Vec<(ScopeState, LoopSeedPoint)>,
+    answer: LoopAnswer,
+}
+
+/// The walk of a loop body whose end state is the loop's answer.
+struct LoopAnswer {
+    entry: ScopeState,
+    /// Whether it was a settling walk, which found no nested loop left
+    /// unsettled.
+    settling: bool,
+    /// The entries its end state was folded against; see
+    /// [`fold_exit_locals`].
+    folded_from: Vec<ScopeState>,
+    /// How many walks it took to get there.
+    walks: u32,
+}
+
+impl LoopAnswer {
+    fn walk_from(&mut self, entry: &ScopeState, settling: bool) {
+        self.entry = entry.clone();
+        self.settling = settling;
+        self.folded_from.clear();
+        self.walks += 1;
+    }
+
+    /// [`fold_exit_locals`] on the end state of the walk.
+    fn fold(
+        &mut self,
+        pre_loop_scope: &ScopeState,
+        entry: &ScopeState,
+        scope: &mut ScopeState,
+        self_dependent: &HashSet<String>,
+    ) {
+        fold_exit_locals(pre_loop_scope, entry, scope, self_dependent);
+        self.folded_from.push(entry.clone());
+    }
+}
+
+/// What identifies one loop: the source, the span of its body, the class
+/// and the body-inference context it is walked in, and whether `global`
+/// statements can read the top-level scope, as in [`WalkKey`](super::WalkKey).
+pub(crate) type LoopKey = ((usize, usize), (u32, u32), Atom, u64, bool);
+
+thread_local! {
+    /// When `Some`, the last [`SettledLoop`] of each loop.  Activated with
+    /// the rest of the request-scoped type-engine memos.
+    static SETTLED_LOOPS: RefCell<Option<HashMap<LoopKey, Rc<SettledLoop>>>> =
+        const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_REUSED_LOOPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The guard [`with_settled_loops`] hands back.
+pub(crate) type SettledLoopsGuard =
+    crate::type_engine::MemoGuard<HashMap<LoopKey, Rc<SettledLoop>>>;
+
+/// Activate [`SETTLED_LOOPS`] for the current thread.  Nested activation is
+/// a no-op.
+pub(crate) fn with_settled_loops(scope: crate::type_engine::MemoScope) -> SettledLoopsGuard {
+    crate::type_engine::activate_memo(&SETTLED_LOOPS, scope)
+}
+
+/// The key of the loop with `body_stmts`, or `None` for one whose walks say
+/// more than the state they start from decides: one walked up to a cursor
+/// inside it, one its `goto`s make, or one that is walked once either way.
+fn settled_loop_key(body_stmts: &[&Statement<'_>], walk: &LoopWalk<'_>) -> Option<LoopKey> {
+    let ctx = walk.ctx;
+    let start = body_stmts.first()?.span().start.offset;
+    let end = body_stmts.last()?.span().end.offset;
+    let past_the_loop = ctx.cursor_offset > end;
+    if ctx.settling
+        || walk.assignment_depth < 2
+        || !past_the_loop
+        || walk.discovery_ctx.cursor_offset != ctx.cursor_offset
+        || matches!(walk.back_edges, BackEdges::Gotos(_))
+        || SETTLED_LOOPS.with(|cell| cell.borrow().is_none())
+    {
+        return None;
+    }
+    Some((
+        (ctx.file.content.as_ptr() as usize, ctx.file.content.len()),
+        (start, end),
+        ctx.current_class.name,
+        crate::type_engine::call_resolution::body_inference_context(),
+        ctx.top_level_scope.is_some(),
+    ))
+}
+
+/// [`walk_loop_body_to_fixed_point`] from the start, returning the walk
+/// that left the answer in `scope`.
+fn settle_loop_body<'b>(
+    body_stmts: &[&'b Statement<'b>],
+    scope: &mut ScopeState,
+    walk: LoopWalk<'_>,
+    mut seed: impl FnMut(&mut ScopeState, LoopSeedPoint),
+) -> LoopAnswer {
+    let mut answer = LoopAnswer {
+        entry: scope.clone(),
+        settling: walk.assignment_depth > 1,
+        folded_from: Vec::new(),
+        walks: 1,
+    };
     let LoopWalk {
         pre_loop_scope,
         assignment_depth,
@@ -177,7 +375,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             seed(&mut walked, LoopSeedPoint::AfterBody);
             if scope_has_changes(pre_loop_scope, &walked)
                 && !merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed)
-                    .walks_the_same_as(&first_entry)
+                    .walks_within(&first_entry)
             {
                 ctx.flow.unsettled_loop.set(true);
                 // What falls out of the code after a label already left
@@ -187,7 +385,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
                 }
             }
         }
-        return;
+        return answer;
     }
 
     // A loop that runs a known few times is walked once for each pass it
@@ -201,6 +399,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         _ => (assignment_depth, self_dependent),
     };
     let re_walks = assignment_depth.saturating_sub(1);
+    answer.settling = re_walks > 0;
 
     // ── Initial walk (always performed) ─────────────────────────
     let mut previous_entry = (re_walks > 0).then(|| scope.clone());
@@ -310,7 +509,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
                     && !self_dependent.is_empty()
                     && let Some(previous) = previous_entry.as_ref()
                 {
-                    fold_exit_locals(pre_loop_scope, previous, scope, self_dependent);
+                    answer.fold(pre_loop_scope, previous, scope, self_dependent);
                 }
                 break;
             }
@@ -338,6 +537,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             let full_ctx =
                 full_ctx.get_or_insert_with(|| ctx.with_cursor_offset(discovery_ctx.cursor_offset));
             full_entry = Some(scope.clone());
+            answer.walk_from(scope, false);
             start_walk();
             walk_body_forward(body_stmts.iter().copied(), scope, full_ctx);
             finish_walk(scope, &mut held_continues);
@@ -356,6 +556,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         let is_final = iteration + 1 >= re_walks;
         let final_entry = (is_final && !self_dependent.is_empty()).then(|| scope.clone());
         full_entry = None;
+        answer.walk_from(scope, !is_final && full_ctx.is_none());
         start_walk();
         if is_final {
             walk_body_forward(body_stmts.iter().copied(), scope, ctx);
@@ -367,7 +568,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         }
         finish_walk(scope, &mut held_continues);
         if let Some(entry) = final_entry {
-            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
+            answer.fold(pre_loop_scope, &entry, scope, self_dependent);
         }
         walked_final = is_final;
         iteration += 1;
@@ -379,7 +580,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         && discovery_ctx.cursor_offset == ctx.cursor_offset
     {
         if !self_dependent.is_empty() {
-            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
+            answer.fold(pre_loop_scope, &entry, scope, self_dependent);
         }
         walked_final = true;
     }
@@ -405,6 +606,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             }
         }
         let final_entry = (!self_dependent.is_empty()).then(|| scope.clone());
+        answer.walk_from(scope, false);
         start_walk();
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         // A walk that stopped at the cursor inside the body leaves the
@@ -413,9 +615,10 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             finish_walk(scope, &mut held_continues);
         }
         if let Some(entry) = final_entry {
-            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
+            answer.fold(pre_loop_scope, &entry, scope, self_dependent);
         }
     }
+    answer
 }
 
 /// Whether every path through a loop body leaves it.
@@ -1286,5 +1489,57 @@ fn statement_leaves_loop(stmt: &Statement<'_>) -> bool {
         ),
         Statement::Block(block) => block.statements.iter().any(statement_leaves_loop),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The outer loop walks its body again for what the inner one leaves in
+    /// `$before`, which the inner one never reads.
+    #[test]
+    fn a_loop_entered_in_the_same_state_starts_from_what_it_settled_on() {
+        let uri = "file:///reader.php";
+        let php = r#"<?php
+function takesInt(int $value): void {}
+function read(): void {
+    $kept = null;
+    $before = null;
+    while (rand(0, 1)) {
+        takesInt($kept);
+        $kept = $before;
+        $now = null;
+        $last = null;
+        while (rand(0, 1)) {
+            takesInt($last);
+            $last = $now;
+            $now = rand(0, 1) ? 'text' : 1.5;
+        }
+        $before = $last;
+    }
+}
+"#;
+        let backend = crate::Backend::new_test();
+        backend.update_ast(uri, php);
+        let before = TEST_REUSED_LOOPS.with(std::cell::Cell::get);
+        let mut out = Vec::new();
+        backend.collect_slow_diagnostics(uri, php, &mut out);
+        assert!(TEST_REUSED_LOOPS.with(std::cell::Cell::get) > before);
+
+        // The reused walk records the types of every pass, not the first.
+        let messages: Vec<String> = out.iter().map(|d| format!("{:?}", d.message)).collect();
+        for line in [6, 11] {
+            let found = out
+                .iter()
+                .zip(&messages)
+                .find(|(d, _)| d.range.start.line == line)
+                .unwrap_or_else(|| panic!("nothing on line {line}: {messages:?}"));
+            assert!(
+                found.1.contains("text") && found.1.contains("1.5"),
+                "line {line}: {}",
+                found.1
+            );
+        }
     }
 }

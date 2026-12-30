@@ -607,6 +607,24 @@ pub(crate) fn has_duplicate_members(types: &[PhpType]) -> bool {
 /// and shape keys are not. Lower-casing the complete display form would merge
 /// distinct types such as `'A'|'a'` and `Box<'A'>|Box<'a'>`.
 pub(crate) fn dedup_types(types: &mut Vec<PhpType>) {
+    // Hashing reads a type all the way down, while comparing two different
+    // ones usually ends at their first difference.
+    const PAIRWISE_UP_TO: usize = 8;
+    if types.len() <= PAIRWISE_UP_TO {
+        let mut kept = 0;
+        for index in 0..types.len() {
+            if !types[..kept]
+                .iter()
+                .any(|seen| equivalent_for_dedup(seen, &types[index]))
+            {
+                types.swap(kept, index);
+                kept += 1;
+            }
+        }
+        types.truncate(kept);
+        return;
+    }
+
     enum DedupBucket {
         One(PhpType),
         Many(Box<[PhpType]>),
@@ -1762,33 +1780,23 @@ fn shape_exactly_contained_in(
     if supertype.is_non_empty_shape() && !non_empty && entries.iter().all(|entry| entry.optional) {
         return false;
     }
-    let Some(keys) = runtime_shape_keys(entries) else {
+    let Some(keys) = runtime_shape_key_spellings(entries) else {
         return false;
     };
-    let Some(wider_keys) = runtime_shape_keys(wider) else {
+    let Some(wider_keys) = runtime_shape_key_spellings(wider) else {
         return false;
     };
-    if !supertype.has_unknown_key_order()
-        && !keys_keep_order(&keys, order == KeyOrder::Listed, &wider_keys)
-    {
-        return false;
-    }
+    let ordered = (!supertype.has_unknown_key_order()).then_some(order == KeyOrder::Listed);
     let value_fits =
         |value: &PhpType, wider: &PhpType| wider.is_mixed() || equivalent_for_dedup(value, wider);
-    let covered = entries.iter().zip(&keys).all(|(entry, key)| {
-        wider_keys
-            .iter()
-            .position(|wider_key| wider_key == key)
-            .is_some_and(|index| {
-                (!entry.optional || wider[index].optional)
-                    && value_fits(&entry.value_type, &wider[index].value_type)
-            })
-    });
-    covered
-        && wider
-            .iter()
-            .zip(&wider_keys)
-            .all(|(entry, key)| entry.optional || keys.contains(key))
+    super::runtime_join::entry_positions(entries, &keys, wider, &wider_keys, ordered).is_some_and(
+        |positions| {
+            entries
+                .iter()
+                .zip(positions)
+                .all(|(entry, at)| value_fits(&entry.value_type, &wider[at].value_type))
+        },
+    )
 }
 
 /// Absorb scalar refinements into their parent types.

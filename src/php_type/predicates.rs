@@ -1450,7 +1450,7 @@ impl PhpType {
                 inner.references_any_template_param(template_params)
             }
             TypeKind::UnsealedShape(unsealed) => unsealed
-                .widened
+                .widened()
                 .references_any_template_param(template_params),
             TypeKind::Recursive(recursive) => recursive
                 .body

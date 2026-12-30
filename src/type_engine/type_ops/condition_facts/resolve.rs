@@ -418,7 +418,7 @@ pub(in crate::type_engine) fn key_reads_variable(key: &str, var_name: &str) -> b
     let mut depth = 0usize;
     let mut offset = 0;
     let mut rest = key;
-    while let Some(pos) = rest.find(var_name) {
+    while let Some(pos) = find_name(rest, var_name) {
         if bracketed_only {
             depth = bracket_depth_at(key, offset, offset + pos, depth);
             offset += pos;
@@ -432,6 +432,16 @@ pub(in crate::type_engine) fn key_reads_variable(key: &str, var_name: &str) -> b
         }
     }
     false
+}
+
+/// Where `name` first occurs in `text`.
+///
+/// Looks for its first character, the `$` hardly any key holds twice,
+/// which spares a short key the set-up of a substring search.
+fn find_name(text: &str, name: &str) -> Option<usize> {
+    let first = *name.as_bytes().first()?;
+    memchr::memchr_iter(first, text.as_bytes())
+        .find(|&at| text.as_bytes()[at..].starts_with(name.as_bytes()))
 }
 
 /// The function a call key calls and the position at which it passes

@@ -33,9 +33,13 @@ use crate::types::{ClassInfo, ClassLikeKind};
 pub(crate) enum ThrowFrame {
     /// Accumulates the state before every statement that can throw.
     ///
-    /// Boxed for the same reason as [`super::ReturnFrame::Open`].
+    /// Each entry is the join of a run of neighbouring states and how many
+    /// it joins. Runs of equal length are joined as they come up, so a body
+    /// that builds an array one write at a time joins its growing type a
+    /// logarithmic number of times rather than once per write, in the order
+    /// [`ScopeState::join_all`] would.
     Open {
-        entry: Option<Box<ScopeState>>,
+        states: Vec<(ScopeState, u32)>,
         /// Where the statement the frame's owner already recorded starts.
         recorded: u32,
     },
@@ -56,7 +60,14 @@ impl ThrowFrameGuard<'_> {
     pub(crate) fn finish(mut self) -> Option<ScopeState> {
         self.open = false;
         match self.flow.throw_edges.borrow_mut().pop() {
-            Some(ThrowFrame::Open { entry, .. }) => entry.map(|s| *s),
+            Some(ThrowFrame::Open { mut states, .. }) => {
+                let (mut joined, _) = states.pop()?;
+                while let Some((mut earlier, _)) = states.pop() {
+                    join_throw_state(&mut earlier, &joined);
+                    joined = earlier;
+                }
+                Some(joined)
+            }
             _ => None,
         }
     }
@@ -74,7 +85,7 @@ impl Drop for ThrowFrameGuard<'_> {
 /// `finally` block follows) about to be walked.
 pub(crate) fn push_throw_frame(flow: &WalkFlow) -> ThrowFrameGuard<'_> {
     flow.throw_edges.borrow_mut().push(ThrowFrame::Open {
-        entry: None,
+        states: Vec::new(),
         recorded: u32::MAX,
     });
     ThrowFrameGuard { flow, open: true }
@@ -106,11 +117,15 @@ pub(crate) fn record_throw_edge(flow: &WalkFlow, scope: &ScopeState) {
     if scope.unreachable {
         return;
     }
-    if let Some(ThrowFrame::Open { entry, .. }) = flow.throw_edges.borrow_mut().last_mut() {
-        match entry {
-            Some(entry) => join_throw_state(entry, scope),
-            None => *entry = Some(Box::new(scope.clone())),
+    if let Some(ThrowFrame::Open { states, .. }) = flow.throw_edges.borrow_mut().last_mut() {
+        let mut joined = scope.clone();
+        let mut length = 1;
+        while let Some((mut earlier, _)) = states.pop_if(|(_, earlier)| *earlier == length) {
+            join_throw_state(&mut earlier, &joined);
+            joined = earlier;
+            length *= 2;
         }
+        states.push((joined, length));
     }
 }
 
@@ -758,5 +773,42 @@ impl<'ast, 'arena, S: ThrowSiteSink<'ast, 'arena>> Walker<'ast, 'arena, S> for T
         ) {
             sink.any_exception();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::ResolvedType;
+
+    /// A `try` body that builds an array one write at a time records a
+    /// state per write.  Joining each into all the ones before it would
+    /// compare the whole array again every time.
+    #[test]
+    fn throw_states_join_in_runs_and_keep_their_order() {
+        let flow = WalkFlow::default();
+        let frame = push_throw_frame(&flow);
+        for value in 0..100 {
+            let mut scope = ScopeState::new();
+            scope.set(
+                "$x",
+                vec![ResolvedType::from_type_string(PhpType::literal_int(
+                    value.to_string(),
+                ))],
+            );
+            record_throw_edge(&flow, &scope);
+            if let Some(ThrowFrame::Open { states, .. }) = flow.throw_edges.borrow().last() {
+                assert!(states.len() <= 7, "{} states held", states.len());
+            }
+        }
+        let joined = frame.finish().expect("states were recorded");
+        let held: Vec<String> = joined
+            .get("$x")
+            .iter()
+            .flat_map(|rt| rt.type_string.union_members())
+            .map(ToString::to_string)
+            .collect();
+        let expected: Vec<String> = (0..100).map(|value| value.to_string()).collect();
+        assert_eq!(held, expected);
     }
 }

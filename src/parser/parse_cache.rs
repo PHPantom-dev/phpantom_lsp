@@ -237,6 +237,20 @@ pub(crate) struct ParseCacheGuard<'a> {
     _content: std::marker::PhantomData<&'a str>,
 }
 
+impl ParseCacheGuard<'_> {
+    /// Have lookups by `text`, the caller's own copy of what `file` holds,
+    /// compare addresses rather than the whole text.
+    fn alias_text(&mut self, file: &Rc<CachedFile>, text: Arc<String>) {
+        if Arc::ptr_eq(&file.content, &text) {
+            return;
+        }
+        let address = text_address(&text);
+        file.aliases.borrow_mut().push(address);
+        self.alias = Some((Rc::downgrade(file), address));
+        self._aliased_text = Some(text);
+    }
+}
+
 impl Drop for ParseCacheGuard<'_> {
     fn drop(&mut self) {
         if let Some(file) = self.pinned.take() {
@@ -290,8 +304,9 @@ pub(crate) fn with_parse_cache(content: &str) -> ParseCacheGuard<'_> {
 /// Every LSP request passes through here, so the copy would otherwise be
 /// paid once per request whether or not anything goes on to parse.
 pub(crate) fn with_parse_cache_arc(content: Arc<String>) -> ParseCacheGuard<'static> {
-    let text = Arc::clone(&content);
-    install_parse_cache(&text, move || content).0
+    let (mut guard, file) = install_parse_cache(&content, || Arc::clone(&content));
+    guard.alias_text(&file, content);
+    guard
 }
 
 /// [`with_parse_cache_arc`] for `text` already parsed as `parsed`, which
@@ -313,14 +328,7 @@ pub(crate) fn with_parsed_file_cache(
         // An `Err` means the file was parsed already; this copy goes.
         let _ = file.parsed.set(parsed);
     }
-    // Lookups by the caller's copy then compare addresses rather than the
-    // whole text.
-    if !Arc::ptr_eq(&file.content, &text) {
-        let address = text_address(&text);
-        file.aliases.borrow_mut().push(address);
-        guard.alias = Some((Rc::downgrade(&file), address));
-        guard._aliased_text = Some(text);
-    }
+    guard.alias_text(&file, text);
     guard
 }
 

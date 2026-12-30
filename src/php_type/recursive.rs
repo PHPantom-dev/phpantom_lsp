@@ -13,8 +13,8 @@
 //! last handle goes.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use super::*;
 
@@ -40,6 +40,21 @@ impl PhpType {
     /// `level` binders out from where it is written.
     pub fn recursion(level: u32) -> PhpType {
         TypeKind::Recursion(level).into()
+    }
+
+    /// Whether a type that contains itself, or a reference to one, is
+    /// anywhere in this type.
+    pub(super) fn contains_recursion(&self) -> bool {
+        fn found(ty: &PhpType, seen: &mut HashSet<PhpType>) -> bool {
+            match ty.raw_kind() {
+                TypeKind::Recursion(_) | TypeKind::Recursive(_) => true,
+                TypeKind::UnsealedShape(unsealed) => unsealed.recursive,
+                TypeKind::Named(_) | TypeKind::Literal(_) | TypeKind::IntRange(..) => false,
+                // Large shapes hold the same types many times over.
+                _ => seen.insert(ty.clone()) && ty.any_child(&mut |child| found(child, seen)),
+            }
+        }
+        found(self, &mut HashSet::new())
     }
 
     /// One level deeper: the body of this recursive type with the type

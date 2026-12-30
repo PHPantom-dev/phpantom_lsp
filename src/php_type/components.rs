@@ -234,7 +234,7 @@ impl PhpType {
         // it describes, which is the array it widens to. Keyed anything, that
         // is as open as a plain `array`.
         if let Some(unsealed) = self.as_unsealed_shape() {
-            if let TypeKind::Generic(generic) = unsealed.widened.kind()
+            if let TypeKind::Generic(generic) = unsealed.widened().kind()
                 && let [key, value] = generic.args.as_slice()
                 && (key.is_array_key() || key.is_mixed())
             {
@@ -244,7 +244,7 @@ impl PhpType {
                     PhpType::generic_atom(generic.name, vec![value.clone()])
                 };
             }
-            return unsealed.widened.clone();
+            return unsealed.widened().clone();
         }
         let TypeKind::ArrayShape(entries, _) = self.kind() else {
             return self.clone();

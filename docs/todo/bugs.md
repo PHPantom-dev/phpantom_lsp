@@ -21,29 +21,32 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1252. Large functions analyse many times slower than in 1.1.0
+### B1252. Large functions analyse slower than in 1.1.0
 
 **Impact: High · Complexity: High**
 
-Release builds, one file at a time, 1.1.0 against `e376015f8`:
+Release builds, CPU time, one file at a time and PHPStan's `src/` as a whole:
 
-| File (WordPress core) | 1.1.0 | Now |
+| Analysed | 1.1.0 | Now |
 | --- | ---: | ---: |
-| `wp-includes/ID3/module.audio-video.matroska.php` | 0.25 s | 8.7 s |
-| `wp-includes/ID3/module.audio-video.riff.php` | 0.35 s | 1.9 s |
-| `wp-admin/includes/class-pclzip.php` | 0.8 s | 1.6 s |
+| `wp-includes/ID3/module.audio-video.matroska.php` (WordPress) | 0.27 s | 2.4 s |
+| `wp-admin/includes/class-pclzip.php` (WordPress) | 0.9 s | 1.35 s |
+| PHPStan's `src/` | 9.1 s (0.75 s elapsed) | 13.8 s (0.99 s elapsed) |
 
-The time is all in the scope walk (`analyze -v` reports `scope=`). Whole
-projects show it too: PHPStan's `src/` takes 0.94 s instead of 0.72 s, on
-55% more CPU. For the matroska file, CPU on a debug build went up at:
+The time is all in the scope walk (`analyze -v` reports `scope=`).
 
-- `585747376` to `bd6aa7c92`: 2.7 s to 6.9 s (not narrowed further).
-- `a8821bd7c` to `2975fafb3`: 7.8 s to 16.5 s, in steps (not narrowed).
-- `16061e294` to `79bce0e03`: 14 s to 43 s. The two commits before
-  `79bce0e03` do not compile, so which of the three it is is not known.
-  PHPStan's `src/` takes about 6% more CPU from the same change.
-- `a7bbe2497` (improve performance on large files): 46 s to 66 s.
-- `e158c1614` (an untyped property accepts any value): 70 s to over 90 s.
+- **Matroska** nests `while` and `switch` six deep. A nested loop is settled
+  from scratch each time the loop around it is walked in full, so the walks
+  multiply with the depth: about 3,600 loop visits, where 1.1.0 made 351. A
+  loop entered in the exact state it was last entered in already reuses what
+  it settled on. Most of the remaining visits enter with a type that grew a
+  little, such as an array that gained an alternative. Starting those from
+  the last settled entry too would make the cost linear in the depth, but
+  must not leave a wider type than settling from scratch does.
+- **Pclzip** spends its time inferring return types and by-reference
+  parameters of methods that declare none, once per set of argument types.
+- **PHPStan** has not been profiled on its own. About 6% came with
+  `79bce0e03` or one of the two commits before it.
 
 ## Type comparison
 

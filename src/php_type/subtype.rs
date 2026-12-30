@@ -1,6 +1,6 @@
 //! Subtype and equivalence checks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::*;
 
@@ -802,8 +802,8 @@ pub(crate) fn shape_is_subshape(
         return false;
     }
     let (Some(keys), Some(wider_keys)) = (
-        runtime_shape_keys(sub.entries),
-        runtime_shape_keys(wider.entries),
+        runtime_shape_key_spellings(sub.entries),
+        runtime_shape_key_spellings(wider.entries),
     ) else {
         return false;
     };
@@ -830,7 +830,7 @@ pub(crate) fn shape_is_subshape(
     // A shape that knows its key order holds only arrays with the keys in
     // that order, which a shape listing two of them the other way round, or
     // not knowing their order, does not promise.
-    if wider.ordered && !keys_keep_order(&keys, sub.ordered, &wider_keys) {
+    if wider.ordered && !keys_keep_order(&keys, sub.ordered, &wider_index) {
         return false;
     }
 
@@ -857,49 +857,6 @@ pub(crate) fn shape_is_subshape(
             is_subtype(tail_key, wider_key) && is_subtype(tail_value, wider_value)
         })
     })
-}
-
-/// Where each of a shape's keys sits, for comparing it against another
-/// shape key by key.
-///
-/// Two shapes compared are usually listed in the same order, one perhaps
-/// with a few more keys, so the key at the same position is tried first.
-/// Past that, a shape long enough for a scan per key to add up gets a map
-/// the first time the guess misses.
-struct KeyPositions<'a> {
-    keys: &'a [String],
-    by_key: std::cell::OnceCell<HashMap<&'a str, usize>>,
-}
-
-impl<'a> KeyPositions<'a> {
-    const MAP_FROM_LEN: usize = 16;
-
-    fn new(keys: &'a [String]) -> Self {
-        KeyPositions {
-            keys,
-            by_key: std::cell::OnceCell::new(),
-        }
-    }
-
-    /// The position of `key`, which is most likely `hint`.
-    fn find(&self, key: &str, hint: usize) -> Option<usize> {
-        if self.keys.get(hint).is_some_and(|k| k == key) {
-            return Some(hint);
-        }
-        if self.keys.len() < Self::MAP_FROM_LEN {
-            return self.keys.iter().position(|k| k == key);
-        }
-        self.by_key
-            .get_or_init(|| {
-                self.keys
-                    .iter()
-                    .enumerate()
-                    .map(|(at, key)| (key.as_str(), at))
-                    .collect()
-            })
-            .get(key)
-            .copied()
-    }
 }
 
 /// Whether every array `array` describes is one the unsealed shape `wider`
