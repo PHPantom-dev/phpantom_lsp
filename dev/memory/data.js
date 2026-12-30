@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798640725881,
+  "lastUpdate": 1798641901516,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -55099,6 +55099,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 110.5,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "513cbe062054878dea85f194f1460399b3924c83",
+          "message": "Files a `mago.toml` excludes are not formatted",
+          "timestamp": "2026-12-30T15:35:17+01:00",
+          "tree_id": "fc34d2fca286198baaebadf690e150ebe90e2b86",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/513cbe062054878dea85f194f1460399b3924c83"
+        },
+        "date": 1798641871491,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 320.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 82.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 76.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 86.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 83.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 78.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 112,
             "unit": "MiB"
           }
         ]
