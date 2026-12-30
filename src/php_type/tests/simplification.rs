@@ -556,6 +556,59 @@ fn runtime_join_folds_unsealed_shapes_past_the_value_limit() {
     );
 }
 
+/// Two branches writing another value under an unknown key leave one shape,
+/// not one per branch.
+#[test]
+fn written_shapes_merge_the_tails_of_unsealed_shapes() {
+    let shape = |text: &str| PhpType::parse(text);
+    assert_eq!(
+        PhpType::union_of_written_shapes(
+            vec![
+                shape("array{offset: int, ...<string, int>}"),
+                shape("array{offset: int, ...<string, bool>}"),
+            ],
+            false
+        ),
+        shape("array{offset: int, ...<string, int|bool>}")
+    );
+    // Listing a key the other does not is what tells the two apart, unless
+    // they come from two branches or a loop writes them again.
+    assert_eq!(
+        PhpType::union_of_written_shapes(
+            vec![
+                shape("array{offset: int, size: int, ...<string, int>}"),
+                shape("array{offset: int, ...<string, bool>}"),
+            ],
+            false
+        )
+        .union_members()
+        .len(),
+        2
+    );
+    let either = vec![
+        shape("array{offset: int, size: int, ...<string, int>}"),
+        shape("array{offset: int, ...<string, bool>}"),
+    ];
+    let folded = shape("array{offset: int, size?: int|bool, ...<string, int|bool>}");
+    assert_eq!(
+        PhpType::union_of_written_shapes(either.clone(), true),
+        folded
+    );
+    let mut branches = either;
+    PhpType::join_shape_alternatives(&mut branches, &[0, 1]);
+    assert_eq!(branches, [folded]);
+    // A union a docblock spells out keeps the two apart.
+    assert_eq!(
+        PhpType::union_joining_shapes(vec![
+            shape("array{offset: int, ...<string, int>}"),
+            shape("array{offset: int, ...<string, bool>}"),
+        ])
+        .union_members()
+        .len(),
+        2
+    );
+}
+
 /// The shapes a write leaves fold past the limit the way the shapes of
 /// a join do, and are joined as a docblock union is below it.
 #[test]
@@ -566,17 +619,17 @@ fn written_shapes_fold_past_the_value_limit() {
             .collect()
     };
     assert_eq!(
-        PhpType::union_of_written_shapes(shapes(128)),
+        PhpType::union_of_written_shapes(shapes(128), false),
         PhpType::union_joining_shapes(shapes(128))
     );
     assert_eq!(
-        PhpType::union_of_written_shapes(shapes(129)).to_string(),
+        PhpType::union_of_written_shapes(shapes(129), false).to_string(),
         "non-empty-array<string, int|string>"
     );
     // More shapes than the limit allows values are folded without being
     // compared pair by pair first.
     assert_eq!(
-        PhpType::union_of_written_shapes(shapes(300)).to_string(),
+        PhpType::union_of_written_shapes(shapes(300), false).to_string(),
         "non-empty-array<string, int|string>"
     );
     // A union a docblock spells out is left as written.

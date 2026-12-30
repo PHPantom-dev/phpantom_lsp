@@ -71,7 +71,7 @@ pub(super) struct WordFilter(Box<[u64]>);
 const FILTER_BITS_PER_WORD: usize = 12;
 const FILTER_PROBES: u64 = 5;
 
-fn is_word_byte(byte: u8) -> bool {
+pub(super) fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 

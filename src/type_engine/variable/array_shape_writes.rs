@@ -178,6 +178,7 @@ pub(crate) fn merge_nested_array_write(
                         .collect::<Vec<_>>()
                 })
                 .collect(),
+            in_loop,
         );
     }
     // A write to an entry the array already has proves the array holds that
@@ -417,18 +418,19 @@ fn merge_nested_array_write_inner(
             let inner_base = keyed_slot_base(base);
             let inner_merged =
                 merge_nested_array_write(&inner_base, &keys[1..], value_type, in_loop);
-            let element =
-                if inner_base.is_empty_array_shape() || inner_base.shape_entries().is_none() {
-                    inner_merged
-                } else {
-                    let created = merge_nested_array_write(
-                        &PhpType::array_shape(Vec::new()),
-                        &keys[1..],
-                        value_type,
-                        in_loop,
-                    );
-                    PhpType::union_of_written_shapes(vec![inner_base, inner_merged, created])
-                };
+            let element = if inner_base.is_empty_array_shape()
+                || inner_base.shape_entries().is_none()
+            {
+                inner_merged
+            } else {
+                let created = merge_nested_array_write(
+                    &PhpType::array_shape(Vec::new()),
+                    &keys[1..],
+                    value_type,
+                    in_loop,
+                );
+                PhpType::union_of_written_shapes(vec![inner_base, inner_merged, created], in_loop)
+            };
             keyed_by_int_range(
                 merge_keyed_type_inner(base, key_type, &element, false),
                 base,

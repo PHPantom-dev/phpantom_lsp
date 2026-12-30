@@ -25,28 +25,34 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 **Impact: High · Complexity: High**
 
-Release builds, CPU time, one file at a time and PHPStan's `src/` as a whole:
+Instructions executed by an optimized build (callgrind, so other load on the
+machine does not matter), one file at a time and PHPStan's `src/` as a whole:
 
 | Analysed | 1.1.0 | Now |
 | --- | ---: | ---: |
-| `wp-includes/ID3/module.audio-video.matroska.php` (WordPress) | 0.27 s | 2.4 s |
-| `wp-admin/includes/class-pclzip.php` (WordPress) | 0.9 s | 1.35 s |
-| PHPStan's `src/` | 9.1 s (0.75 s elapsed) | 13.8 s (0.99 s elapsed) |
+| `wp-includes/ID3/module.audio-video.matroska.php` (WordPress) | 2.0 G | 7.8 G |
+| `wp-admin/includes/class-pclzip.php` (WordPress) | 6.3 G | 7.8 G |
+| PHPStan's `src/` | 33.0 G | 42.3 G |
 
-The time is all in the scope walk (`analyze -v` reports `scope=`).
-
-- **Matroska** nests `while` and `switch` six deep. A nested loop is settled
-  from scratch each time the loop around it is walked in full, so the walks
-  multiply with the depth: about 3,600 loop visits, where 1.1.0 made 351. A
-  loop entered in the exact state it was last entered in already reuses what
-  it settled on. Most of the remaining visits enter with a type that grew a
-  little, such as an array that gained an alternative. Starting those from
-  the last settled entry too would make the cost linear in the depth, but
-  must not leave a wider type than settling from scratch does.
+- **Matroska** nests `while` and `switch` six deep. A nested loop entered
+  with more than it was last entered with starts from what it settled on
+  then, which leaves about 1,500 loop visits where 1.1.0 made 351. The loops
+  still settle several times over because the method is walked in three
+  contexts that share nothing (for what it assigns to a property, for its
+  out-parameter, and for its own diagnostics), each with its own inference
+  budget. Within a walk, `join_implied_narrowings` takes 13% and reading an
+  unknown key of a large shape, which joins all its values anew each time
+  (`index_segment`), 9%. `__LINE__` counts lines from the start of the file on
+  every read, 2.5%.
 - **Pclzip** spends its time inferring return types and by-reference
   parameters of methods that declare none, once per set of argument types.
-- **PHPStan** has not been profiled on its own. About 6% came with
-  `79bce0e03` or one of the two commits before it.
+- **PHPStan** has no single cause. The scope walk of the function bodies
+  grew by about half, spread over many small steps. The largest that stand
+  alone, as shares of the whole run: loading classes by name (10%, of which a
+  third is reading the class again in `resolve_class_fully_inner`), looking
+  for what binds `$this` in a closure from the top of the file
+  (`find_closure_this_types`, 2.5%), and reading what a call writes to static
+  properties (`forget_static_properties_after_impure_call`, 1%).
 
 ## Type comparison
 

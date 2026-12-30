@@ -59,7 +59,8 @@ pub(crate) fn needs_linking(class: &ClassInfo) -> bool {
 
 /// Whether `fqn` is the synthetic name of an anonymous class.
 pub(crate) fn is_anonymous_class_fqn(fqn: &str) -> bool {
-    short_name(fqn).starts_with(ANONYMOUS_CLASS_PREFIX)
+    memchr::memchr(b'@', fqn.as_bytes()).is_some()
+        && short_name(fqn).starts_with(ANONYMOUS_CLASS_PREFIX)
 }
 
 /// The URI at the end of an anonymous class's FQN (see

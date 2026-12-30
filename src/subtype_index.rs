@@ -759,8 +759,10 @@ impl Backend {
                 .values()
                 .filter_map(|uri| crate::util::uri_to_path(uri))
                 .collect();
-            paths.sort_unstable();
-            paths.dedup();
+            // Only to drop the repeats, so the paths are compared as text and
+            // not component by component.
+            paths.sort_unstable_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
+            paths.dedup_by(|a, b| a.as_os_str() == b.as_os_str());
             paths
         };
         let (gathered, to_read) = discovered.split(paths);

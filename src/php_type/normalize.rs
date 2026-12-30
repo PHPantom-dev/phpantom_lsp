@@ -1,11 +1,9 @@
 //! Union/intersection simplification and normalization.
 
-use std::collections::{
-    HashMap, HashSet,
-    hash_map::{DefaultHasher, Entry},
-};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 use std::hash::{Hash, Hasher};
 
+use super::intern::FxHasher;
 use super::*;
 
 impl PhpType {
@@ -659,7 +657,7 @@ pub(crate) fn dedup_types(types: &mut Vec<PhpType>) {
     // actual hash collision spills to a boxed slice for explicit comparison.
     let mut buckets: HashMap<u64, DedupBucket> = HashMap::with_capacity(types.len());
     types.retain(|ty| {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
         hash_for_dedup(ty, &mut hasher);
         match buckets.entry(hasher.finish()) {
             Entry::Vacant(entry) => {
@@ -708,7 +706,7 @@ fn hash_named_identifier<H: Hasher>(value: &str, state: &mut H) {
 /// types it would merge hash the same.  For two literals that equivalence
 /// is [`literals_equal`].
 pub(crate) fn dedup_hash(ty: &PhpType) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = FxHasher::default();
     hash_for_dedup(ty, &mut hasher);
     hasher.finish()
 }
@@ -1649,12 +1647,9 @@ pub(crate) fn keys_rule_out_nesting(narrower: &[ShapeEntry], wider: &[ShapeEntry
     const MAX_ENTRIES: usize = 8;
     let plain = |entries: &[ShapeEntry]| {
         entries.len() <= MAX_ENTRIES
-            && entries.iter().all(|entry| {
-                entry
-                    .key
-                    .as_deref()
-                    .is_some_and(|key| !key.contains("::") && canonical_int_key(key).is_none())
-            })
+            && entries
+                .iter()
+                .all(|entry| entry.key.as_deref().is_some_and(is_plain_named_key))
     };
     if !plain(narrower) || !plain(wider) {
         return false;
@@ -1668,6 +1663,19 @@ pub(crate) fn keys_rule_out_nesting(narrower: &[ShapeEntry], wider: &[ShapeEntry
             .any(|entry| !entry.optional && !lists(narrower, &entry.key))
 }
 
+/// Whether a shape key written as `key` is the string it spells: neither an
+/// integer key nor a class constant (`Foo::BAR`).
+///
+/// Says no to every key with a colon in it, which leaves the rare one that
+/// is a plain string to the callers' slower comparison.
+fn is_plain_named_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    let may_be_int = bytes
+        .first()
+        .is_some_and(|first| first.is_ascii_digit() || *first == b'-');
+    !bytes.contains(&b':') && !(may_be_int && is_canonical_int_key(key))
+}
+
 /// A sealed shape's entries, when it holds at least one and every key it
 /// lists is named and plain: no positional entry, integer key, or class
 /// constant whose runtime key would have to be worked out.
@@ -1676,12 +1684,9 @@ fn plain_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
         return None;
     };
     let plain = !entries.is_empty()
-        && entries.iter().all(|entry| {
-            entry
-                .key
-                .as_deref()
-                .is_some_and(|key| !key.contains("::") && canonical_int_key(key).is_none())
-        });
+        && entries
+            .iter()
+            .all(|entry| entry.key.as_deref().is_some_and(is_plain_named_key));
     plain.then_some(&entries[..])
 }
 

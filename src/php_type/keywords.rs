@@ -631,6 +631,34 @@ pub(crate) fn native_scalar_name(name: &str) -> Option<&str> {
     })
 }
 
+/// What a byte can be in a class name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NameByte {
+    /// Any part of a name segment, its first byte included.
+    Start,
+    /// Any part of a name segment but its first byte.
+    Digit,
+    Separator,
+    Other,
+}
+
+/// Every class loaded by name asks [`is_plain_class_name`] about it, so its
+/// bytes are looked up rather than tested against each range in turn.
+static NAME_BYTES: [NameByte; 256] = {
+    let mut table = [NameByte::Other; 256];
+    let mut b = 0;
+    while b < 256 {
+        table[b] = match b as u8 {
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' | 0x80.. => NameByte::Start,
+            b'0'..=b'9' => NameByte::Digit,
+            b'\\' => NameByte::Separator,
+            _ => NameByte::Other,
+        };
+        b += 1;
+    }
+    table
+};
+
 /// Whether `name` is a single identifier-like word the PHPDoc parser reads
 /// as a plain class reference: identifier characters and namespace
 /// separators only, no keyword in any casing.
@@ -648,15 +676,13 @@ pub(crate) fn is_plain_class_name(name: &str) -> bool {
     let mut prev_sep = false;
     let mut namespaced = false;
     for &b in bytes {
-        let sep = b == b'\\';
-        if !(b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80 || sep) || (sep && prev_sep) {
+        let kind = NAME_BYTES[b as usize];
+        // A segment is not empty and does not start with a digit.
+        if kind == NameByte::Other || (prev_sep && kind != NameByte::Start) {
             return false;
         }
-        if prev_sep && b.is_ascii_digit() {
-            return false;
-        }
-        prev_sep = sep;
-        namespaced |= sep;
+        prev_sep = kind == NameByte::Separator;
+        namespaced |= prev_sep;
     }
     // No keyword holds a `\`.
     if namespaced {

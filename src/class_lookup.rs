@@ -100,8 +100,10 @@ pub(crate) fn reload_class(
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<Arc<ClassInfo>> {
     let fqn = class.fqn();
-    class_loader(Fqn::new(fqn.as_str()))
-        .filter(|current| current.fqn().eq_ignore_ascii_case(fqn.as_str()))
+    class_loader(Fqn::new(fqn.as_str())).filter(|current| {
+        let current = current.fqn();
+        current == fqn || current.eq_ignore_ascii_case(fqn.as_str())
+    })
 }
 
 pub(crate) use compatibility::{
@@ -237,21 +239,23 @@ pub(crate) fn find_class_by_fqn<'a>(
     fqn: &str,
 ) -> Option<&'a Arc<ClassInfo>> {
     let fqn = fqn.strip_prefix('\\').unwrap_or(fqn);
-    let (namespace, short) = match fqn.rsplit_once('\\') {
-        Some((namespace, short)) => (Some(namespace), short),
-        None => (None, fqn),
-    };
+    let bytes = fqn.as_bytes();
     all_classes.iter().find(|c| {
         // An anonymous class's FQN carries the URI it was parsed from,
-        // which the split above does not take apart.
+        // which its name and namespace do not add up to.
         if c.name.starts_with(crate::types::ANONYMOUS_CLASS_PREFIX) {
             return c.fqn().eq_ignore_ascii_case(fqn);
         }
-        c.name.eq_ignore_ascii_case(short)
-            && match (c.file_namespace.as_deref(), namespace) {
-                (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
-                (None, None) => true,
-                _ => false,
+        let Some((before, short)) = bytes.split_at_checked(bytes.len().wrapping_sub(c.name.len()))
+        else {
+            return false;
+        };
+        c.name.as_bytes().eq_ignore_ascii_case(short)
+            && match c.file_namespace.as_deref() {
+                Some(namespace) => before
+                    .strip_suffix(b"\\")
+                    .is_some_and(|before| namespace.as_bytes().eq_ignore_ascii_case(before)),
+                None => before.is_empty(),
             }
     })
 }

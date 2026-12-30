@@ -44,8 +44,9 @@ impl PhpType {
 
     /// Whether a type that contains itself, or a reference to one, is
     /// anywhere in this type.
-    pub(super) fn contains_recursion(&self) -> bool {
-        fn found(ty: &PhpType, seen: &mut HashSet<PhpType>) -> bool {
+    pub(crate) fn contains_recursion(&self) -> bool {
+        type Seen = HashSet<PhpType, std::hash::BuildHasherDefault<super::intern::FxHasher>>;
+        fn found(ty: &PhpType, seen: &mut Seen) -> bool {
             match ty.raw_kind() {
                 TypeKind::Recursion(_) | TypeKind::Recursive(_) => true,
                 TypeKind::UnsealedShape(unsealed) => unsealed.recursive,
@@ -54,7 +55,7 @@ impl PhpType {
                 _ => seen.insert(ty.clone()) && ty.any_child(&mut |child| found(child, seen)),
             }
         }
-        found(self, &mut HashSet::new())
+        found(self, &mut Seen::default())
     }
 
     /// One level deeper: the body of this recursive type with the type

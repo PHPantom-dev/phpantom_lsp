@@ -72,7 +72,10 @@ type ConfirmPairings<'a> =
 /// way: that is the back edge they take.
 ///
 /// A loop entered from the state it was last entered from settles on the
-/// same entry, so it starts there; see [`SettledLoop`].
+/// same entry, so it starts there; see [`SettledLoop`].  One entered from a
+/// state that only grew since (what the loop around it carries into its next
+/// pass) settles on no less than it did, so its walks start from that entry
+/// joined with the new state.
 pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     body_stmts: &[&'b Statement<'b>],
     scope: &mut ScopeState,
@@ -80,11 +83,11 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     mut seed: impl FnMut(&mut ScopeState, LoopSeedPoint),
 ) {
     let Some(key) = settled_loop_key(body_stmts, &walk) else {
-        settle_loop_body(body_stmts, scope, walk, seed);
+        settle_loop_body(body_stmts, scope, walk, None, seed);
         return;
     };
     let known = SETTLED_LOOPS.with(|cell| cell.borrow().as_ref()?.get(&key).cloned());
-    if let Some(known) = known
+    if let Some(known) = &known
         && known.max_passes == walk.max_passes
         && known.pre_loop.walks_the_same_as(walk.pre_loop_scope)
         && known.entered.walks_the_same_as(scope)
@@ -120,16 +123,30 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     let entered = scope.clone();
     let pre_loop = walk.pre_loop_scope.clone();
     let max_passes = walk.max_passes;
+    let grown_from = known.as_ref().filter(|known| {
+        known.can_grow
+            && known.max_passes == max_passes
+            && known.pre_loop.starts_within(walk.pre_loop_scope)
+    });
+    #[cfg(test)]
+    TEST_GROWN_LOOPS.with(|count| count.set(count.get() + u32::from(grown_from.is_some())));
+    let start = grown_from.map(|known| &known.answer.joined);
     let mut after_body = None;
     let mut entry = None;
-    let answer = settle_loop_body(body_stmts, scope, walk, |next: &mut ScopeState, point| {
-        let last = match point {
-            LoopSeedPoint::AfterBody => &mut after_body,
-            LoopSeedPoint::Entry => &mut entry,
-        };
-        *last = Some(next.clone());
-        seed(next, point);
-    });
+    let answer = settle_loop_body(
+        body_stmts,
+        scope,
+        walk,
+        start,
+        |next: &mut ScopeState, point| {
+            let last = match point {
+                LoopSeedPoint::AfterBody => &mut after_body,
+                LoopSeedPoint::Entry => &mut entry,
+            };
+            *last = Some(next.clone());
+            seed(next, point);
+        },
+    );
     // One walk is no more than starting from the settled entry takes.
     if answer.walks < 2 {
         return;
@@ -138,10 +155,15 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         after_body.map(|scope| (scope, LoopSeedPoint::AfterBody)),
         entry.map(|scope| (scope, LoopSeedPoint::Entry)),
     ];
+    // A value that nests itself one level deeper every pass is folded into a
+    // type that contains itself, and that nesting ends in the value the loop
+    // was entered with. Entered with another, it ends elsewhere.
+    let can_grow = answer.settled && !answer.joined.folds_more_than(&pre_loop);
     let settled = Rc::new(SettledLoop {
         pre_loop,
         entered,
         max_passes,
+        can_grow,
         last_seeded: last_seeded.into_iter().flatten().collect(),
         answer,
     });
@@ -167,6 +189,9 @@ pub(crate) struct SettledLoop {
     /// The scope the first walk started from.
     entered: ScopeState,
     max_passes: Option<u32>,
+    /// Whether the walks can start from this answer when the loop is entered
+    /// with more than it was.
+    can_grow: bool,
     /// The scopes the loop's seeding last ran on.
     last_seeded: Vec<(ScopeState, LoopSeedPoint)>,
     answer: LoopAnswer,
@@ -175,6 +200,11 @@ pub(crate) struct SettledLoop {
 /// The walk of a loop body whose end state is the loop's answer.
 struct LoopAnswer {
     entry: ScopeState,
+    /// `entry` before the loop narrowed it.
+    joined: ScopeState,
+    /// Whether the walks stopped because the next one had nothing to add,
+    /// rather than because they ran out.
+    settled: bool,
     /// Whether it was a settling walk, which found no nested loop left
     /// unsettled.
     settling: bool,
@@ -186,8 +216,9 @@ struct LoopAnswer {
 }
 
 impl LoopAnswer {
-    fn walk_from(&mut self, entry: &ScopeState, settling: bool) {
+    fn walk_from(&mut self, joined: &ScopeState, entry: &ScopeState, settling: bool) {
         self.entry = entry.clone();
+        self.joined = joined.clone();
         self.settling = settling;
         self.folded_from.clear();
         self.walks += 1;
@@ -221,6 +252,7 @@ thread_local! {
 #[cfg(test)]
 thread_local! {
     static TEST_REUSED_LOOPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TEST_GROWN_LOOPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// The guard [`with_settled_loops`] hands back.
@@ -261,14 +293,20 @@ fn settled_loop_key(body_stmts: &[&Statement<'_>], walk: &LoopWalk<'_>) -> Optio
 
 /// [`walk_loop_body_to_fixed_point`] from the start, returning the walk
 /// that left the answer in `scope`.
+///
+/// `start` is an entry the walks are known to pass through or settle
+/// beyond, for them to start from instead of `scope`.
 fn settle_loop_body<'b>(
     body_stmts: &[&'b Statement<'b>],
     scope: &mut ScopeState,
     walk: LoopWalk<'_>,
+    start: Option<&ScopeState>,
     mut seed: impl FnMut(&mut ScopeState, LoopSeedPoint),
 ) -> LoopAnswer {
     let mut answer = LoopAnswer {
         entry: scope.clone(),
+        joined: walk.pre_loop_scope.clone(),
+        settled: false,
         settling: walk.assignment_depth > 1,
         folded_from: Vec::new(),
         walks: 1,
@@ -415,13 +453,6 @@ fn settle_loop_body<'b>(
     // Whether the last walk was a settling walk that left a nested loop
     // unsettled, so that what it typed is not final.
     let mut unsettled = false;
-    if re_walks > 0 {
-        unsettled = settling_walk(scope);
-    } else {
-        walk_body_forward(body_stmts.iter().copied(), scope, ctx);
-    }
-    finish_walk(scope, &mut held_continues);
-    let mut walked_final = re_walks == 0;
     // The context of a walk that is not a settling walk but still covers
     // the whole body, made once the walks stop being settling walks; see
     // below.
@@ -429,6 +460,28 @@ fn settle_loop_body<'b>(
     // The entry of the last walk, when that was one of those and is final
     // if the walks settle on it.
     let mut full_entry: Option<ScopeState> = None;
+    // Every pass from `start` is one the walks from the state before the
+    // loop would come to as well, so nothing they settle on is wider for
+    // starting there.  Most of the time the first walk is the last, so it
+    // covers the whole body.
+    if let Some(known) = start.filter(|_| re_walks > 0 && !bounded) {
+        let joined = joined_loop_entry_scope(pre_loop_scope, known);
+        *scope = joined.clone();
+        seed(scope, LoopSeedPoint::Entry);
+        answer.walk_from(&joined, scope, false);
+        previous_joined = joined;
+        previous_entry = Some(scope.clone());
+        full_entry = Some(scope.clone());
+        start_walk();
+        let full_ctx = full_ctx.insert(ctx.with_cursor_offset(discovery_ctx.cursor_offset));
+        walk_body_forward(body_stmts.iter().copied(), scope, full_ctx);
+    } else if re_walks > 0 {
+        unsettled = settling_walk(scope);
+    } else {
+        walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+    }
+    finish_walk(scope, &mut held_continues);
+    let mut walked_final = re_walks == 0;
 
     // ── Re-walk iterations (only if types changed) ──────────────
     // Whether the walks stopped because the entry of the next one held
@@ -511,6 +564,7 @@ fn settle_loop_body<'b>(
                 {
                     answer.fold(pre_loop_scope, previous, scope, self_dependent);
                 }
+                answer.settled = true;
                 break;
             }
             // The walk walked a nested loop once, and what one pass of it
@@ -522,7 +576,8 @@ fn settle_loop_body<'b>(
             // the `re_walks`: the one it repeats found nothing.
             *scope = back_edge_state(scope, &held_continues);
             seed(scope, LoopSeedPoint::AfterBody);
-            *scope = widened_loop_entry_scope(
+            let joined;
+            (joined, *scope) = widened_loop_entry_scope(
                 pre_loop_scope,
                 scope,
                 previous_entry
@@ -537,7 +592,7 @@ fn settle_loop_body<'b>(
             let full_ctx =
                 full_ctx.get_or_insert_with(|| ctx.with_cursor_offset(discovery_ctx.cursor_offset));
             full_entry = Some(scope.clone());
-            answer.walk_from(scope, false);
+            answer.walk_from(&joined, scope, false);
             start_walk();
             walk_body_forward(body_stmts.iter().copied(), scope, full_ctx);
             finish_walk(scope, &mut held_continues);
@@ -545,6 +600,11 @@ fn settle_loop_body<'b>(
         };
         let (joined, entry) = entry;
         *scope = entry;
+        answer.walk_from(
+            &joined,
+            scope,
+            iteration + 1 < re_walks && full_ctx.is_none(),
+        );
         if iteration + 1 < re_walks {
             previous_entry = Some(scope.clone());
             previous_joined = joined;
@@ -556,7 +616,6 @@ fn settle_loop_body<'b>(
         let is_final = iteration + 1 >= re_walks;
         let final_entry = (is_final && !self_dependent.is_empty()).then(|| scope.clone());
         full_entry = None;
-        answer.walk_from(scope, !is_final && full_ctx.is_none());
         start_walk();
         if is_final {
             walk_body_forward(body_stmts.iter().copied(), scope, ctx);
@@ -588,12 +647,16 @@ fn settle_loop_body<'b>(
     if !walked_final && (unsettled || discovery_ctx.cursor_offset != ctx.cursor_offset) {
         // The walks settled on the entry of the last one, which holds every
         // entry after it: walk the body from there again.
+        let joined;
         match previous_entry.as_ref() {
-            Some(previous) if settled_on_previous && !unsettled => *scope = previous.clone(),
+            Some(previous) if settled_on_previous && !unsettled => {
+                *scope = previous.clone();
+                joined = previous_joined.clone();
+            }
             _ => {
                 *scope = back_edge_state(scope, &held_continues);
                 seed(scope, LoopSeedPoint::AfterBody);
-                *scope = widened_loop_entry_scope(
+                (joined, *scope) = widened_loop_entry_scope(
                     pre_loop_scope,
                     scope,
                     previous_entry
@@ -606,7 +669,7 @@ fn settle_loop_body<'b>(
             }
         }
         let final_entry = (!self_dependent.is_empty()).then(|| scope.clone());
-        answer.walk_from(scope, false);
+        answer.walk_from(&joined, scope, false);
         start_walk();
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         // A walk that stopped at the cursor inside the body leaves the
@@ -1420,8 +1483,9 @@ fn joined_loop_entry_scope(pre_loop_scope: &ScopeState, walked: &ScopeState) -> 
 
 /// [`merged_loop_entry_scope`], with the locals that grew since the
 /// `previous` entry, as it was before the loop narrowed it, widened (see
-/// [`widen_grown_locals`]; the flag says whether to compare arrays) and the pairings the widened values hold
-/// confirmed by `confirm`.
+/// [`widen_grown_locals`]; the flag says whether to compare arrays) and the
+/// pairings the widened values hold confirmed by `confirm`.  The entry comes
+/// second, after what it was before the loop narrowed it.
 ///
 /// The values are widened before the loop narrows the entry, so that the
 /// narrowing bounds what the widening opened up: a counter the loop steps
@@ -1434,16 +1498,23 @@ fn widened_loop_entry_scope(
     self_dependent: &HashSet<String>,
     seed: &mut dyn FnMut(&mut ScopeState, LoopSeedPoint),
     confirm: &ConfirmPairings<'_>,
-) -> ScopeState {
-    let mut entry = joined_loop_entry_scope(pre_loop_scope, walked);
+) -> (ScopeState, ScopeState) {
+    let mut joined = joined_loop_entry_scope(pre_loop_scope, walked);
     let widened = previous.map(|(previous, arrays)| {
-        widen_grown_locals(pre_loop_scope, previous, &mut entry, self_dependent, arrays)
+        widen_grown_locals(
+            pre_loop_scope,
+            previous,
+            &mut joined,
+            self_dependent,
+            arrays,
+        )
     });
+    let mut entry = joined.clone();
     seed(&mut entry, LoopSeedPoint::Entry);
     if let Some(widened) = widened {
         confirm(&mut entry, &widened, seed);
     }
-    entry
+    (joined, entry)
 }
 
 /// The condition of a leading `if (…) { <jump past the loop> }` guard.
@@ -1541,5 +1612,84 @@ function read(): void {
                 found.1
             );
         }
+    }
+
+    /// Diagnoses `php`, and returns the messages with how many loops were
+    /// settled from what they settled on before they were entered with more.
+    fn diagnose(php: &str) -> (Vec<String>, u32) {
+        let uri = "file:///grown.php";
+        let backend = crate::Backend::new_test();
+        backend.update_ast(uri, php);
+        let before = TEST_GROWN_LOOPS.with(std::cell::Cell::get);
+        let mut out = Vec::new();
+        backend.collect_slow_diagnostics(uri, php, &mut out);
+        let messages = out
+            .iter()
+            .map(|d| format!("{}: {:?}", d.range.start.line, d.message))
+            .collect();
+        (
+            messages,
+            TEST_GROWN_LOOPS.with(std::cell::Cell::get) - before,
+        )
+    }
+
+    /// What the inner loop leaves in `$last` takes it several passes, and is
+    /// what the outer one hands it in `$kept` on its next.
+    #[test]
+    fn a_loop_entered_with_more_starts_from_what_it_settled_on() {
+        let (messages, grown) = diagnose(
+            r#"<?php
+function takesInt(int $value): void {}
+function read(): void {
+    $kept = 1.5;
+    while (rand(0, 1)) {
+        $now = null;
+        $last = null;
+        while (rand(0, 1)) {
+            takesInt($last);
+            $last = $now;
+            $now = rand(0, 1) ? 'text' : $kept;
+        }
+        $kept = $last;
+    }
+}
+"#,
+        );
+        assert!(grown > 0);
+        let found = messages
+            .iter()
+            .find(|message| message.starts_with("8:"))
+            .unwrap_or_else(|| panic!("nothing on line 8: {messages:?}"));
+        assert!(found.contains("text") && found.contains("1.5"), "{found}");
+    }
+
+    /// The function is walked a second time with what its first call may leave
+    /// in `$known`. Reading a key of it gives `null` only while it is `[]`,
+    /// so nothing the first walk read out of it belongs in the second.
+    #[test]
+    fn a_loop_does_not_keep_what_it_read_out_of_an_array_that_was_empty() {
+        let (messages, _) = diagnose(
+            r#"<?php
+class Theme {}
+/**
+ * @param array<string, array{root: string}> $dirs
+ * @return array<string, Theme>
+ */
+function themes(array $dirs): array {
+    $themes = [];
+    static $known = [];
+    foreach ($dirs as $name => $dir) {
+        if (isset($known[$dir['root'] . '/' . $name])) {
+            $themes[$name] = $known[$dir['root'] . '/' . $name];
+        } else {
+            $themes[$name] = new Theme();
+            $known[$dir['root'] . '/' . $name] = $themes[$name];
+        }
+    }
+    return $themes;
+}
+"#,
+        );
+        assert!(messages.is_empty(), "{messages:?}");
     }
 }

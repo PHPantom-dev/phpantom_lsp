@@ -7,6 +7,7 @@ use super::proofs::{
     same_implied_narrowings,
 };
 use super::*;
+use crate::php_type::ShapeEntry;
 use crate::type_engine::variable::forward_walk::is_synthetic_key;
 
 impl ScopeState {
@@ -88,6 +89,73 @@ impl ScopeState {
             && self.without_this == other.without_this
             && self.ruled_out == other.ruled_out
             && self.agrees_with(other, covered_resolved_types, true)
+    }
+
+    /// Whether a local holds a type that contains itself which it did not
+    /// hold in `before`.
+    pub(crate) fn folds_more_than(&self, before: &ScopeState) -> bool {
+        before
+            .locals
+            .diff(&self.locals, |_, _, now| {
+                let mut types = now.into_iter().flatten();
+                if types.any(|rt| rt.type_string.contains_recursion()) {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            })
+            .is_break()
+    }
+
+    /// Whether every state `self` describes is one `other` does too, so
+    /// that a loop entered from `other` passes through everything it does
+    /// when entered from `self`.
+    ///
+    /// Stricter than it has to be: whatever is not a type has to be the
+    /// same in both.
+    pub(crate) fn starts_within(&self, other: &ScopeState) -> bool {
+        if self.unreachable != other.unreachable
+            || self.rebound_this != other.rebound_this
+            || self.without_this != other.without_this
+            || self.ruled_out != other.ruled_out
+            || self.unresolved != other.unresolved
+            || !bounds_within(&self.native_bounds, &other.native_bounds)
+            || self.unproven_offsets != other.unproven_offsets
+            || self.assertions != other.assertions
+            || self.non_null_implications != other.non_null_implications
+            || self.preg_outcomes != other.preg_outcomes
+            || self.closure_captures != other.closure_captures
+            || self.closure_literals != other.closure_literals
+            || self.key_facts != other.key_facts
+            || self.ref_links != other.ref_links
+            || self.object_aliases != other.object_aliases
+        {
+            return false;
+        }
+        let may_be_missing = other.locals.maybe_undefined();
+        self.locals
+            .diff(&other.locals, |key, before, now| {
+                let grew = match (before, now) {
+                    (Some(before), Some(now)) => grew_into(before, now),
+                    // A variable the loop could not read before.
+                    (None, Some(_)) => may_be_missing.contains_key(key),
+                    // A path is read afresh where nothing is known about it.
+                    (Some(_), None) => is_synthetic_key(key),
+                    (None, None) => true,
+                };
+                if grew {
+                    ControlFlow::Continue(())
+                } else {
+                    ControlFlow::Break(())
+                }
+            })
+            .is_continue()
+            && self
+                .locals
+                .maybe_undefined()
+                .keys()
+                .all(|key| may_be_missing.contains_key(key))
+            && implied_narrowings_within(self, other, grew_into)
     }
 
     /// The keys whose entries the two scopes do not share: written on
@@ -641,9 +709,101 @@ fn same_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
         })
 }
 
+/// Whether PHP guarantees at least as much about each value under the
+/// [`native_bounds`](ScopeState::native_bounds) `before` as under `now`. A
+/// value without one is what its type says.
+fn bounds_within(before: &AtomTrie<PhpType>, now: &AtomTrie<PhpType>) -> bool {
+    before
+        .diff(now, |_, before, now| match (before, now) {
+            (Some(before), Some(now)) if before == now || before.is_subtype_of(now) => {
+                ControlFlow::Continue(())
+            }
+            (None, _) => ControlFlow::Continue(()),
+            _ => ControlFlow::Break(()),
+        })
+        .is_continue()
+}
+
+/// Whether every value `before` holds is one `now` holds, and whatever is
+/// read out of one of them is something the same read of `now` gives.
+fn grew_into(before: &[ResolvedType], now: &[ResolvedType]) -> bool {
+    // No types at all stand for a value that could be anything.
+    if now.is_empty() || same_resolved_types(before, now) {
+        return true;
+    }
+    if before.is_empty() {
+        return false;
+    }
+    // A read joins the types first, and the join can take an array in that
+    // the list still names (`[]` next to an `array<string, Foo>`).
+    let joined = std::cell::OnceCell::new();
+    let joined = || joined.get_or_init(|| ResolvedType::types_joined(now));
+    let one = std::slice::from_ref::<ResolvedType>;
+    before.iter().all(|rt| {
+        if rt.class_info.is_some() {
+            return now
+                .iter()
+                .any(|other| same_resolved_types(one(rt), one(other)));
+        }
+        type_grew_into(&rt.type_string, joined())
+    })
+}
+
+/// [`grew_into`] for one type.
+///
+/// Being a subtype is not enough for an array. `[]` is an `array<string,
+/// Foo>`, but reading a key of it gives `null`, which reading one of the
+/// other does not: a sealed shape only grows into another sealed shape.
+fn type_grew_into(before: &PhpType, now: &PhpType) -> bool {
+    if before == now || now.is_mixed() {
+        return true;
+    }
+    let now = now.union_members();
+    before
+        .union_members()
+        .iter()
+        .all(|before| now.iter().any(|now| alternative_grew_into(before, now)))
+}
+
+fn alternative_grew_into(before: &PhpType, now: &PhpType) -> bool {
+    if before == now {
+        return true;
+    }
+    if before.as_recursive().is_some() || now.as_recursive().is_some() {
+        return false;
+    }
+    if before.is_array_like() != now.is_array_like() || !before.is_subtype_of(now) {
+        return false;
+    }
+    if !before.is_array_like() {
+        return true;
+    }
+    let sealed_entries = |ty: &PhpType| -> Option<Vec<ShapeEntry>> {
+        match ty.as_unsealed_shape() {
+            Some(_) => None,
+            None => ty.shape_entries().map(<[ShapeEntry]>::to_vec),
+        }
+    };
+    match (sealed_entries(before), sealed_entries(now)) {
+        (Some(entries), Some(_)) => entries.iter().enumerate().all(|(index, entry)| {
+            let position = || index.to_string();
+            now.shape_value_type(&entry.key.clone().unwrap_or_else(position))
+                .is_some_and(|now| type_grew_into(&entry.value_type, now))
+        }),
+        (None, None) => match (before.iterable_element_type(), now.iterable_element_type()) {
+            (Some(before), Some(now)) => type_grew_into(&before, &now),
+            (_, None) => true,
+            (None, Some(_)) => false,
+        },
+        _ => false,
+    }
+}
+
 /// Whether every value `a` holds is one `b` holds: [`same_resolved_types`],
 /// or `a` differs from `b` only in integers and strings that `b` already
-/// covers.
+/// covers, and in arrays spelled another way (`array{x: A}|array{x: B}` and
+/// `array{x: A|B}`). An array that holds less than `b`'s is a difference:
+/// the walk from it may leave less too.
 fn covered_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
     if same_resolved_types(a, b) {
         return true;
@@ -654,6 +814,24 @@ fn covered_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
         .filter(|rt| rt.class_info.is_none())
         .flat_map(|rt| rt.type_string.union_members())
         .collect();
+    let same_arrays = std::cell::OnceCell::new();
+    let same_arrays = || {
+        *same_arrays.get_or_init(|| {
+            let holds: Vec<&PhpType> = a
+                .iter()
+                .filter(|rt| rt.class_info.is_none())
+                .flat_map(|rt| rt.type_string.union_members())
+                .collect();
+            let all_within = |inner: &[&PhpType], outer: &[&PhpType]| {
+                inner.iter().filter(|ty| ty.is_array_like()).all(|ty| {
+                    outer
+                        .iter()
+                        .any(|other| other.is_array_like() && ty.is_subtype_of(other))
+                })
+            };
+            all_within(&holds, &held) && all_within(&held, &holds)
+        })
+    };
     a.iter().all(|rt| {
         if b.iter()
             .any(|other| same_resolved_types(std::slice::from_ref(rt), std::slice::from_ref(other)))
@@ -663,6 +841,7 @@ fn covered_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
         rt.class_info.is_none()
             && rt.type_string.union_members().iter().all(|member| {
                 held.contains(member)
+                    || (member.is_array_like() && same_arrays())
                     || (scalar(member)
                         && held.iter().any(|other| {
                             scalar(other)
