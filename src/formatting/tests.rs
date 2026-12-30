@@ -288,6 +288,24 @@ fn mago_excludes_match_the_way_mago_matches_them() {
     assert_eq!(excluded("source.includes = [\"ab\"]", &files), ["ab/e.php"]);
 }
 
+/// The project's own folder is a name, whatever characters it holds.
+#[test]
+fn mago_excludes_take_the_workspace_literally() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("app [v2] {old}");
+    let file = root.join("a/b.php");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "<?php\n").unwrap();
+    let config_path = root.join("mago.toml");
+    std::fs::write(&config_path, "source.excludes = [\"./a/**\"]").unwrap();
+
+    let excludes = MagoExcludes::load(&config_path, Language::Php)
+        .unwrap()
+        .expect("expected excludes");
+    assert!(excludes.contains(&file));
+    assert!(!excludes.contains(&root.join("ab/e.php")));
+}
+
 #[test]
 fn mago_excludes_follow_the_glob_options() {
     let files = ["a/b.php", "a/c/d.php"];

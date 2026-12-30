@@ -210,10 +210,18 @@ impl MagoExcludes {
         let root = config_path.parent().unwrap_or(Path::new(""));
         let workspace = canonical_path_for_comparison(&root.join(&source.workspace));
         let resolve = |path: &String| canonical_path_for_comparison(&workspace.join(path));
+        // The workspace is a literal part of the glob, and a Windows
+        // separator in it would read as an escape.
+        let workspace_glob = || {
+            let path = workspace.to_string_lossy();
+            globset::escape(&path.replace(std::path::MAIN_SEPARATOR, "/"))
+        };
         let patterns: Vec<Cow<'_, str>> = entries()
             .filter(|entry| entry.contains('*'))
             .map(|entry| match entry.strip_prefix("./") {
-                Some(rest) => Cow::Owned(workspace.join(rest).to_string_lossy().into_owned()),
+                Some(rest) => {
+                    Cow::Owned(format!("{}/{rest}", workspace_glob().trim_end_matches('/')))
+                }
                 None => Cow::Borrowed(entry.as_str()),
             })
             .collect();

@@ -79,7 +79,7 @@ async fn workspace() -> (Backend, tempfile::TempDir, Uri) {
         std::fs::write(&full, content).unwrap();
     }
     let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
+    initialize_with_options(&backend, &dunce::canonicalize(dir.path()).unwrap(), None).await;
     let uri = uri_for(&dir, "composer.json");
     open_document(&backend, &uri, "json", COMPOSER).await;
     (backend, dir, uri)
@@ -292,7 +292,7 @@ async fn plugin_file_workspace() -> (Backend, tempfile::TempDir, Uri) {
         std::fs::write(&full, content).unwrap();
     }
     let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
+    initialize_with_options(&backend, &dunce::canonicalize(dir.path()).unwrap(), None).await;
     let uri = uri_for(&dir, "configuration.php");
     open_document(&backend, &uri, "php", PLUGIN_FILE).await;
     (backend, dir, uri)

@@ -122,7 +122,7 @@ async fn workspace() -> (Backend, tempfile::TempDir) {
         std::fs::write(&full, content).unwrap();
     }
     let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
+    initialize_with_options(&backend, &dunce::canonicalize(dir.path()).unwrap(), None).await;
     for (path, content) in files() {
         if path.ends_with(".php") && !path.starts_with("stubs/") {
             open_document(&backend, &uri_for(&dir, path), "php", content).await;
