@@ -313,7 +313,7 @@ fn truthiness_parts<'b>(
 }
 
 /// Whether `expr` is a literal that is always falsy.
-fn is_falsy_literal(expr: &Expression<'_>) -> bool {
+pub(crate) fn is_falsy_literal(expr: &Expression<'_>) -> bool {
     matches!(
         unwrap_parens(expr),
         Expression::Literal(Literal::False(_) | Literal::Null(_))

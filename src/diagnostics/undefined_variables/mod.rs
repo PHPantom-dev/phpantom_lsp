@@ -32,6 +32,10 @@
 //! - **`isset($var)` / `empty($var)`** — the variable is being
 //!   guarded, not used.  Reads inside `isset()` and `empty()` are
 //!   suppressed.
+//! - **`$var ?? …` in a Blade template**, and what runs once a check found
+//!   the variable there (`@isset($var)`, `@if (! empty($var))`) — a
+//!   template declares nothing, so checking for a variable is how it says
+//!   that a caller may leave it out.
 //! - **`compact('var')`** — `$var` is referenced by string name.
 //!   All variable names mentioned in `compact()` calls are treated
 //!   as defined in the scope the call is in.
@@ -107,8 +111,8 @@ pub(crate) use feature_guards::{
 };
 use includes::{ANY_VARIABLE, IncludeResolver};
 use offset_guards::{
-    collect_error_suppressed_offsets, collect_guarded_offsets, collect_isset_guarded_regions,
-    collect_short_circuit_guarded_offsets, collect_var_annotations,
+    collect_coalesced_offsets, collect_error_suppressed_offsets, collect_guarded_offsets,
+    collect_isset_guarded_regions, collect_short_circuit_guarded_offsets, collect_var_annotations,
 };
 
 /// Diagnostic code used for undefined-variable diagnostics so that
@@ -483,7 +487,14 @@ fn check_scope(
     let mut guarded_offsets = collect_guarded_offsets(body);
     guarded_offsets.extend(collect_short_circuit_guarded_offsets(body));
 
-    // Collect the branch bodies a positive `isset()` check guards, so a
+    // A Blade template is handed its variables, so one it checks for is one
+    // a caller may leave out rather than one nothing ever defines.
+    let is_template = ctx.backend.is_blade_file(ctx.uri);
+    if is_template {
+        guarded_offsets.extend(collect_coalesced_offsets(body));
+    }
+
+    // Collect the branches an `isset()` or `!empty()` check guards, so a
     // read there is not reported just because the only write to the
     // variable sits later in the source.
     let isset_regions = collect_isset_guarded_regions(body);
@@ -640,18 +651,19 @@ fn check_scope(
                 continue;
             }
 
-            // A positive `isset()` in an enclosing branch condition
-            // proves the variable exists for that whole branch.  Require
-            // a write somewhere in the scope: with none at all the
-            // `isset()` can never be true, and the read is a genuine
-            // typo rather than a write this source-ordered pass missed.
+            // An `isset()` or `!empty()` in an enclosing branch condition
+            // proves the variable exists for that whole branch.  Outside
+            // a template, require a write somewhere in the scope: with
+            // none at all the check can never pass, and the read is a
+            // genuine typo rather than a write this source-ordered pass
+            // missed.
             let written_anywhere = || frame_writes.iter().any(|(name, _)| *name == access.name);
             if isset_regions.iter().any(|region| {
                 sees(region.start)
                     && access.offset >= region.start
                     && access.offset <= region.end
                     && region.names.iter().any(|name| name == &access.name)
-            }) && written_anywhere()
+            }) && (is_template || written_anywhere())
             {
                 continue;
             }

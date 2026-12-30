@@ -24,6 +24,7 @@ use mago_syntax::walker::Walker;
 use crate::atom::bytes_to_str;
 use crate::docblock::VarComment;
 use crate::scope_collector::ScopeBody;
+use crate::type_engine::variable::forward_walk::is_falsy_literal;
 
 // ─── @var annotation collection ─────────────────────────────────────────────
 
@@ -203,6 +204,28 @@ impl<'ast, 'arena> Walker<'ast, 'arena, HashSet<u32>> for GuardedWalker {
     stop_at_named_scopes!(HashSet<u32>);
 }
 
+/// Collect byte offsets of variable reads on the left of a `??`, which
+/// answers with its right side for a variable that does not exist.
+pub(super) fn collect_coalesced_offsets(body: ScopeBody<'_, '_>) -> HashSet<u32> {
+    let mut offsets = HashSet::new();
+    body.walk_with(&CoalesceWalker, &mut offsets);
+    offsets
+}
+
+struct CoalesceWalker;
+
+impl<'ast, 'arena> Walker<'ast, 'arena, HashSet<u32>> for CoalesceWalker {
+    crate::ast_walk::iterative_binary_walk!(HashSet<u32>);
+
+    fn walk_in_binary(&self, node: &'ast Binary<'arena>, context: &mut HashSet<u32>) {
+        if matches!(node.operator, BinaryOperator::NullCoalesce(_)) {
+            collect_guard_targets(node.lhs, context);
+        }
+    }
+
+    stop_at_named_scopes!(HashSet<u32>);
+}
+
 /// Collect all variable offsets within an expression that is a target
 /// of `isset()` or `empty()`.  This handles simple variables,
 /// array access chains (`$arr['key']`), and property chains
@@ -232,7 +255,8 @@ fn collect_guard_targets(expr: &Expression<'_>, offsets: &mut HashSet<u32>) {
 // ─── Short-circuit `isset()` guard collection ──────────────────────────────
 
 /// Collect byte offsets of variable reads that are guarded by an
-/// `isset()`/`!isset()` check earlier in the same short-circuiting `&&`
+/// `isset()`/`!isset()` check (or another [existence
+/// check](existence_guard_names)) earlier in the same short-circuiting `&&`
 /// or `||` chain, e.g. `isset($x) && $x > 1` or `!isset($x) || $x > 1`.
 /// The right-hand side only evaluates once the left-hand side has
 /// established that the variable exists, so a read there is not a use
@@ -295,7 +319,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, ShortCircuitState> for ShortCircuitWalke
         let mut guarded: HashSet<String> = HashSet::new();
         for operand in &operands {
             mark_guarded_reads(operand, &guarded, &mut context.offsets);
-            for name in isset_guard_names(operand, is_or) {
+            for name in existence_guard_names(operand, is_or) {
                 guarded.insert(name);
             }
         }
@@ -363,8 +387,8 @@ fn push_chain_operand<'e>(
 
 // ─── isset()-guarded branch regions ────────────────────────────────────────
 
-/// A source region in which a positive `isset()` check has proven a set
-/// of variables to exist.
+/// A source region in which an [existence check](existence_guard_names) has
+/// proven a set of variables to exist.
 pub(super) struct IssetGuardedRegion {
     /// Byte offset of the start of the guarded region.
     pub start: u32,
@@ -374,10 +398,11 @@ pub(super) struct IssetGuardedRegion {
     pub names: Vec<String>,
 }
 
-/// Collect the branch bodies that a positive `isset()` check guards.
+/// Collect the branches that an existence check guards.
 ///
 /// `if (isset($x) && …) { … }` proves `$x` exists for the whole truthy
-/// branch, not just for the rest of the condition.  The
+/// branch, not just for the rest of the condition, and `if (empty($x))`
+/// for whatever runs when it is false.  The
 /// undefined-variable pass compares reads against writes in source
 /// order, so without this it reports a read in the branch whenever the
 /// only write to `$x` sits later in the source — which is exactly the
@@ -398,20 +423,26 @@ pub(super) fn collect_isset_guarded_regions(body: ScopeBody<'_, '_>) -> Vec<Isse
 struct IssetRegionWalker;
 
 impl IssetRegionWalker {
-    /// Record a region spanning `start..end` for every variable a
-    /// positive `isset()` conjunct of `condition` proves to exist.
+    /// Record a region spanning `start..end` for every variable that
+    /// `condition` proves to exist when it comes out as `holds`.
     fn record(
         condition: &Expression<'_>,
+        holds: bool,
         start: u32,
         end: u32,
         regions: &mut Vec<IssetGuardedRegion>,
     ) {
+        let (condition, negated) = crate::parser::unwrap_negation(condition);
+        let holds = holds != negated;
+
+        // Every operand of an `&&` chain holds when the chain does, and
+        // every operand of an `||` chain fails when the chain does.
         let mut operands = Vec::new();
-        collect_chain_operands(condition, false, &mut operands);
+        collect_chain_operands(condition, !holds, &mut operands);
 
         let mut names = Vec::new();
         for operand in &operands {
-            names.extend(isset_guard_names(operand, false));
+            names.extend(existence_guard_names(operand, !holds));
         }
         if !names.is_empty() {
             regions.push(IssetGuardedRegion { start, end, names });
@@ -423,65 +454,106 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Vec<IssetGuardedRegion>> for IssetRegion
     crate::ast_walk::iterative_binary_walk!(Vec<IssetGuardedRegion>);
 
     fn walk_in_if(&self, node: &'ast If<'arena>, context: &mut Vec<IssetGuardedRegion>) {
-        match &node.body {
+        // Each condition with the branch it leads to.  Whatever follows
+        // that branch (`elseif` conditions, `else`) runs when it failed.
+        let branches: Vec<(&Expression<'_>, u32, u32)> = match &node.body {
             IfBody::Statement(body) => {
-                let span = body.statement.span();
-                Self::record(node.condition, span.start.offset, span.end.offset, context);
-                for clause in body.else_if_clauses.iter() {
-                    let span = clause.statement.span();
-                    Self::record(
-                        clause.condition,
-                        span.start.offset,
-                        span.end.offset,
-                        context,
-                    );
-                }
+                let first = body.statement.span();
+                std::iter::once((node.condition, first))
+                    .chain(
+                        body.else_if_clauses
+                            .iter()
+                            .map(|clause| (clause.condition, clause.statement.span())),
+                    )
+                    .map(|(condition, span)| (condition, span.start.offset, span.end.offset))
+                    .collect()
             }
             IfBody::ColonDelimited(body) => {
-                let span = body.span();
-                Self::record(
-                    node.condition,
-                    body.colon.end.offset,
-                    span.end.offset,
-                    context,
-                );
-                for clause in body.else_if_clauses.iter() {
-                    let span = clause.span();
-                    Self::record(
-                        clause.condition,
-                        clause.colon.end.offset,
-                        span.end.offset,
-                        context,
-                    );
-                }
+                let first_end = body
+                    .else_if_clauses
+                    .iter()
+                    .next()
+                    .map(|clause| clause.span())
+                    .or_else(|| body.else_clause.as_ref().map(|clause| clause.span()))
+                    .map_or_else(|| body.span().end.offset, |next| next.start.offset);
+                std::iter::once((node.condition, body.colon.end.offset, first_end))
+                    .chain(body.else_if_clauses.iter().map(|clause| {
+                        (
+                            clause.condition,
+                            clause.colon.end.offset,
+                            clause.span().end.offset,
+                        )
+                    }))
+                    .collect()
+            }
+        };
+        let end = node.span().end.offset;
+        for (condition, branch_start, branch_end) in branches {
+            Self::record(condition, true, branch_start, branch_end, context);
+            if branch_end < end {
+                Self::record(condition, false, branch_end, end, context);
             }
         }
     }
 
     fn walk_in_while(&self, node: &'ast While<'arena>, context: &mut Vec<IssetGuardedRegion>) {
         let span = node.body.span();
-        Self::record(node.condition, span.start.offset, span.end.offset, context);
+        Self::record(
+            node.condition,
+            true,
+            span.start.offset,
+            span.end.offset,
+            context,
+        );
+    }
+
+    fn walk_in_conditional(
+        &self,
+        node: &'ast Conditional<'arena>,
+        context: &mut Vec<IssetGuardedRegion>,
+    ) {
+        let arms = [(true, node.then), (false, Some(node.r#else))];
+        for (holds, arm) in arms {
+            if let Some(arm) = arm {
+                let span = arm.span();
+                Self::record(
+                    node.condition,
+                    holds,
+                    span.start.offset,
+                    span.end.offset,
+                    context,
+                );
+            }
+        }
     }
 
     stop_at_named_scopes!(Vec<IssetGuardedRegion>);
 }
 
-/// If `expr` (after unwrapping parens/`!`) is an `isset()` call whose
-/// negation matches `want_negated`, return the base variable names of
-/// its guard targets.
-fn isset_guard_names(expr: &Expression<'_>, want_negated: bool) -> Vec<String> {
+/// The base names of the variables an existence check proves to exist when
+/// it passes, or with `want_negated`, when it fails: `isset($x)`,
+/// `!empty($x)`, and `$x ?? false`, whose fallback never passes.
+fn existence_guard_names(expr: &Expression<'_>, want_negated: bool) -> Vec<String> {
     let (inner, negated) = crate::parser::unwrap_negation(expr);
-    if negated != want_negated {
-        return Vec::new();
+    let passes = negated == want_negated;
+    match inner {
+        Expression::Construct(Construct::Isset(isset)) if passes => isset
+            .values
+            .iter()
+            .filter_map(|value| base_variable_name(value))
+            .collect(),
+        Expression::Construct(Construct::Empty(empty)) if !passes => {
+            base_variable_name(empty.value).into_iter().collect()
+        }
+        Expression::Binary(coalesce)
+            if passes
+                && matches!(coalesce.operator, BinaryOperator::NullCoalesce(_))
+                && is_falsy_literal(coalesce.rhs) =>
+        {
+            base_variable_name(coalesce.lhs).into_iter().collect()
+        }
+        _ => Vec::new(),
     }
-    let Expression::Construct(Construct::Isset(isset)) = inner else {
-        return Vec::new();
-    };
-    isset
-        .values
-        .iter()
-        .filter_map(|value| base_variable_name(value))
-        .collect()
 }
 
 /// Resolve the base variable name of an `isset()` guard target, e.g.
