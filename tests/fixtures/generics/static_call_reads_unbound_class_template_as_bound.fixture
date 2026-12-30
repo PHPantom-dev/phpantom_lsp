@@ -1,0 +1,20 @@
+// test: a static call reads a class template nothing binds as its bound
+// feature: completion
+// expect: email
+---
+<?php
+class User { public string $email = ''; }
+/** @template T */
+class Container {
+    /** @return T */
+    public static function item() {}
+}
+/**
+ * @template T of User
+ * @extends Container<T>
+ */
+class Bag extends Container {}
+
+function run(): void {
+    Bag::item()-><>
+}

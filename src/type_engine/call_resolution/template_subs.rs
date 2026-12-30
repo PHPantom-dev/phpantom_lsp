@@ -353,6 +353,30 @@ pub(crate) fn build_call_template_subs(
     template_subs
 }
 
+/// Erase the templates of `owner` that a call on the class written by name
+/// (`Box::make()`) leaves unbound in `subs`.
+///
+/// Such a call has no instance to say what they are, so they read as their
+/// default, else their bound, else `mixed`, as those of a receiver typed
+/// without arguments do.  Inside `owner`'s own body its templates are still
+/// in scope and stay unbound.
+///
+/// `owner` must still be the declaration.  The members of a class already
+/// specialised with arguments can name a template of the calling class
+/// that is spelled like one of its own.
+pub(crate) fn erase_unbound_class_templates(
+    owner: &ClassInfo,
+    caller: Option<&ClassInfo>,
+    subs: &mut HashMap<String, PhpType>,
+) {
+    if owner.template_params.is_empty()
+        || caller.is_some_and(|caller| caller.fqn().eq_ignore_ascii_case(&owner.fqn()))
+    {
+        return;
+    }
+    crate::inheritance::fill_template_bounds(owner, subs);
+}
+
 /// Whether `template_subs` hands one of `owner`'s templates a type that
 /// names one of them again: `Pair<U, T>` read inside `Pair`, or a
 /// `Box<list<T>>` held by another class whose own template is `T` too.

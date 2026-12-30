@@ -344,7 +344,7 @@ fn static_call_on_class(
     let walker_types = static_call
         .argument_list
         .map(|list| super::walker_arg_types(list, ctx));
-    let template_subs = Backend::build_method_template_subs_walked(
+    let mut template_subs = Backend::build_method_template_subs_walked(
         owner,
         method_name.into(),
         &arg_refs,
@@ -386,6 +386,18 @@ fn static_call_on_class(
         crate::inheritance::fill_template_bounds(owner, &mut values);
         crate::inheritance::declared_self_type(owner, &values)
     });
+    if bound_owner.is_none()
+        && matches!(
+            static_call.class,
+            Expression::Identifier(_) | Expression::Parent(_)
+        )
+    {
+        crate::type_engine::call_resolution::erase_unbound_class_templates(
+            owner,
+            Some(caller),
+            &mut template_subs,
+        );
+    }
     let self_replace = |ty: &PhpType| match called.or(bound_called.as_ref()) {
         Some(called) => ty.replace_self_exact(&owner_key, called),
         None => ty.replace_self_bound(&owner_key, lsb_class.as_deref()),

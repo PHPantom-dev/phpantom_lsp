@@ -147,8 +147,8 @@ pub(crate) use template_binding::{
     TemplateCallee, bind_empty_variadic_templates, bind_template_args, instantiate_class,
 };
 pub(crate) use template_subs::{
-    build_call_template_subs, finish_template_subs, substitute_call_return, substituted_self_out,
-    template_values_name_own_templates,
+    build_call_template_subs, erase_unbound_class_templates, finish_template_subs,
+    substitute_call_return, substituted_self_out, template_values_name_own_templates,
 };
 pub(crate) use template_subs::{
     callable_template_markers, callable_templates, instantiate_callable_templates,

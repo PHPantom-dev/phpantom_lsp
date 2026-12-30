@@ -608,6 +608,102 @@ function run(Things $things, MoreThings $more): void {
     );
 }
 
+/// A static call on a class written by name has no instance to say what the
+/// class's templates are, so what the arguments leave unbound reads as its
+/// bound, for a real method and a `@method` tag alike.  Inside the class
+/// that declares them the templates are still in scope.
+#[test]
+fn hover_static_call_reads_unbound_class_templates_as_their_bounds() {
+    let content = r#"<?php
+class User { public string $name = ''; }
+class Foo {}
+/**
+ * @template T
+ * @method static Container<T> compile()
+ */
+class Container {
+    /** @return Container<T> */
+    public static function real() {}
+    /** @return T */
+    public static function item() {}
+    /** @return static<T> */
+    public static function late() {}
+}
+/**
+ * @template T of Foo
+ * @extends Container<T>
+ */
+class Box extends Container {
+    public function inside(): void {
+        $parentItem = parent::item();
+        $selfItem = self::item();
+        $namedItem = Box::item();
+    }
+}
+/**
+ * @template T of User
+ * @phpstan-extends Container<T>
+ * @method static Bag<T> compile()
+ */
+class Bag extends Container {
+    /**
+     * @param T $value
+     * @return Bag<T>
+     */
+    public static function of($value) {}
+    /**
+     * @template T of Foo
+     * @return T
+     */
+    public static function shadowed() {}
+}
+/** @extends Container<Foo> */
+class Fixed extends Container {}
+/** @extends Bag<Admin> */
+class AdminBag extends Bag {
+    public function inside(): void {
+        $bound = Bag::item();
+    }
+}
+class Admin extends User {}
+
+function run(User $user, Admin $admin, Foo $foo): void {
+    $bag = Bag::compile($user);
+    $box = Box::compile($foo);
+    $container = Container::compile();
+    $fixed = Fixed::compile();
+    $real = Box::real();
+    $item = Box::item();
+    $late = Box::late();
+    $of = Bag::of($admin);
+    $shadowed = Bag::shadowed();
+    $name = Bag::item()->name;
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$bag", "Bag<User>"),
+            ("$box", "Container<Foo>"),
+            ("$container", "Container<mixed>"),
+            ("$fixed", "Container<Foo>"),
+            ("$real", "Container<Foo>"),
+            ("$item", "Foo"),
+            ("$late", "Box<Foo>"),
+            ("$of", "Bag<Admin>"),
+            ("$shadowed", "Foo"),
+            ("$name", "string"),
+            ("$parentItem", "T"),
+            ("$selfItem", "T"),
+            ("$namedItem", "T"),
+            ("$bound", "Admin"),
+        ],
+    );
+}
+
 /// The parent written with the same arguments a subclass's `@extends`
 /// binds keeps `static<…>`'s arguments, and the subclass still drops them
 /// when the parent's copy of the method was built first.

@@ -1,0 +1,17 @@
+// test: a chained `parent::` call reads the template the child bound
+// feature: completion
+// expect: bark(
+---
+<?php
+class Dog { public function bark(): void {} }
+/** @template T */
+class Kennel {
+    /** @return T */
+    public static function item() {}
+}
+/** @extends Kennel<Dog> */
+class DogKennel extends Kennel {
+    public function run(): void {
+        parent::item()-><>
+    }
+}

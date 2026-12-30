@@ -499,6 +499,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`$this` passed to a generic function or constructor keeps its checked type.** After `if ($this instanceof Child)`, a function returning the `T` it is given now returns `Child` for `pick($this)`, not the enclosing class. A variable holding `$this` also binds the type arguments its class passes to a generic parent, as `$this` itself does.
 - **Generic calls read arguments through longer property chains.** With `@param T $a` and `@param T $b`, `larger(0, $state->view->selected)` no longer reports that the second argument expects `0`, and neither do arguments such as `$state->view()->selected`, `$state?->view->selected` or `$n++`.
 - **An array literal binds key and value templates from all its elements.** Passing `[...$headers]` or `['a' => 1, 5 => 2]` to a parameter typed `array<TKey, TValue>` no longer reports a mismatch, and a spread keeps its string keys and value type in the result. Reported by @giuscris.
+- **Static calls on generic classes.** `Bag::compile()` declared to return `Bag<T>`, by a real method or a `@method` tag, now resolves to `Bag<User>` when the class declares `@template T of User`, instead of showing the bare `T`. Reported by @markkimsal.
 
 #### Closures and callables
 

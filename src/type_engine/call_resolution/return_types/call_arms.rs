@@ -10,8 +10,8 @@ use crate::inheritance::AccessedMember;
 use crate::laravel::laravel_helper_call_class;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
-    CallScope, HandedArg, facade_concrete_owner, is_reflected_property_call,
-    is_reflected_property_class, resolve_reflected_property_at_call,
+    CallScope, HandedArg, erase_unbound_class_templates, facade_concrete_owner,
+    is_reflected_property_call, is_reflected_property_class, resolve_reflected_property_at_call,
     resolve_reflected_property_at_new, typed_magic_call_handler,
 };
 use crate::type_engine::resolver::open_static_class;
@@ -848,21 +848,39 @@ impl Backend {
             // whose own real methods shadow the patched versions
             // that only exist on the merged class.  The call is
             // cached, so it doesn't duplicate work.
-            let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+            //
+            // `parent::get()` (or `Foo::get()` written out) from inside a
+            // class that `@extends Foo<Dog>` reads the parent's `T` as the
+            // `Dog` the child bound it to.
+            let host = ctx
+                .current_class
+                .and_then(|class| ctx.file.trait_host(class));
+            let caller = host.as_deref().or(ctx.current_class);
+            let extends_args = caller
+                .filter(|_| !owner.template_params.is_empty())
+                .and_then(|caller| crate::inheritance::extends_type_args(caller, owner));
+            let merged = crate::virtual_members::resolve_class_fully_with_type_args(
                 owner,
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
+                extends_args.as_deref().unwrap_or_default(),
             );
             let called = method_run_by_call(&merged, method_name, true, &class_expr, ctx);
 
             let split_args = split_top_level_commas(text_args);
             let arg_refs = split_args.to_vec();
-            let template_subs = Self::build_method_template_subs(
+            let mut template_subs = Self::build_method_template_subs(
                 &merged,
                 called.or_handler(&merged, true),
                 &arg_refs,
                 ctx,
             );
+            // A class a value names was already given its arguments.
+            let named_directly =
+                !class.starts_with('$') && !class.contains("::") && !is_self_or_static(class);
+            if named_directly && extends_args.is_none() {
+                erase_unbound_class_templates(&merged, caller, &mut template_subs);
+            }
 
             // `parent::` forwards late static binding, so a `static`
             // return names the calling class rather than the parent that
