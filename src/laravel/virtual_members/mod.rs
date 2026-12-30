@@ -178,8 +178,8 @@ pub(crate) use collections::{
     replace_eloquent_collections_in_type, try_swap_custom_collection,
 };
 pub(crate) use commands::{
-    EnclosingCommand, LaravelCommandIndex, command_enclosing_signature,
-    command_signature_at_offset, is_command_accessor, is_command_directory_uri,
+    CommandEntry, EnclosingCommand, LaravelCommandIndex, command_enclosing_signature,
+    command_signature_at_offset, is_command_accessor, is_command_class, is_command_directory_uri,
     may_register_closure_command, resolve_accessor_type as resolve_command_accessor_type,
     scan_command_file,
 };

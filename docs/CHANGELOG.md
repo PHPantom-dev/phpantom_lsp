@@ -761,6 +761,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
+- **Commands that extend a base class of the project.** A command whose parent is the project's own class, such as `class Prune extends NightlyTask`, is now known by what that class extends in the end, whatever it is named. Before, only a parent named `…Command` counted, and `Artisan::call('tasks:prune')` was reported as unknown. Contributed by @saeedhosseiinii.
 - **`$this->option(key: 'name')` in an Artisan command.** `argument()` and `option()` now take their type from the command's `$signature` when the name is passed as a named argument too. Contributed by @saeedhosseiinii.
 - **Class names in a macro's signature.** `Collection::macro('firstWidget', function (): Widget { … })` returns the `Widget` its own file imports, so a call from any other file resolves, for a mixin's methods too. Contributed by @saeedhosseiinii.
 - **Custom storage drivers in a provider that is not open.** A disk whose `Storage::extend()` closure declares no return type is typed as what the closure builds, without opening the service provider first.
