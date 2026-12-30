@@ -1835,7 +1835,8 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
 <h3 id="b1252-large-functions-analyse-slower-than-in-110">B1252. Large functions analyse slower than in 1.1.0<a class="headerlink" href="#b1252-large-functions-analyse-slower-than-in-110" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: High</strong></p>
-<p>Release builds, CPU time, one file at a time and PHPStan's <code>src/</code> as a whole:</p>
+<p>Instructions executed by an optimized build (callgrind, so other load on the
+machine does not matter), one file at a time and PHPStan's <code>src/</code> as a whole:</p>
 <table>
 <thead>
 <tr>
@@ -1847,35 +1848,41 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <tbody>
 <tr>
 <td><code>wp-includes/ID3/module.audio-video.matroska.php</code> (WordPress)</td>
-<td style="text-align: right;">0.27 s</td>
-<td style="text-align: right;">2.4 s</td>
+<td style="text-align: right;">2.0 G</td>
+<td style="text-align: right;">7.8 G</td>
 </tr>
 <tr>
 <td><code>wp-admin/includes/class-pclzip.php</code> (WordPress)</td>
-<td style="text-align: right;">0.9 s</td>
-<td style="text-align: right;">1.35 s</td>
+<td style="text-align: right;">6.3 G</td>
+<td style="text-align: right;">7.8 G</td>
 </tr>
 <tr>
 <td>PHPStan's <code>src/</code></td>
-<td style="text-align: right;">9.1 s (0.75 s elapsed)</td>
-<td style="text-align: right;">13.8 s (0.99 s elapsed)</td>
+<td style="text-align: right;">33.0 G</td>
+<td style="text-align: right;">42.3 G</td>
 </tr>
 </tbody>
 </table>
-<p>The time is all in the scope walk (<code>analyze -v</code> reports <code>scope=</code>).</p>
 <ul>
-<li><strong>Matroska</strong> nests <code>while</code> and <code>switch</code> six deep. A nested loop is settled
-  from scratch each time the loop around it is walked in full, so the walks
-  multiply with the depth: about 3,600 loop visits, where 1.1.0 made 351. A
-  loop entered in the exact state it was last entered in already reuses what
-  it settled on. Most of the remaining visits enter with a type that grew a
-  little, such as an array that gained an alternative. Starting those from
-  the last settled entry too would make the cost linear in the depth, but
-  must not leave a wider type than settling from scratch does.</li>
+<li><strong>Matroska</strong> nests <code>while</code> and <code>switch</code> six deep. A nested loop entered
+  with more than it was last entered with starts from what it settled on
+  then, which leaves about 1,500 loop visits where 1.1.0 made 351. The loops
+  still settle several times over because the method is walked in three
+  contexts that share nothing (for what it assigns to a property, for its
+  out-parameter, and for its own diagnostics), each with its own inference
+  budget. Within a walk, <code>join_implied_narrowings</code> takes 13% and reading an
+  unknown key of a large shape, which joins all its values anew each time
+  (<code>index_segment</code>), 9%. <code>__LINE__</code> counts lines from the start of the file on
+  every read, 2.5%.</li>
 <li><strong>Pclzip</strong> spends its time inferring return types and by-reference
   parameters of methods that declare none, once per set of argument types.</li>
-<li><strong>PHPStan</strong> has not been profiled on its own. About 6% came with
-  <code>79bce0e03</code> or one of the two commits before it.</li>
+<li><strong>PHPStan</strong> has no single cause. The scope walk of the function bodies
+  grew by about half, spread over many small steps. The largest that stand
+  alone, as shares of the whole run: loading classes by name (10%, of which a
+  third is reading the class again in <code>resolve_class_fully_inner</code>), looking
+  for what binds <code>$this</code> in a closure from the top of the file
+  (<code>find_closure_this_types</code>, 2.5%), and reading what a call writes to static
+  properties (<code>forget_static_properties_after_impure_call</code>, 1%).</li>
 </ul>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
