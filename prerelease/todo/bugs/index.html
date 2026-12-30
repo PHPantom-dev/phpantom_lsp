@@ -1009,6 +1009,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1258. A container key held in a variable is read as a class name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1262. Commands are not re-indexed when their base class changes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1073,6 +1095,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1259-pure-closure-is-reported-as-an-unknown-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1259. <code>pure-Closure</code> is reported as an unknown class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1125,6 +1164,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1256. A variable bound in a partial application is reported as unused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1261. Reassigning a variable hides that its first value was unused
       </span>
     </span>
   </a>
@@ -1750,6 +1800,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1258. A container key held in a variable is read as a class name
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1262. Commands are not re-indexed when their base class changes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1814,6 +1886,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1259-pure-closure-is-reported-as-an-unknown-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1259. <code>pure-Closure</code> is reported as an unknown class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1866,6 +1955,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1256. A variable bound in a partial application is reported as unused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1261. Reassigning a variable hides that its first value was unused
       </span>
     </span>
   </a>
@@ -2021,13 +2121,37 @@ The member scope in <code>references/member_scope.rs</code>, and the class desce
 it reads from the reference index, follow only the mixins a class declares.
 A class that implements the contract must stay out of the scope, since it
 does not get the concrete's members.</p>
+<h3 id="b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name">B1258. A container key held in a variable is read as a class name<a class="headerlink" href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$key = 'redis';</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">app($key)-&gt;connection(); // resolves to the PHP extension's Redis class</span>
+</code></pre></div>
+<p><code>app('redis')</code> looks among the container's keys first, but only for a string
+written in the call (<code>laravel_helper_call</code> in <code>src/laravel/rhs_calls.rs</code>,
+<code>laravel_helper_call_class</code> in <code>src/laravel/return_types.rs</code>, and
+<code>container_make_class</code> in
+<code>src/type_engine/call_resolution/return_types/call_arms.rs</code>). A variable
+holding the same literal falls through to the <code>class-string</code> branch of the
+declared return type. The key should be read from the argument's
+resolved literal type.</p>
+<h3 id="b1262-commands-are-not-re-indexed-when-their-base-class-changes">B1262. Commands are not re-indexed when their base class changes<a class="headerlink" href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p>A command whose parent is the project's own class (<code>class Prune extends
+NightlyTask</code>) is indexed only if that parent leads to Laravel's or Symfony's
+<code>Command</code>. The answer is stored with the child's file. Adding <code>extends
+Command</code> to <code>NightlyTask</code> later leaves <code>Artisan::call('tasks:prune')</code> reported
+as unknown until the child is edited or the server restarts, and removing it
+leaves the command known. <code>refresh_laravel_command_index</code> in
+<code>src/laravel/backend/commands.rs</code> re-scans only the edited file. An edit that
+changes a class's parent should also re-scan the files of the classes that
+extend it.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined">B1260. An optional variable in a Tempest component's slot is reported as undefined<a class="headerlink" href="#b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">&lt;</span><span class="nt">p</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">p</span><span class="p">&gt;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="p">&lt;</span><span class="nt">x-card</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">x-card</span><span class="p">&gt;</span> <span class="cm">&lt;!-- Undefined variable $title --&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">&lt;</span><span class="nt">p</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">p</span><span class="p">&gt;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="p">&lt;</span><span class="nt">x-card</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">x-card</span><span class="p">&gt;</span> <span class="cm">&lt;!-- Undefined variable $title --&gt;</span>
 </code></pre></div>
 <p>Checking for a variable makes it optional in the body of a template, but not
 in the content of a component tag. The lowering
@@ -2040,7 +2164,12 @@ the template wrote.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1259-pure-closure-is-reported-as-an-unknown-class">B1259. <code>pure-Closure</code> is reported as an unknown class<a class="headerlink" href="#b1259-pure-closure-is-reported-as-an-unknown-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>@param pure-Closure(): string $f</code>, with or without a signature, reports
+"Class pure-Closure not found". <code>pure-closure</code> in lowercase is recognised.
+PHPStan compares these keywords without regard to case, so <code>Pure-Callable</code>
+has the same problem. The keyword table is in <code>src/php_type/keywords.rs</code>.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
@@ -2061,8 +2190,8 @@ selector. They should share the other arms with
 <code>src/symbol_map/extraction/expressions/member_access.rs</code>.</p>
 <h3 id="b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused">B1256. A variable bound in a partial application is reported as unused<a class="headerlink" href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$search = 'a';</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">return str_replace($search, ?, 'abc'); // Unused variable $search</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$search = 'a';</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">return str_replace($search, ?, 'abc'); // Unused variable $search</span>
 </code></pre></div>
 <p>The same goes for <code>$this-&gt;a($x, ?)</code> and <code>static::b($x, ?)</code>. The scope
 collector's <code>PartialApplication</code> arm (<code>src/scope_collector/collector.rs</code>)
@@ -2074,6 +2203,21 @@ placeholders keeping their positions. A callee on an inferred receiver
 (<code>$obj-&gt;fill(?, $out)</code>) is looked up through its call site
 (<code>ByRefCallKind::CallAt</code>), and the symbol map records none for a partial
 application, so that has to be added too.</p>
+<h3 id="b1261-reassigning-a-variable-hides-that-its-first-value-was-unused">B1261. Reassigning a variable hides that its first value was unused<a class="headerlink" href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">try {</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    run();</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">} catch (Exception $e) { // never read, not reported</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$e = 'done';</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">echo $e;</span>
+</code></pre></div>
+<p>The same goes for <code>$a = 1; $a = 2; echo $a;</code>. The unused variable check
+(<code>has_reads_in_scope</code> and <code>is_caught_value_read_later</code> in
+<code>src/diagnostics/unused_variables.rs</code>) asks whether the name is read anywhere
+the value could reach, not whether another write always comes first. It has to
+know which write a read sees, on every path: a write in one branch, in a loop
+or in a <code>try</code> that may throw leaves the first value readable.</p>
 
 
 
