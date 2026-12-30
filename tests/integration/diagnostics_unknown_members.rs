@@ -21489,3 +21489,102 @@ function f(A|B $either, A|array $many, bool $c): void {
         assert!(text.contains(message), "{text} / {message}");
     }
 }
+
+const UNBOUND_ASSERTING_BAG: &str = r#"<?php
+class Order { public function id(): int { return 1; } }
+/**
+ * @template TValue
+ */
+class Bag {
+    /** @return TValue|null */
+    public function first() { return null; }
+    /**
+     * @phpstan-assert-if-true null $this->first()
+     * @phpstan-assert-if-false TValue $this->first()
+     */
+    public function isEmpty(): bool { return true; }
+}
+class RawBag extends Bag {}
+/** @extends Bag<Order> */
+class OrderBag extends Bag {}
+/** @template TItem of Order */
+class Holder {
+    /** @phpstan-assert-if-true TItem $value */
+    public function holds(mixed $value): bool { return true; }
+}
+class RawHolder extends Holder {}
+"#;
+
+/// A class that extends a generic one without saying what its template is
+/// takes no type from an assertion that names the template, rather than the
+/// template's bare name.
+#[test]
+fn an_inherited_assertion_naming_an_unbound_template_proves_nothing() {
+    let php = format!(
+        "{UNBOUND_ASSERTING_BAG}{}",
+        r#"function test(RawBag $raw, OrderBag $orders): void {
+    if ($raw->isEmpty() || $orders->isEmpty()) { return; }
+    $raw->first()->total();
+    $orders->first()->total();
+}
+"#
+    );
+    let backend = create_test_backend();
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", &php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:?}");
+    assert!(messages[0].contains("Order"), "got: {messages:?}");
+}
+
+/// The same assertion on a template with a bound promises the bound where the
+/// check holds, and says nothing of a value that fails it.
+#[test]
+fn an_inherited_assertion_naming_an_unbound_template_promises_its_bound() {
+    let php = format!(
+        "{UNBOUND_ASSERTING_BAG}{}",
+        r#"function test(RawHolder $holder, mixed $value, Order $order): void {
+    if ($holder->holds($value)) { $value->total(); }
+    if (!$holder->holds($order)) { $order->total(); }
+}
+"#
+    );
+    let backend = create_test_backend();
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", &php);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 2, "got: {messages:?}");
+    assert!(
+        messages.iter().all(|message| message.contains("Order")),
+        "got: {messages:?}"
+    );
+}
+
+/// What a bare `Generator` yields is unknown; its elements are not a class
+/// called `TYield`.
+#[test]
+fn elements_of_a_bare_generator_are_not_its_template_names() {
+    let php = r#"<?php
+/**
+ * @template-covariant TKey
+ * @template-covariant TYield
+ * @template TSend
+ * @template-covariant TReturn
+ * @implements Iterator<TKey, TYield>
+ */
+final class Generator implements Iterator {
+    /** @return TYield */
+    public function current(): mixed {}
+    /** @return TKey */
+    public function key(): mixed {}
+}
+interface Iterator {}
+function test(Generator $rows): void {
+    foreach ($rows as $key => $row) {
+        $key->total();
+        $row->total();
+    }
+}
+"#;
+    let backend = create_test_backend();
+    let diags = unknown_member_diagnostics(&backend, "file:///test.php", php);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}

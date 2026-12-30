@@ -3594,3 +3594,170 @@ function probe(): void {
 "#;
     crate::common::assert_assigned_types(content, &[("$opened", "2"), ("$looped", "int")]);
 }
+
+/// A truthy `mixed` a guard then asserts `non-empty-string` is a string, so
+/// what the branch assigns is still there after it.
+#[test]
+fn a_truthy_mixed_asserted_a_non_empty_string_keeps_the_branch_reachable() {
+    for tag in ["=non-empty-string", "non-empty-string"] {
+        assert_type_error(&format!(
+            r#"<?php
+namespace Repro;
+
+class Row {{}}
+
+class Reader
+{{
+    /** @phpstan-assert-if-true {tag} $value */
+    public static function isId(mixed $value): bool {{ return is_string($value) && $value !== ''; }}
+}}
+
+function takesInt(int $value): void {{}}
+
+function f(array $params): void
+{{
+    $row = null;
+    if ($params['id'] && Reader::isId($params['id'])) {{
+        $row = new Row();
+    }}
+    if ($row === null) {{
+        return;
+    }}
+    takesInt($row);
+}}
+"#
+        ));
+    }
+}
+
+/// A truthy `mixed` can be anything but a falsy value, so each check it
+/// passes says what it is: a class on its own, and the truthy part of each
+/// alternative of a union.
+#[test]
+fn a_truthy_mixed_takes_the_type_a_check_proves() {
+    let content = r#"<?php
+class Foo {}
+class Check
+{
+    /** @phpstan-assert-if-true non-empty-string|null $value */
+    public static function text(mixed $value): bool { return true; }
+    /** @phpstan-assert-if-true non-empty-string|Foo $value */
+    public static function textOrFoo(mixed $value): bool { return true; }
+    /** @phpstan-assert-if-true Foo $value */
+    public static function foo(mixed $value): bool { return true; }
+    /** @phpstan-assert-if-true =''|'0'|'a' $value */
+    public static function literal(mixed $value): bool { return true; }
+    /** @phpstan-assert-if-true ='' $value */
+    public static function blank(mixed $value): bool { return true; }
+}
+function probe(mixed $value): void
+{
+    if ($value && Check::text($value)) {
+        $text = $value;
+    }
+    if ($value && Check::textOrFoo($value)) {
+        $textOrFoo = $value;
+    }
+    if ($value && Check::foo($value)) {
+        $foo = $value;
+    }
+    if ($value && $value instanceof Foo) {
+        $instance = $value;
+    }
+    if ($value && Check::literal($value)) {
+        $literal = $value;
+    }
+    if ($value && Check::blank($value)) {
+        $blank = $value;
+    }
+}
+"#;
+    crate::common::assert_assigned_types(
+        content,
+        &[
+            ("$text", "non-falsy-string"),
+            ("$textOrFoo", "non-falsy-string|Foo"),
+            ("$foo", "Foo"),
+            ("$instance", "Foo"),
+            ("$literal", "'a'"),
+            ("$blank", "never"),
+        ],
+    );
+}
+
+/// A template nothing binds is never read as a class of its name, whichever
+/// way the class that declares the tag is reached, and a tag for the same
+/// outcome is not negated on the strength of the one that said nothing.
+#[test]
+fn an_assertion_naming_an_unbound_template_reads_as_its_bound() {
+    let content = r#"<?php
+class Order {}
+class Foo {}
+/** @template T */
+class Pair {
+    /**
+     * @phpstan-assert-if-true T $a
+     * @phpstan-assert-if-true Foo $b
+     */
+    public function both(mixed $a, mixed $b): bool { return true; }
+    /** @phpstan-assert T $value */
+    public function must(mixed $value): void {}
+}
+class RawPair extends Pair {}
+/** @template T of Order */
+trait Holds {
+    /** @phpstan-assert-if-true T $value */
+    public function holds(mixed $value): bool { return true; }
+}
+class Special extends Order {}
+class RawHolder { use Holds; }
+class SpecialHolder {
+    /** @use Holds<Special> */
+    use Holds;
+}
+/** @template T of Order */
+abstract class Slot {
+    public mixed $item;
+    public bool $filled {
+        /** @phpstan-assert-if-true T $this->item */
+        get => true;
+    }
+}
+class RawSlot extends Slot {}
+/** @extends Slot<Special> */
+class SpecialSlot extends Slot {}
+function probe(
+    Pair $pair, RawPair $raw, RawHolder $holder, SpecialHolder $special,
+    RawSlot $slot, SpecialSlot $specialSlot, mixed $value, Foo|int $either,
+): void {
+    if (!$raw->both($value, $either)) {
+        $rest = $either;
+    }
+    if ($holder->holds($value)) {
+        $held = $value;
+    }
+    if ($special->holds($value)) {
+        $heldSpecial = $value;
+    }
+    if ($slot->filled) {
+        $item = $slot->item;
+    }
+    if ($specialSlot->filled) {
+        $specialItem = $specialSlot->item;
+    }
+    $pair->must($value);
+    $bare = $value;
+}
+"#;
+    crate::common::assert_assigned_types(
+        content,
+        &[
+            ("$rest", "Foo|int"),
+            ("$held", "Order"),
+            ("$heldSpecial", "Special"),
+            ("$item", "Order"),
+            ("$specialItem", "Special"),
+            ("$bare", "mixed"),
+        ],
+    );
+}

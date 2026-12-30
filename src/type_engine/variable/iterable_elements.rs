@@ -583,7 +583,8 @@ pub(crate) fn extract_offset_value_type_from_class(
 /// The declared return type of `method` when `class` implements `iface`
 /// without a usable generic annotation (e.g. an unbound `@template`
 /// self-reference, or no docblock generics at all), with `static` read on
-/// an instance of `class` itself.
+/// an instance of `class` itself and a template of `class`'s own
+/// (`Generator::current()` returns `TYield`) read as its bound.
 fn declared_method_return(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
@@ -594,7 +595,7 @@ fn declared_method_return(
         return None;
     }
     let return_type = class.get_method(method)?.return_type.as_ref()?;
-    Some(return_type.replace_self_declared(&class.fqn()))
+    Some(resolve_own_template_arg(return_type, class).replace_self_declared(&class.fqn()))
 }
 
 /// Select the generic argument that describes the iterated **value** type.
@@ -692,7 +693,13 @@ fn resolve_own_template_arg(value: &PhpType, class: &ClassInfo) -> PhpType {
             (param.to_string(), bound)
         })
         .collect();
-    value.substitute(&subs)
+    let bound = value.substitute(&subs);
+    // `TYield|null` of an unbounded template is any value at all.
+    if bound.contains_mixed() {
+        PhpType::mixed()
+    } else {
+        bound
+    }
 }
 
 /// Check whether a generic argument is an unbounded template parameter
@@ -835,7 +842,7 @@ pub(in crate::type_engine) fn extract_iterable_key_type_from_class(
             && (is_unsubstituted_template_param(return_type)
                 || is_unbounded_template_placeholder(return_type)))
     {
-        return Some(return_type.replace_self(&class.fqn()));
+        return Some(resolve_own_template_arg(return_type, class).replace_self(&class.fqn()));
     }
 
     // A Traversable's keys are whatever its iterator yields, not limited

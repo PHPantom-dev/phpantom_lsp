@@ -916,6 +916,27 @@ impl Backend {
         );
     }
 
+    /// Qualify the class names a macro's signature spells, given the context
+    /// of the `file` its closure is written in and the closure's `offset`
+    /// there.
+    ///
+    /// The macro becomes a method of a class declared elsewhere, whose file
+    /// has none of these imports.
+    #[cfg(feature = "laravel")]
+    pub(crate) fn qualify_macro_signature(
+        method: &mut MethodInfo,
+        file: &crate::types::FileContext,
+        offset: u32,
+    ) {
+        let scope = NameScope {
+            use_map: file.use_map_at(offset),
+            constant_imports: &file.symbol_imports_at(offset).constants,
+            namespace: file.namespace_at(offset),
+        };
+        let resolver = scope.type_resolver(&[]);
+        Self::qualify_method_names(method, scope, &[], &resolver, (None, None), &mut Vec::new());
+    }
+
     /// Qualify the class names in each property's type hint, recording each
     /// type its docblock settled with a class the native hint does not
     /// name.

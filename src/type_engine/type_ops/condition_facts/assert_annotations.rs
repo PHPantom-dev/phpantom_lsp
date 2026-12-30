@@ -287,14 +287,25 @@ fn instance_method_assertion_info<'a>(
     };
     let type_args = instance_receiver_type_args(object, ctx);
     let build = |class_info: &ClassInfo| {
-        build_method_assertion_info(
+        let mut info = build_method_assertion_info(
             class_info,
             bytes_to_str(ident.value),
             argument_list,
             expr_to_subject_key(object),
             &type_args,
             ctx,
-        )
+        )?;
+        // A receiver that names no type arguments (`Bag $bag`) leaves the
+        // templates open, except inside the class that declares them.
+        if type_args.is_empty() && class_info.fqn() != ctx.current_class.fqn() {
+            let open: Vec<Atom> = open_templates(class_info, &info.receiver_subs)
+                .filter(|param| !info.template_params.contains(param))
+                .collect();
+            if names_any_template(&info.assertions, &open) {
+                settle_open_templates(class_info, &open, &info.receiver_subs, &mut info.assertions);
+            }
+        }
+        Some(info)
     };
     // A receiver that is every member of an intersection keeps every
     // member's promises: one object answers all of them.
@@ -479,26 +490,117 @@ pub(in crate::type_engine) fn find_assertion_method_in_chain(
 }
 
 /// Rewrite a definition found on `ancestor` in terms of `class`, which
-/// binds the ancestor's templates through `@extends` / `@implements`.
+/// binds the ancestor's templates through `@extends` / `@implements` /
+/// `@use`.
 ///
 /// The walk loads classes raw, so a tag written against the ancestor's own
 /// template (`@phpstan-assert-if-true T $id` on `Fetcher<T>`) reaches the
 /// call site still naming `T`; `PostFetcher`'s `@implements
-/// Fetcher<PostId>` is what says it means `PostId` there.
+/// Fetcher<PostId>` is what says it means `PostId` there.  Tags naming a
+/// template no such clause binds are read by [`settle_open_templates`].
 fn bind_ancestor_templates(
     class: &ClassInfo,
     ancestor: &ClassInfo,
     (method, declaring): (Arc<crate::types::MethodInfo>, Atom),
 ) -> (Arc<crate::types::MethodInfo>, Atom) {
-    if !ancestor.template_params.is_empty() {
-        let subs = crate::inheritance::build_substitution_map(class, ancestor, &Default::default());
-        if !subs.is_empty() {
-            let mut method = Arc::unwrap_or_clone(method);
-            crate::inheritance::apply_substitution_to_method(&mut method, &subs);
-            return (Arc::new(method), declaring);
-        }
+    if ancestor.template_params.is_empty() {
+        return (method, declaring);
     }
-    (method, declaring)
+    let subs = ancestor_bindings(class, ancestor);
+    let open: Vec<Atom> = open_templates(ancestor, &subs)
+        .filter(|param| !method.template_params().contains(param))
+        .collect();
+    let names_open = names_any_template(method.type_assertions(), &open);
+    if subs.is_empty() && !names_open {
+        return (method, declaring);
+    }
+    let mut method = Arc::unwrap_or_clone(method);
+    if names_open {
+        settle_open_templates(
+            ancestor,
+            &open,
+            &subs,
+            &mut method.extras_mut().type_assertions,
+        );
+    }
+    if !subs.is_empty() {
+        crate::inheritance::apply_substitution_to_method(&mut method, &subs);
+    }
+    (Arc::new(method), declaring)
+}
+
+/// What `class`'s `@extends`, `@implements` or `@use` tag for `ancestor`
+/// binds the ancestor's templates to.
+fn ancestor_bindings(class: &ClassInfo, ancestor: &ClassInfo) -> HashMap<String, PhpType> {
+    let generics = class
+        .extends_generics
+        .iter()
+        .chain(&class.implements_generics)
+        .chain(&class.use_generics);
+    crate::inheritance::bind_template_args(ancestor, generics, &Default::default())
+        .unwrap_or_default()
+}
+
+/// The templates of `ancestor` that `subs`, its [`ancestor_bindings`], says
+/// nothing of.
+fn open_templates<'a>(
+    ancestor: &'a ClassInfo,
+    subs: &'a HashMap<String, PhpType>,
+) -> impl Iterator<Item = Atom> + 'a {
+    ancestor
+        .template_params
+        .iter()
+        .filter(|param| !subs.contains_key(param.as_str()))
+        .copied()
+}
+
+fn names_any_template(assertions: &[TypeAssertion], templates: &[Atom]) -> bool {
+    !templates.is_empty()
+        && assertions
+            .iter()
+            .any(|assertion| assertion.asserted_type.references_any_name(templates))
+}
+
+/// Read the tags of `ancestor` that name one of its `open` templates for a
+/// class that never says what the template is (`class Orders extends
+/// Collection`, with no `@extends`).
+///
+/// Such a tag promises the template's default or bound and no more.  A value
+/// that fails the check may still be one, so the tag holds in its own branch
+/// only, as the `=` form does.  A tag left with `mixed`, or one that rules
+/// the template out, promises nothing and is dropped.
+///
+/// The other tags for the same outcome hold in their own branch only as
+/// well: the call having the other outcome may be down to the template.
+fn settle_open_templates(
+    ancestor: &ClassInfo,
+    open: &[Atom],
+    subs: &HashMap<String, PhpType>,
+    assertions: &mut Vec<TypeAssertion>,
+) {
+    let mut settled = subs.clone();
+    crate::inheritance::fill_template_bounds(ancestor, &mut settled);
+    // A template of the method's own that hides the ancestor's is neither
+    // open nor bound here.
+    settled.retain(|name, _| {
+        subs.contains_key(name) || open.iter().any(|param| param.as_str() == name)
+    });
+    let mut one_way = Vec::new();
+    assertions.retain_mut(|assertion| {
+        if !assertion.asserted_type.references_any_name(open) {
+            return true;
+        }
+        one_way.push(assertion.kind);
+        let promised = assertion.asserted_type.substitute(&settled);
+        if assertion.negated || promised.contains_mixed() {
+            return false;
+        }
+        assertion.asserted_type = promised;
+        true
+    });
+    for assertion in assertions.iter_mut() {
+        assertion.is_equality |= one_way.contains(&assertion.kind);
+    }
 }
 
 /// [`find_assertion_method_in_chain`] generalised over what makes a
@@ -540,7 +642,7 @@ pub(crate) fn find_method_in_chain_where(
     // Traits mixed into this class.
     for trait_name in &class.used_traits {
         if let Some(trait_class) = class_loader(Fqn::new(trait_name))
-            && let Some(method) = find_method_in_chain_where(
+            && let Some(found) = find_method_in_chain_where(
                 &trait_class,
                 method_name,
                 class_loader,
@@ -549,7 +651,7 @@ pub(crate) fn find_method_in_chain_where(
                 depth + 1,
             )
         {
-            return Some(method);
+            return Some(bind_ancestor_templates(class, &trait_class, found));
         }
     }
 
@@ -627,7 +729,7 @@ pub(in crate::type_engine) fn find_property_assertions_in_chain(
                 depth + 1,
             )
         {
-            return Some(found);
+            return Some(bind_property_templates(class, &trait_class, found));
         }
     }
     let ancestors = class.parent_class.iter().chain(class.interfaces.iter());
@@ -635,7 +737,7 @@ pub(in crate::type_engine) fn find_property_assertions_in_chain(
         let Some(ancestor) = class_loader(Fqn::new(ancestor_name)) else {
             continue;
         };
-        let Some(mut found) = find_property_assertions_in_chain(
+        let Some(found) = find_property_assertions_in_chain(
             &ancestor,
             property_name,
             class_loader,
@@ -644,18 +746,30 @@ pub(in crate::type_engine) fn find_property_assertions_in_chain(
         ) else {
             continue;
         };
-        if !ancestor.template_params.is_empty() {
-            let subs =
-                crate::inheritance::build_substitution_map(class, &ancestor, &Default::default());
-            if !subs.is_empty() {
-                for assertion in found.iter_mut() {
-                    assertion.asserted_type = assertion.asserted_type.substitute(&subs);
-                }
-            }
-        }
-        return Some(found);
+        return Some(bind_property_templates(class, &ancestor, found));
     }
     None
+}
+
+/// [`bind_ancestor_templates`] for the tags of a property's `get` hook.
+fn bind_property_templates(
+    class: &ClassInfo,
+    ancestor: &ClassInfo,
+    mut found: Box<[TypeAssertion]>,
+) -> Box<[TypeAssertion]> {
+    let subs = ancestor_bindings(class, ancestor);
+    let open: Vec<Atom> = open_templates(ancestor, &subs).collect();
+    if names_any_template(&found, &open) {
+        let mut tags = found.into_vec();
+        settle_open_templates(ancestor, &open, &subs, &mut tags);
+        found = tags.into_boxed_slice();
+    }
+    if !subs.is_empty() {
+        for assertion in found.iter_mut() {
+            assertion.asserted_type = assertion.asserted_type.substitute(&subs);
+        }
+    }
+    found
 }
 
 /// Map a bare scalar / pseudo-type to the type-guard kind that narrows it.

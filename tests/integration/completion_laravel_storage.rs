@@ -5,6 +5,8 @@
 //! registered closure's own return type for a `Storage::extend()` driver.
 
 use crate::common::{complete_labels_at_opened, create_psr4_workspace, open_php_at};
+use tower_lsp_server::LanguageServer;
+use tower_lsp_server::gen_lsp_types::InitializedParams;
 
 const COMPOSER_JSON: &str = r#"{
     "autoload": {
@@ -298,6 +300,37 @@ async fn disk_with_extend_returning_other_type_offers_both() {
         labels.iter().any(|l| l.starts_with("assertExists")),
         "the built-in disks' adapter members should complete, got: {labels:?}"
     );
+    assert!(
+        labels.iter().any(|l| l.starts_with("flushMemory")),
+        "the custom driver's own members should complete, got: {labels:?}"
+    );
+}
+
+/// The provider that registers the driver is read with its own imports
+/// whether or not the editor has it open.
+#[tokio::test]
+async fn disk_with_extend_in_an_unopened_provider_resolves() {
+    let mut files = base_files();
+    files.push((
+        "config/filesystems.php",
+        "<?php return ['disks' => ['memory' => ['driver' => 'memory']]];",
+    ));
+    files.push(("src/Filesystem/MemoryDisk.php", MEMORY_DISK_PHP));
+    files.push((
+        "src/Providers/AppServiceProvider.php",
+        EXTEND_MEMORY_PROVIDER_PHP,
+    ));
+    files.push((
+        "bootstrap/providers.php",
+        "<?php return [App\\Providers\\AppServiceProvider::class];",
+    ));
+
+    let composer =
+        COMPOSER_JSON.replacen('{', r#"{ "require": { "laravel/framework": "^11.0" },"#, 1);
+    let (backend, dir) = create_psr4_workspace(&composer, &files);
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_at(&backend, &dir, "src/C.php", CONTROLLER_PHP).await;
+    let labels = complete_labels_at_opened(&backend, &uri, 5, 29).await;
     assert!(
         labels.iter().any(|l| l.starts_with("flushMemory")),
         "the custom driver's own members should complete, got: {labels:?}"

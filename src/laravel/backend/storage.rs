@@ -82,7 +82,7 @@ impl Backend {
         if regs.iter().all(|reg| reg.return_type.is_some()) {
             return;
         }
-        let file_ctx = self.file_context(uri);
+        let file_ctx = self.file_context_in(uri, content);
         let loaders = self.file_loaders(&file_ctx);
         for reg in regs.iter_mut() {
             if reg.return_type.is_some() {

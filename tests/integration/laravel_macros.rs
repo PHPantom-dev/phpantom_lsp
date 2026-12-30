@@ -1601,3 +1601,169 @@ class Consumer {
         "Carbon macro should appear in completion, got: {names:?}"
     );
 }
+
+/// The class names a macro's closure spells are the ones its own file
+/// imports, wherever the macro is then called from.
+#[tokio::test]
+async fn macro_signature_names_resolve_against_the_registering_file() {
+    let widget = "\
+<?php
+namespace App\\Models;
+class Widget {
+    public function label(): string { return ''; }
+}
+";
+    let provider = "\
+<?php
+namespace App\\Providers;
+use App\\Models\\Widget;
+use App\\Support\\WidgetMixin;
+use Illuminate\\Support\\Collection;
+class DemoServiceProvider {
+    public function boot(): void {
+        Collection::macro('firstWidget', function (): Widget { return new Widget(); });
+        Collection::macro('newWidget', function () { return new Widget(); });
+        Collection::mixin(new WidgetMixin());
+    }
+}
+";
+    let mixin = "\
+<?php
+namespace App\\Support;
+use Closure;
+use App\\Models\\Widget as Gadget;
+class WidgetMixin {
+    public function lastWidget(): Closure {
+        return function (): Gadget { return new Gadget(); };
+    }
+}
+";
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Collection;
+class Consumer {
+    public function go(Collection $c): void {
+        $c->firstWidget()->label();
+        $c->firstWidget()->missing();
+        $c->lastWidget()->label();
+        $c->lastWidget()->missing();
+        $c->newWidget()->label();
+        $c->newWidget()->missing();
+    }
+}
+";
+    let (backend, _dir) = create_psr4_workspace(
+        MIXIN_COMPOSER_JSON,
+        &[
+            ("vendor/illuminate/Support/Collection.php", COLLECTION_PHP),
+            (
+                "bootstrap/providers.php",
+                "<?php\nreturn [\n    App\\Providers\\DemoServiceProvider::class,\n];\n",
+            ),
+            ("src/Providers/DemoServiceProvider.php", provider),
+            ("src/Support/WidgetMixin.php", mixin),
+            ("src/Models/Widget.php", widget),
+            ("src/Consumer.php", consumer),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    open_php_str(&backend, "file:///src/Consumer.php", consumer).await;
+
+    let mut diags = Vec::new();
+    backend.collect_unknown_member_diagnostics("file:///src/Consumer.php", consumer, &mut diags);
+    let found: Vec<(u32, &str)> = diags
+        .iter()
+        .map(|d| (d.range.start.line, message_text(&d.message)))
+        .collect();
+    let lines: Vec<u32> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!(lines, [6, 8, 10], "got: {found:?}");
+    assert!(
+        found.iter().all(|(_, message)| message.contains("Widget")),
+        "got: {found:?}"
+    );
+}
+
+/// Each closure is read in its own `namespace` block, `self` stays the class
+/// the macro is attached to, and a parameter's class is qualified like the
+/// return type.
+#[tokio::test]
+async fn macro_signature_names_follow_the_namespace_block_of_the_closure() {
+    let provider = "\
+<?php
+namespace App\\Other {
+    use App\\Models\\Gadget as Thing;
+    use Illuminate\\Support\\Collection;
+    class OtherProvider {
+        public function boot(): void {
+            Collection::macro('gadget', fn (): ?Thing => null);
+        }
+    }
+}
+namespace App\\Models {
+    use Illuminate\\Support\\Collection;
+    class DemoServiceProvider {
+        public function boot(): void {
+            Collection::macro('thing', fn (): Thing => new Thing());
+            Collection::macro('absolute', fn (): \\App\\Models\\Gadget => new Gadget());
+            Collection::macro('add', function (Thing $thing): self { return $this; });
+        }
+    }
+}
+";
+    let consumer = "\
+<?php
+namespace App;
+use App\\Models\\Gadget;
+use App\\Models\\Thing;
+use Illuminate\\Support\\Collection;
+class Consumer {
+    public function go(Collection $c): void {
+        $c->gadget()?->gadget();
+        $c->gadget()?->missing();
+        $c->thing()->thing();
+        $c->thing()->missing();
+        $c->absolute()->gadget();
+        $c->absolute()->missing();
+        $c->add(new Thing())->count();
+        $c->add(new Thing())->missing();
+    }
+    public function wrong(Collection $c): void {
+        $c->add(new Thing());
+        $c->add(new Gadget());
+    }
+}
+";
+    let (backend, _dir) = create_psr4_workspace(
+        MIXIN_COMPOSER_JSON,
+        &[
+            ("vendor/illuminate/Support/Collection.php", COLLECTION_PHP),
+            (
+                "bootstrap/providers.php",
+                "<?php\nreturn [\n    App\\Models\\DemoServiceProvider::class,\n];\n",
+            ),
+            ("src/Models/DemoServiceProvider.php", provider),
+            (
+                "src/Models/Thing.php",
+                "<?php\nnamespace App\\Models;\nclass Thing { public function thing(): void {} }\n",
+            ),
+            (
+                "src/Models/Gadget.php",
+                "<?php\nnamespace App\\Models;\nclass Gadget { public function gadget(): void {} }\n",
+            ),
+            ("src/Consumer.php", consumer),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    open_php_str(&backend, "file:///src/Consumer.php", consumer).await;
+
+    let mut members = Vec::new();
+    backend.collect_unknown_member_diagnostics("file:///src/Consumer.php", consumer, &mut members);
+    let lines: Vec<u32> = members.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [8, 10, 12, 14], "got: {members:?}");
+
+    let mut arguments = Vec::new();
+    backend.collect_argument_type_diagnostics("file:///src/Consumer.php", consumer, &mut arguments);
+    let lines: Vec<u32> = arguments.iter().map(|d| d.range.start.line).collect();
+    assert_eq!(lines, [18], "got: {arguments:?}");
+}
