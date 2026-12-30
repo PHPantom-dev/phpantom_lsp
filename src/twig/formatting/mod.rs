@@ -205,10 +205,7 @@ impl MagoTwigFormatterToml {
 /// The `[twig.formatter]` table of the `mago.toml` at `config_path`, when
 /// it has one.
 fn mago_twig_formatter_table(config_path: &Path) -> Result<Option<MagoTwigFormatterToml>, String> {
-    let source = crate::util::read_file_to_string(config_path)
-        .map_err(|e| format!("Failed to read {}: {}", config_path.display(), e))?;
-    let config: MagoToml = toml::from_str(&source)
-        .map_err(|e| format!("Failed to parse {}: {}", config_path.display(), e))?;
+    let config: MagoToml = crate::mago::config_file::load(config_path)?;
     Ok(config.twig.and_then(|twig| twig.formatter))
 }
 

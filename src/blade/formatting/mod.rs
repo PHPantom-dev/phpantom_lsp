@@ -180,9 +180,7 @@ pub fn resolve_blade_strategy(
     BladeFormattingStrategy::BuiltIn(config.blade_php.unwrap_or(false).then(|| {
         BladePhpFormatting {
             version: php_version,
-            mago_config: workspace_root
-                .filter(|root| crate::mago::has_mago_config(root))
-                .map(|root| root.join("mago.toml")),
+            mago_config: workspace_root.and_then(crate::mago::config_file::find),
         }
     }))
 }

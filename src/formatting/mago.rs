@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use super::Language;
 use crate::atom::bytes_to_str;
+use crate::mago::config_file;
 use crate::util::canonical_path_for_comparison;
 
 /// Format PHP source code using the built-in mago-formatter.
@@ -87,10 +88,7 @@ struct MagoFormatterToml {
 pub(crate) fn load_mago_format_settings(
     config_path: &Path,
 ) -> Result<mago_formatter::settings::FormatSettings, String> {
-    let source = crate::util::read_file_to_string(config_path)
-        .map_err(|e| format!("Failed to read {}: {}", config_path.display(), e))?;
-    let config: MagoToml = toml::from_str(&source)
-        .map_err(|e| format!("Failed to parse {}: {}", config_path.display(), e))?;
+    let config: MagoToml = config_file::load(config_path)?;
 
     let Some(formatter) = config.formatter else {
         return Ok(mago_formatter::settings::FormatSettings::default());
@@ -193,10 +191,7 @@ impl MagoExcludes {
     /// Read what the `mago.toml` at `config_path` excludes from the
     /// formatting of `language`, or `None` when that is nothing.
     pub(crate) fn load(config_path: &Path, language: Language) -> Result<Option<Self>, String> {
-        let source = crate::util::read_file_to_string(config_path)
-            .map_err(|e| format!("Failed to read {}: {}", config_path.display(), e))?;
-        let config: MagoExcludesToml = toml::from_str(&source)
-            .map_err(|e| format!("Failed to parse {}: {}", config_path.display(), e))?;
+        let config: MagoExcludesToml = config_file::load(config_path)?;
 
         let tool = match language {
             Language::Php => config.formatter,

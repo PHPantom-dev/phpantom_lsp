@@ -199,7 +199,8 @@ pub struct ResolvedTool {
 pub enum FormattingStrategy {
     /// Run one or more external tools in sequence.
     External(Vec<ResolvedTool>),
-    /// Use the built-in formatter with optional `mago.toml`
+    /// Use the built-in formatter with the project's Mago config, if any
+    /// (see [`crate::mago::config_file::find`]).
     BuiltIn(Option<PathBuf>),
     /// Formatting is explicitly disabled.
     Disabled,
@@ -227,6 +228,19 @@ impl FormattingStrategy {
             }
             _ => Ok(None),
         }
+    }
+
+    /// The name of the project's Mago config, for reporting what is wrong
+    /// with it.
+    pub(crate) fn config_file_name(&self) -> String {
+        match self {
+            FormattingStrategy::BuiltIn(Some(config_path)) => config_path.file_name(),
+            _ => None,
+        }
+        .map_or_else(
+            || "mago.toml".to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        )
     }
 
     /// Whether this strategy leaves the one file at `path` alone.
@@ -394,10 +408,7 @@ fn resolve_strategy_with(
         return FormattingStrategy::Disabled;
     }
 
-    let config_path = workspace_root
-        .filter(|root| crate::mago::has_mago_config(root))
-        .map(|root| root.join("mago.toml"));
-    FormattingStrategy::BuiltIn(config_path)
+    FormattingStrategy::BuiltIn(workspace_root.and_then(crate::mago::config_file::find))
 }
 
 /// Resolve a tool binary from the Composer bin directory.

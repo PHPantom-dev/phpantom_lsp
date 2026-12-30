@@ -157,8 +157,8 @@ impl PhpStanConfig {
 
 /// `[mago]` section — Mago proxy settings.
 ///
-/// Mago is only activated when `mago.toml` exists at the workspace
-/// root.  When `command` is unset (`None`), PHPantom auto-detects via
+/// Mago is only activated when its config (`mago.toml`, or the YAML, JSON
+/// or `mago.dist.*` variant) exists at the workspace root.  When `command` is unset (`None`), PHPantom auto-detects via
 /// `vendor/bin/mago`, then `mago` on `$PATH`.  Set to `""` (empty
 /// string) to explicitly disable Mago integration.
 #[derive(Debug, Clone, Default, Deserialize)]

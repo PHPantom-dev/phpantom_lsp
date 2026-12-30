@@ -328,6 +328,27 @@ fn files_the_mago_toml_excludes_are_left_alone() {
     );
 }
 
+/// Excludes and settings add up over the files a config extends, and a path
+/// in any of them is relative to the project.
+#[test]
+fn the_configs_a_mago_config_extends_are_followed() {
+    let dir = workspace(&[
+        ("src/Foo.php", "<?php\n\nif ($a) {\n  echo 1;\n}\n"),
+        ("src/Bar.php", UNFORMATTED_CLASS),
+        ("src/Shared/Foo.php", UNFORMATTED_CLASS),
+        ("src/Own/Foo.php", UNFORMATTED_CLASS),
+        (
+            "mago.yaml",
+            "extends: standards/mago.toml\nsource: {excludes: [src/Own]}\n",
+        ),
+        (
+            "standards/mago.toml",
+            "[source]\nexcludes = [\"src/Shared\"]\n[formatter]\ntab-width = 2\n",
+        ),
+    ]);
+    assert_eq!(unformatted(dir.path(), true), ["src/Bar.php"]);
+}
+
 /// Projects keep Blade templates from Mago because it cannot read them.
 #[cfg(feature = "laravel")]
 #[test]

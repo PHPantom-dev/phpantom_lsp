@@ -102,28 +102,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1253. A Mago config spread over several files is only read in part
-
-**Impact: Low · Complexity: Medium**
-
-Mago merges the files a `mago.toml` names in `extends` into it, parents
-first, and also accepts the config as YAML or JSON (`mago.yaml`,
-`mago.yml`, `mago.json`) and as a `mago.dist.*` file. PHPantom reads the
-one `mago.toml` at the workspace root:
-
-```toml
-# mago.toml
-extends = "vendor/acme/standards/mago.toml"
-```
-
-A `[formatter]` table, `excludes`, or `[linter]` table in the extended
-file is not seen, so the built-in formatter falls back to PER-CS,
-excluded files are formatted, and Mago's diagnostics stay off.
-
-Relative `extends` entries resolve against the file that has them, a
-directory means the config file in it, and lists such as `excludes` are
-concatenated. `probe_mago_toml` (`src/mago.rs`),
-`load_mago_format_settings` and `MagoExcludes::load`
-(`src/formatting/mago.rs`), and `mago_twig_formatter_table`
-(`src/twig/formatting/mod.rs`) each parse the file on their own and should
-share one merged reading of it.
+No outstanding items.

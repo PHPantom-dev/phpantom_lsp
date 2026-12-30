@@ -191,7 +191,7 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
 
     let excludes_failure = drop_excluded(&mut files, &strategies);
     if files.is_empty() && excludes_failure.is_none() {
-        eprintln!("Note: mago.toml excludes every file found, nothing to do.");
+        eprintln!("Note: the Mago config excludes every file found, nothing to do.");
         return None;
     }
     let formatters = keep_formatted(&mut files, &strategies);
@@ -384,7 +384,7 @@ fn drop_excluded(files: &mut Vec<(Kind, PathBuf)>, strategies: &Strategies) -> O
             Err(message) => {
                 files.retain(|(file_kind, _)| *file_kind != kind);
                 failure = Some(Failure {
-                    display_path: "mago.toml".to_string(),
+                    display_path: strategy.config_file_name(),
                     message,
                 });
             }

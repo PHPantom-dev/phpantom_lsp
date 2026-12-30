@@ -6,8 +6,10 @@
 //!
 //! ## Auto-detection
 //!
-//! Mago is only activated when `mago.toml` exists at the workspace
-//! root.  Even if the binary is available, PHPantom will not run Mago
+//! Mago is only activated when its config (`mago.toml`, or one of the
+//! other names [`config_file::find`] knows) exists at the workspace root.
+//! "`mago.toml`" below stands for that config, with everything it extends
+//! merged in.  Even if the binary is available, PHPantom will not run Mago
 //! without a configuration file.  The binary resolution chain is:
 //!
 //! 1. Explicit `.phpantom.toml` `command` value.
@@ -75,6 +77,8 @@ use crate::config::MagoConfig;
 use crate::process::{auto_detect_binary, paths_match};
 use crate::text_position::offset_to_position;
 
+pub(crate) mod config_file;
+
 /// Composer package name Mago is distributed under.
 const MAGO_PACKAGE: &str = "carthage-software/mago";
 
@@ -105,14 +109,6 @@ impl ResolvedMago {
         }
         args
     }
-}
-
-/// Check whether `mago.toml` exists at the workspace root.
-///
-/// Mago requires a configuration file to operate.  If `mago.toml` is
-/// absent, we skip Mago entirely — even when the binary is available.
-pub(crate) fn has_mago_config(workspace_root: &Path) -> bool {
-    workspace_root.join("mago.toml").is_file()
 }
 
 /// Attempt to resolve the Mago binary from configuration and the
@@ -303,20 +299,13 @@ fn analyzer_understands_laravel(probe: &MagoTomlProbe, extensions: bool) -> bool
 
 /// Read the workspace `mago.toml`.
 ///
-/// A missing file means no services: Mago will not run without one.
+/// A missing file means no services: Mago will not run without one.  A file
+/// Mago itself would reject says nothing about intent, so a failure to read
+/// it enables nothing either.
 fn probe_mago_toml(workspace_root: &Path) -> MagoTomlProbe {
-    match crate::util::read_file_to_string(workspace_root.join("mago.toml")) {
-        Ok(source) => parse_mago_toml(&source),
-        Err(_) => MagoTomlProbe::default(),
-    }
-}
-
-/// Read `mago.toml` source text.
-///
-/// A file Mago itself would reject says nothing about intent, so a parse
-/// failure enables nothing.
-fn parse_mago_toml(source: &str) -> MagoTomlProbe {
-    let Ok(config) = toml::from_str::<MagoToml>(source) else {
+    let Some(config) = config_file::find(workspace_root)
+        .and_then(|path| config_file::load::<MagoToml>(&path).ok())
+    else {
         return MagoTomlProbe::default();
     };
 
@@ -1087,21 +1076,6 @@ mod tests {
         assert!(diags.is_empty());
     }
 
-    // ── has_mago_config ─────────────────────────────────────────────
-
-    #[test]
-    fn has_mago_config_true() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("mago.toml"), "[linter]\n").unwrap();
-        assert!(has_mago_config(dir.path()));
-    }
-
-    #[test]
-    fn has_mago_config_false() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(!has_mago_config(dir.path()));
-    }
-
     // ── resolve_mago ────────────────────────────────────────────────
 
     /// A `composer.json` declaring a direct dependency on Mago.
@@ -1294,7 +1268,12 @@ mod tests {
         }
     }
 
-    // ── parse_mago_toml ─────────────────────────────────────────────
+    // ── probe_mago_toml ─────────────────────────────────────────────
+
+    /// What a workspace with this `mago.toml` is probed as.
+    fn parse_mago_toml(source: &str) -> MagoTomlProbe {
+        probe_mago_toml(workspace_with(source).path())
+    }
 
     #[test]
     fn formatter_only_config_enables_no_diagnostics() {
@@ -1438,6 +1417,23 @@ request-timeout-ms = 30000
         let dir = workspace_with("[analyzer]\n");
         let services = enabled_services(dir.path(), &MagoConfig::default(), false, true);
         assert!(!services.lint);
+        assert!(services.analyze);
+    }
+
+    /// A table counts wherever the project's config gets it from.
+    #[test]
+    fn enabled_services_reads_extended_configs() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, source: &str| {
+            std::fs::write(dir.path().join(name), source).unwrap();
+        };
+        write("mago.dist.yaml", "extends: base.json\nlinter: {}\n");
+        write(
+            "base.json",
+            r#"{"analyzer": {"plugins": ["acme/laravel"]}}"#,
+        );
+        let services = enabled_services(dir.path(), &MagoConfig::default(), true, true);
+        assert!(services.lint);
         assert!(services.analyze);
     }
 

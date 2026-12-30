@@ -425,7 +425,7 @@ PHPMD 3 is required. Earlier versions have a different command line.
 
 ### `[mago]`
 
-Mago is only activated when `mago.toml` exists at the workspace root.
+Mago is only activated when its config exists at the workspace root. That is usually a `mago.toml`, but the YAML and JSON variants and `mago.dist.*` files are found as well, in the order Mago looks for them. Wherever this page mentions `mago.toml`, it means that config together with the files it names in `extends`.
 
 | Key               | Type    | Default | Description |
 | ----------------- | ------- | ------- | ----------- |
@@ -586,7 +586,7 @@ Setting `blade-php = true` adds a pass that formats the PHP a template carries t
 
 **Twig templates** follow the same order as PHP files, with a tool of their own: [twig-cs-fixer](https://github.com/VincentLanglet/Twig-CS-Fixer), named by `twig-cs-fixer` under `[formatting]` or found in the project (`require-dev` lists `vincentlanglet/twig-cs-fixer`, or the workspace root has a `.twig-cs-fixer.php` or `.twig-cs-fixer.dist.php`). Everything else goes to PHPantom's built-in Twig formatter. It writes the spacing inside tags the way Twig's coding standards ask for, so `{{post.title | upper}}` becomes `{{ post.title|upper }}`, and indents each line by the HTML elements and Twig blocks around it, using the editor's tab size and spaces-or-tabs setting. It never wraps a line or joins two. A tag or comment written over several lines moves as a unit and keeps its own layout, as do the bodies of `<script>` and `<style>`; the contents of `<pre>`, `<textarea>`, and `{% verbatim %}` are left exactly as written. A template that writes something other than markup, such as `welcome.txt.twig`, keeps its indentation, which is part of its output. A `{# @mago-format-ignore-next #}` comment leaves the tag after it alone, with its body, `{# @mago-format-ignore-start #}` and `{# @mago-format-ignore-end #}` leave everything between them alone, and `{# @mago-format-ignore #}` the whole template.
 
-The built-in formatter defaults to the PER-CS 2.0 style. If a `mago.toml` is present at the workspace root, its `[formatter]` table is honoured instead, so PHPantom formats with the same preset and settings your project already uses with the Mago CLI:
+The built-in formatter defaults to the PER-CS 2.0 style. If a `mago.toml` (or [another Mago config](#mago)) is present at the workspace root, its `[formatter]` table is honoured instead, so PHPantom formats with the same preset and settings your project already uses with the Mago CLI:
 
 ```toml
 # mago.toml
