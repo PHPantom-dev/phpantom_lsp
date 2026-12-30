@@ -1089,6 +1089,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1255. A variable naming a called method is missing from the symbol map
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1256. A variable bound in a partial application is reported as unused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1785,6 +1813,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1255. A variable naming a called method is missing from the symbol map
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1256. A variable bound in a partial application is reported as unused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1944,7 +2000,34 @@ does not get the concrete's members.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map">B1255. A variable naming a called method is missing from the symbol map<a class="headerlink" href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<p>In <code>$this-&gt;$method()</code>, <code>$this-&gt;{$method}()</code>, <code>static::$method()</code> and their
+<code>(...)</code> forms, the symbol map records no span for <code>$method</code>. Hover,
+go-to-definition and find references do nothing there, and renaming the
+variable from its assignment leaves the call with the old name, which breaks
+the code. Property access (<code>$this-&gt;$name</code>) is right: it extracts the
+selector's <code>Variable</code> and <code>Expression</code> forms.</p>
+<p><code>extract_method_call</code>, <code>extract_static_method_call</code> and
+<code>extract_partial_application_expr</code> in
+<code>src/symbol_map/extraction/expressions/calls.rs</code> only handle an <code>Identifier</code>
+selector. They should share the other arms with
+<code>src/symbol_map/extraction/expressions/member_access.rs</code>.</p>
+<h3 id="b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused">B1256. A variable bound in a partial application is reported as unused<a class="headerlink" href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$search = 'a';</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">return str_replace($search, ?, 'abc'); // Unused variable $search</span>
+</code></pre></div>
+<p>The same goes for <code>$this-&gt;a($x, ?)</code> and <code>static::b($x, ?)</code>. The scope
+collector's <code>PartialApplication</code> arm (<code>src/scope_collector/collector.rs</code>)
+walks the callee but never the bound arguments.</p>
+<p>Walking them as plain reads is not enough: <code>preg_match('/a/', ?, $matches)</code>
+binds <code>$matches</code> by reference, so it would then be reported as undefined. The
+arguments need the by-reference handling ordinary calls get, with
+placeholders keeping their positions. A callee on an inferred receiver
+(<code>$obj-&gt;fill(?, $out)</code>) is looked up through its call site
+(<code>ByRefCallKind::CallAt</code>), and the symbol map records none for a partial
+application, so that has to be added too.</p>
 
 
 
