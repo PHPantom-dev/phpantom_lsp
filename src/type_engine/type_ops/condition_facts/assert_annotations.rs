@@ -484,21 +484,87 @@ pub(in crate::type_engine) fn find_assertion_method_in_chain(
 /// The walk loads classes raw, so a tag written against the ancestor's own
 /// template (`@phpstan-assert-if-true T $id` on `Fetcher<T>`) reaches the
 /// call site still naming `T`; `PostFetcher`'s `@implements
-/// Fetcher<PostId>` is what says it means `PostId` there.
+/// Fetcher<PostId>` is what says it means `PostId` there.  Tags naming a
+/// template no such clause binds are read by [`settle_open_templates`].
 fn bind_ancestor_templates(
     class: &ClassInfo,
     ancestor: &ClassInfo,
     (method, declaring): (Arc<crate::types::MethodInfo>, Atom),
 ) -> (Arc<crate::types::MethodInfo>, Atom) {
-    if !ancestor.template_params.is_empty() {
-        let subs = crate::inheritance::build_substitution_map(class, ancestor, &Default::default());
-        if !subs.is_empty() {
-            let mut method = Arc::unwrap_or_clone(method);
-            crate::inheritance::apply_substitution_to_method(&mut method, &subs);
-            return (Arc::new(method), declaring);
-        }
+    if ancestor.template_params.is_empty() {
+        return (method, declaring);
     }
-    (method, declaring)
+    let subs = crate::inheritance::build_substitution_map(class, ancestor, &Default::default());
+    let open: Vec<Atom> = open_templates(ancestor, &subs)
+        .filter(|param| !method.template_params().contains(param))
+        .collect();
+    let names_open = names_any_template(method.type_assertions(), &open);
+    if subs.is_empty() && !names_open {
+        return (method, declaring);
+    }
+    let mut method = Arc::unwrap_or_clone(method);
+    if names_open {
+        settle_open_templates(
+            ancestor,
+            &open,
+            &subs,
+            &mut method.extras_mut().type_assertions,
+        );
+    }
+    if !subs.is_empty() {
+        crate::inheritance::apply_substitution_to_method(&mut method, &subs);
+    }
+    (Arc::new(method), declaring)
+}
+
+/// The templates of `ancestor` that `subs`, what a class's `@extends` or
+/// `@implements` binds them to, says nothing of.
+fn open_templates<'a>(
+    ancestor: &'a ClassInfo,
+    subs: &'a HashMap<String, PhpType>,
+) -> impl Iterator<Item = Atom> + 'a {
+    ancestor
+        .template_params
+        .iter()
+        .filter(|param| !subs.contains_key(param.as_str()))
+        .copied()
+}
+
+fn names_any_template(assertions: &[TypeAssertion], templates: &[Atom]) -> bool {
+    !templates.is_empty()
+        && assertions
+            .iter()
+            .any(|assertion| assertion.asserted_type.references_any_name(templates))
+}
+
+/// Read the tags of `ancestor` that name one of its `open` templates for a
+/// class that never says what the template is (`class Orders extends
+/// Collection`, with no `@extends`).
+///
+/// Such a tag promises the template's default or bound and no more.  A value
+/// that fails the check may still be one, so the tag holds in its own branch
+/// only, as the `=` form does.  A tag left with `mixed`, or one that rules
+/// the template out, promises nothing and is dropped.
+fn settle_open_templates(
+    ancestor: &ClassInfo,
+    open: &[Atom],
+    subs: &HashMap<String, PhpType>,
+    assertions: &mut Vec<TypeAssertion>,
+) {
+    let mut settled = subs.clone();
+    crate::inheritance::fill_template_bounds(ancestor, &mut settled);
+    assertions.retain_mut(|assertion| {
+        if !assertion.asserted_type.references_any_name(open) {
+            return true;
+        }
+        let promised = assertion.asserted_type.substitute(&settled);
+        if assertion.negated || promised.contains_mixed() {
+            return false;
+        }
+        assertion.asserted_type = promised;
+        assertion.is_equality = true;
+        true
+    });
 }
 
 /// [`find_assertion_method_in_chain`] generalised over what makes a
@@ -647,6 +713,12 @@ pub(in crate::type_engine) fn find_property_assertions_in_chain(
         if !ancestor.template_params.is_empty() {
             let subs =
                 crate::inheritance::build_substitution_map(class, &ancestor, &Default::default());
+            let open: Vec<Atom> = open_templates(&ancestor, &subs).collect();
+            if names_any_template(&found, &open) {
+                let mut tags = found.into_vec();
+                settle_open_templates(&ancestor, &open, &subs, &mut tags);
+                found = tags.into_boxed_slice();
+            }
             if !subs.is_empty() {
                 for assertion in found.iter_mut() {
                     assertion.asserted_type = assertion.asserted_type.substitute(&subs);

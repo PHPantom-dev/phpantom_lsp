@@ -438,6 +438,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Generics and templates
 
+- **Templates a subclass leaves unbound.** After `if ($orders->isEmpty()) { return; }` on a `class Orders extends Collection` with no `@extends`, `$orders->first()` is no longer read as a class named `TValue`, and neither are the keys and values of a bare `Generator` read as `TKey` and `TYield`. Contributed by @saeedhosseiinii.
 - **Generic objects used without a variable.** `(new Box(new Post()))->get()->title` and `unbox(new Box(new Post()))->title` now hover, navigate and are checked with the types the constructor arguments give the object, as they already were once it was assigned to a variable first.
 - **The same problems on every run.** A class with a bounded template, such as `@template TModel of Model`, could be read as if `TModel` were unbounded, or the other way around, depending on which file was checked first. Problems on calls like `$this->each->makeHidden($attributes)` in an Eloquent collection could then come and go between runs.
 - **An empty array is a `list{}`.** A conditional return type asking whether an argument is `list{}` now takes its branch for `[]`, so a Mockery mock's `allows()` returns the message proxy when called without arguments.
