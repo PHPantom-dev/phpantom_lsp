@@ -652,6 +652,8 @@ impl ResolvedType {
         results: &mut Vec<ResolvedType>,
         f: impl FnOnce(&mut Vec<Arc<ClassInfo>>) -> bool,
     ) {
+        // What `if ($x)` leaves of a `mixed` is as open to being the class.
+        let is_mixed = |ty: &PhpType| ty.is_mixed() || ty.is_named("non-empty-mixed");
         let mut classes: Vec<Arc<ClassInfo>> = results
             .iter()
             .filter_map(|rt| rt.class_info.clone())
@@ -725,7 +727,7 @@ impl ResolvedType {
             results.retain(|rt| {
                 rt.class_info.is_some()
                     || !(never_an_object(&rt.type_string)
-                        || rt.type_string.is_mixed()
+                        || is_mixed(&rt.type_string)
                         || rt.type_string.is_object())
             });
         }
@@ -759,7 +761,7 @@ impl ResolvedType {
         // known class and an unresolved `mixed` component), which
         // `added_new` alone cannot detect.
         if added_new || definite {
-            results.retain(|rt| !(rt.class_info.is_none() && rt.type_string.is_mixed()));
+            results.retain(|rt| !(rt.class_info.is_none() && is_mixed(&rt.type_string)));
         }
     }
 

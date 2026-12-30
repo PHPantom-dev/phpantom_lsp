@@ -693,7 +693,13 @@ fn resolve_own_template_arg(value: &PhpType, class: &ClassInfo) -> PhpType {
             (param.to_string(), bound)
         })
         .collect();
-    value.substitute(&subs)
+    let bound = value.substitute(&subs);
+    // `TYield|null` of an unbounded template is any value at all.
+    if bound.contains_mixed() {
+        PhpType::mixed()
+    } else {
+        bound
+    }
 }
 
 /// Check whether a generic argument is an unbounded template parameter

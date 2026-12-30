@@ -64,6 +64,34 @@ No outstanding items.
 
 No outstanding items.
 
+## Generics
+
+### B1254. An inherited method's own template is replaced by the class's template of the same name
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @template T of int */
+class Base {
+    /**
+     * @template T of Order
+     * @param class-string<T> $class
+     * @return T
+     */
+    public function make(string $class) {}
+}
+/** @extends Base<int> */
+class Child extends Base {}
+
+$child->make(Order::class); // reported: expects class-string<int>, and typed `mixed`
+```
+
+Calls on `Base` and `Base<int>` read the method's `T`. On a subclass, with or
+without `@extends`, `apply_substitution_to_method` in
+`src/inheritance/generics.rs` substitutes every name in the map, including the
+ones the method declares itself. A method's own templates have to be left out
+of the substitution, for the signature and for its assertions alike.
+
 ## Array types
 
 No outstanding items.

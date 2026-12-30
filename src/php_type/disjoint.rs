@@ -85,9 +85,17 @@ fn disjoint(x: &PhpType, y: &PhpType, arrays: Arrays) -> bool {
                 !x.is_subtype_of(y)
                     && !y.is_subtype_of(x)
                     && !(x.is_object_like() && y.is_object_like())
+                    && !holds_truthy_value_of(x, y)
+                    && !holds_truthy_value_of(y, x)
             }
         },
     }
+}
+
+/// Whether `mixed` is a `non-empty-mixed`, which holds every truthy value,
+/// and `other` has one. A `string` is neither inside it nor around it.
+fn holds_truthy_value_of(mixed: &PhpType, other: &PhpType) -> bool {
+    mixed.is_named_ci("non-empty-mixed") && other.truthy_type().is_some()
 }
 
 /// Whether two shapes both require an entry under a key they spell the
