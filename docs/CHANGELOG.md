@@ -608,6 +608,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Built-in functions and constants
 
+- **`array_filter()` with `is_int(...)`.** `array_filter($ids, is_int(...))` now keeps only the integers in the type of its result, as `array_filter($ids, 'is_int')` does. The same goes for the other type checks. Contributed by @saeedhosseiinii.
 - **`ReflectionClass::getStaticPropertyValue()` takes one argument.** Its `$default` is optional, so a call that leaves it out is no longer reported as missing an argument.
 - **Built-ins and operators are typed as wide as what PHP returns.** A backtick command is `string|false|null`, an integer sum that overflows is a float, `$string ** 0` may be `1.0`, and `(object)` leaves an object as it is. `settype()` on an array element, `array_flip()` of numeric strings, destructuring an `ArrayAccess` object, `preg_match_all()` in set order, keys with side effects such as `$a[array_shift($q)]++`, and a by-reference argument with no `@param-out` now give what PHP does.
 - **Members of an object held by a global constant.** With `const DEFAULTS = new Settings();` or `const LEVEL = Level::Low;`, `DEFAULTS->timeout` and `LEVEL->name` now complete, hover, navigate and are checked, also through `define()`, an alias of the constant or a variable assigned from it.

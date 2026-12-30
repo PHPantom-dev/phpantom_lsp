@@ -38,11 +38,10 @@ pub(in crate::type_engine) fn narrow_callback_param(
     // `array_filter($a, 'is_string', ARRAY_FILTER_USE_KEY)` asserts
     // exactly what the guard it names does, about the single argument it
     // is handed — so it describes the leading parameter and no other.
-    if let Expression::Literal(Literal::String(name)) = callback {
+    if let Some(name) = named_function(callback) {
         if param_index != 0 {
             return None;
         }
-        let name = name.value.and_then(literal_bytes_to_str)?;
         let (accepted, may_reject) = split_type_by_guard_name(name, subject, class_loader)?;
         if !passes {
             // Only whether anything fails is asked for this way.
@@ -70,7 +69,8 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
     if !(trimmed.starts_with("fn")
         || trimmed.starts_with("function")
         || trimmed.starts_with("static")
-        || trimmed.starts_with(['\'', '"']))
+        || trimmed.starts_with(['\'', '"'])
+        || trimmed.ends_with("(...)"))
     {
         return None;
     }
@@ -82,6 +82,22 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
         _ => None,
     })?;
     narrow_callback_param(expr, param_index, subject, passes, class_loader, names)
+}
+
+/// The function a callback names: `'is_string'` or `is_string(...)`.
+fn named_function<'a>(callback: &'a Expression<'_>) -> Option<&'a str> {
+    match callback {
+        Expression::Literal(Literal::String(name)) => name.value.and_then(literal_bytes_to_str),
+        Expression::PartialApplication(partial @ PartialApplication::Function(call))
+            if partial.is_first_class_callable() =>
+        {
+            match call.function {
+                Expression::Identifier(name) => Some(bytes_to_str(name.value())),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The name of the callback's `param_index`th parameter and the
@@ -312,10 +328,14 @@ mod tests {
     fn a_named_guard_narrows_the_argument_it_is_handed() {
         assert_eq!(narrow("'is_string'", 0).as_deref(), Some("string"));
         assert_eq!(narrow("'is_int'", 0).as_deref(), Some("int"));
+        assert_eq!(narrow("is_int(...)", 0).as_deref(), Some("int"));
+        assert_eq!(narrow("\\is_string(...)", 0).as_deref(), Some("string"));
         // A one-argument guard only ever sees the value in
         // `ARRAY_FILTER_USE_BOTH` mode, so it says nothing about the key.
         assert_eq!(narrow("'is_string'", 1), None);
         assert_eq!(narrow("'trim'", 0), None);
+        assert_eq!(narrow("is_string(...)", 1), None);
+        assert_eq!(narrow("trim(...)", 0), None);
     }
 
     #[test]
@@ -323,5 +343,6 @@ mod tests {
         assert_eq!(narrow("$callback", 0), None);
         assert_eq!(narrow("[$this, 'accept']", 0), None);
         assert_eq!(narrow("self::accept(...)", 0), None);
+        assert_eq!(narrow("$callback(...)", 0), None);
     }
 }
