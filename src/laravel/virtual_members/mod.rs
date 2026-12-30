@@ -167,7 +167,9 @@ mod view_names;
 pub(crate) mod where_property;
 
 pub(crate) use accessors::has_attribute_setter;
-pub(crate) use aliases::{LaravelAliasSlot, new_alias_slot};
+pub(crate) use aliases::{
+    LaravelAliasSlot, container_string_class, is_container_make_method, new_alias_slot,
+};
 pub(crate) use assets::{AssetWorld, resolve_asset_definitions};
 pub(crate) use auth::{
     AUTH_FACADE_FQN, GUARD_FQN, REQUEST_FQN, patch_auth_user_class, resolve_auth_user_type,

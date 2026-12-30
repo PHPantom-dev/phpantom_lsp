@@ -41,7 +41,11 @@ pub(crate) fn laravel_helper_call(
         let arg_texts = extract_arg_texts_from_ast(argument_list, ctx.file.content);
         if let Some(first_arg) = arg_texts.first()
             && let Some(alias) = crate::util::unescape_php_string_literal(first_arg.trim())
-            && let Some(cls) = (ctx.file.class_loader)(Fqn::new(&alias))
+            && let Some(cls) = crate::laravel::virtual_members::container_string_class(
+                &alias,
+                ctx.file.backend,
+                ctx.file.class_loader,
+            )
         {
             return Some(ResolvedType::from_classes(vec![cls]));
         }
@@ -339,6 +343,27 @@ pub(crate) fn try_resolve_request_accessor_type(
         Some(class) => ResolvedType::from_both_arc(ty, Arc::clone(class)),
         None => ResolvedType::from_type_string(ty),
     }])
+}
+
+/// The class `$app->make('cache')`, `App::make('cache')` or
+/// `$container->get('cache')` returns for a key the container has a binding
+/// for.
+pub(crate) fn try_resolve_container_make_type(
+    owner: &ClassInfo,
+    method_name: &str,
+    argument_list: &ArgumentList<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    if !crate::laravel::virtual_members::is_container_make_method(method_name) {
+        return None;
+    }
+    let argument = argument_list.arguments.first()?.value();
+    let (key, _, _) = crate::parser::resolved_string_literal(argument, ctx.file.content)?;
+    let class =
+        ctx.file
+            .backend?
+            .container_make_class(owner, method_name, key, ctx.file.class_loader)?;
+    Some(ResolvedType::from_classes(vec![class]))
 }
 
 /// Narrow `$this->argument('user')` / `$this->option('queue')` on an Artisan

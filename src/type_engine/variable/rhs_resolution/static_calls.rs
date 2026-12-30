@@ -19,7 +19,9 @@ use crate::type_engine::variable::raw_type_inference::extract_arg_texts_from_ast
 use super::method_calls::{resolve_named_member_call, selected_member_names};
 use super::owner_method_call::resolve_owner_method_call;
 use super::{resolve_rhs_expression, resolve_var_types};
-use crate::laravel::{try_resolve_config_method_type, try_resolve_trans_method_type};
+use crate::laravel::{
+    try_resolve_config_method_type, try_resolve_container_make_type, try_resolve_trans_method_type,
+};
 
 /// The parts of a static method call its resolution reads: what names the
 /// class, the method, and the arguments when there are any.  A first-class
@@ -312,6 +314,11 @@ fn static_call_on_class(
         }
         if let Some(result) =
             try_resolve_trans_method_type(&owner.fqn(), method_name, argument_list, ctx)
+        {
+            return result;
+        }
+        if let Some(result) =
+            try_resolve_container_make_type(owner, method_name, argument_list, ctx)
         {
             return result;
         }

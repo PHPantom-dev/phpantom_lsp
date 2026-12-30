@@ -35,7 +35,11 @@ pub(crate) fn laravel_helper_call_class(
     if matches!(normalized_func, "app" | "resolve")
         && let Some(binding) = Backend::extract_first_arg_text(text_args)
         && let Some(name) = crate::util::unescape_php_string_literal(binding.trim())
-        && let Some(cls) = (ctx.file.class_loader)(Fqn::new(&name))
+        && let Some(cls) = crate::laravel::virtual_members::container_string_class(
+            &name,
+            ctx.file.backend,
+            ctx.file.class_loader,
+        )
     {
         return Some(cls);
     }

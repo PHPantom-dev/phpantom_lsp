@@ -112,6 +112,18 @@ impl Backend {
             }
         }
 
+        // `$app->make('cache')`: what Laravel's container has bound to the key.
+        if let Some(class) = container_make_class(
+            lhs_resolved
+                .iter()
+                .filter_map(|resolved| resolved.class_info.as_deref()),
+            method_name,
+            text_args,
+            ctx,
+        ) {
+            return vec![class];
+        }
+
         // `$block->getData('view_model')` in a Magento template.
         if let Some(ty) =
             crate::magento::block_data_type(base, method_name, text_args, &lhs_resolved, ctx)
@@ -656,6 +668,16 @@ impl Backend {
             // every alternative.
             crate::type_engine::resolver::resolve_static_owner_classes(class, ctx)
         };
+        // `App::make('cache')`: what Laravel's container has bound to the key.
+        if let Some(class) = container_make_class(
+            all_owners.iter().map(AsRef::as_ref),
+            method_name,
+            text_args,
+            ctx,
+        ) {
+            return vec![class];
+        }
+
         // When there are multiple possible classes, resolve the method
         // return type through each and union the results.
         let class_expr = SubjectExpr::parse(class);
@@ -1712,6 +1734,25 @@ pub(crate) fn method_run_by_call<'n>(
         .map_or(CalledMethod::Named(method_name), |answer| {
             CalledMethod::answered_by(answer, method_name)
         })
+}
+
+/// The class a call with a literal first argument gets from Laravel's
+/// container, for the first of `owners` that is one.
+fn container_make_class<'o>(
+    mut owners: impl Iterator<Item = &'o ClassInfo>,
+    method_name: &str,
+    text_args: &str,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Arc<ClassInfo>> {
+    let backend = ctx.file.backend?;
+    if !text_args.trim_start().starts_with(['\'', '"']) {
+        return None;
+    }
+    let args = split_top_level_commas(text_args);
+    let key = crate::text_scan::unquote_php_string(args.first()?.trim())?;
+    owners.find_map(|owner| {
+        backend.container_make_class(owner, method_name, key, ctx.file.class_loader)
+    })
 }
 
 /// The class declaring the private method a `Class::method()` call written in

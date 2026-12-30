@@ -77,7 +77,8 @@ pub(crate) use return_types::{
 #[cfg(feature = "laravel")]
 pub(crate) use rhs_calls::{
     laravel_helper_call, try_resolve_command_accessor_type, try_resolve_config_method_type,
-    try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
+    try_resolve_container_make_type, try_resolve_request_accessor_type,
+    try_resolve_trans_method_type, try_resolve_validated_shape,
 };
 #[cfg(feature = "laravel")]
 pub(crate) use stub_patches::patch as patch_stub_class;

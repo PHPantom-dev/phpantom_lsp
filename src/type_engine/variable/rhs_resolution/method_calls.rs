@@ -21,7 +21,8 @@ use super::scope_reads::{narrowed_subject_from_scope, no_this_outside_walk};
 use super::{resolve_rhs_expression, resolve_var_types};
 use crate::laravel::{
     try_resolve_command_accessor_type, try_resolve_config_method_type,
-    try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
+    try_resolve_container_make_type, try_resolve_request_accessor_type,
+    try_resolve_trans_method_type, try_resolve_validated_shape,
 };
 use crate::symfony::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
 use crate::type_engine::call_resolution::returns_late_static_bound;
@@ -391,6 +392,11 @@ pub(super) fn resolve_named_member_call<'b>(
             }
             if let Some(result) =
                 try_resolve_container_lookup_type(owner, method_name, argument_list, ctx)
+            {
+                return result;
+            }
+            if let Some(result) =
+                try_resolve_container_make_type(owner, method_name, argument_list, ctx)
             {
                 return result;
             }

@@ -375,6 +375,15 @@ pub(crate) fn try_resolve_command_accessor_type(
     None
 }
 
+pub(crate) fn try_resolve_container_make_type(
+    _owner: &ClassInfo,
+    _method_name: &str,
+    _argument_list: &ArgumentList<'_>,
+    _ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    None
+}
+
 pub(crate) fn try_resolve_config_method_type(
     _owner_fqn: &str,
     _method_name: &str,
@@ -897,6 +906,16 @@ impl Backend {
     }
 
     pub(crate) fn container_alias_concrete_fqn(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    pub(crate) fn container_make_class(
+        &self,
+        _owner: &ClassInfo,
+        _method_name: &str,
+        _key: &str,
+        _class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<Arc<ClassInfo>> {
         None
     }
 

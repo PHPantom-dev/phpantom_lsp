@@ -748,3 +748,34 @@ class BakeryServiceProvider
         "'demo.bakery' must not resolve to the unrelated App\\Demo class, got: {text}"
     );
 }
+
+/// The container looks a string up among its keys before it reads it as a
+/// class name, so a key spelled like a global class (`redis` beside the
+/// `Redis` extension class) is still the class it is bound to.
+#[tokio::test]
+async fn a_key_spelled_like_a_global_class_resolves_to_its_binding() {
+    for call in [
+        "app('clock')->now()",
+        "app()->make('clock')->now()",
+        "app()->makeWith('clock', [])->now()",
+        "\\App::make('clock')->now()",
+    ] {
+        let consumer = format!(
+            "<?php\nnamespace {{\n    class Clock {{}}\n    class App extends \\Illuminate\\Support\\Facades\\App {{}}\n}}\n\
+             namespace App {{\n    class Consumer\n    {{\n        public function run(): void\n        {{\n            \
+             $x = {call};\n            $x;\n        }}\n    }}\n}}\n"
+        );
+        let text = hover_over_x_with_extra_files(
+            &[(
+                "vendor/illuminate/Support/Facades/App.php",
+                "<?php\nnamespace Illuminate\\Support\\Facades;\nclass App {}\n",
+            )],
+            &consumer,
+        )
+        .await;
+        assert!(
+            text.contains("string"),
+            "expected {call} to reach App\\Support\\Clock::now(), got: {text}"
+        );
+    }
+}
