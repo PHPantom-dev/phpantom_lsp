@@ -1606,3 +1606,83 @@ wantsInt(reject([...headers()], fn($value, $key) => true));
         ["Argument 1 ($i) expects int, got array<string, string>"]
     );
 }
+
+/// A key the spread array may lack keeps its own type: the result holds what
+/// was there before or what the spread sets, never another key's value.
+#[test]
+fn spread_of_optional_string_keys_keeps_each_key_with_its_type() {
+    let content = r#"<?php
+/**
+ * @param array{scheme: string, query: array<string>} $base
+ * @param array{scheme?: string, query?: array<string>} $parts
+ * @param array{a?: int, b?: string, c?: bool, d?: float, e?: null, f?: object} $many
+ * @param array{a?: string} $maybe
+ * @param array<string, int> $map
+ * @param array{a?: string, ...<string, int>} $unsealed
+ * @param array{a: int}|array{b: string} $either
+ * @param array{0?: int, name?: string} $mixed
+ * @param list<int> $list
+ * @param 'a'|'b' $key
+ */
+function probe(array $base, array $parts, array $many, array $maybe, array $map, array $unsealed, array $either, array $mixed, array $list, string $key): void {
+    $overridden = [...$base, ...$parts];
+    $wide = [...$many];
+    $added = ['z' => 1, ...$maybe];
+    $eitherValue = ['a' => 1, ...$maybe];
+    $afterMap = [...$map, ...$maybe];
+    $copied = [...$unsealed];
+    $overUnsealed = ['a' => true, ...$unsealed];
+    $written = [...$maybe, 'a' => 1];
+    $union = [...$either];
+    $shifted = [...$mixed, true];
+    $oneOf = ['a' => true, ...$list, $key => 's'];
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$overridden", "array{scheme: string, query: array<string>}"),
+            (
+                "$wide",
+                "array{a?: int, b?: string, c?: bool, d?: float, e?: null, f?: object}",
+            ),
+            ("$added", "array{z: 1, a?: string}"),
+            ("$eitherValue", "array{a: 1|string}"),
+            ("$afterMap", "array{a?: string|int, ...<string, int>}"),
+            ("$copied", "array{a?: string, ...<string, int>}"),
+            ("$overUnsealed", "array{a: true|string, ...<string, int>}"),
+            ("$written", "array{a: 1}"),
+            ("$union", "array{a?: int, b?: string}"),
+            ("$shifted", "array{name?: string, 0: true|int, 1?: true}"),
+            ("$oneOf", "array{a: true|'s', b?: 's', ...<int, int>}"),
+        ],
+    );
+}
+
+#[test]
+fn spread_of_optional_string_keys_is_checked_per_key() {
+    let content = r#"<?php
+/**
+ * @param array{scheme: string, query: array<string>} $base
+ * @param array{scheme?: string, query?: array<string>} $parts
+ */
+function probe(array $base, array $parts): void {
+    $merged = [...$base, ...$parts];
+    strtolower($merged['scheme']);
+    strtolower($merged['query']);
+}
+"#;
+    let diagnostics = collect_diagnostics_with(
+        &create_test_backend_with_full_stubs(),
+        content,
+        Backend::collect_argument_type_diagnostics,
+    );
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .collect();
+    assert_eq!(
+        messages,
+        ["Argument 1 ($string) expects string, got array<string>"]
+    );
+}
