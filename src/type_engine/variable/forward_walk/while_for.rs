@@ -37,8 +37,9 @@ pub(crate) fn process_while<'b>(
         scope,
     );
 
-    let loop_ctxs = LoopBodyCtxs::new(
+    let loop_ctxs = LoopBodyCtxs::with_head(
         ctx,
+        while_stmt.left_parenthesis.start.offset,
         match &while_stmt.body {
             WhileBody::Statement(inner) => inner.span(),
             WhileBody::ColonDelimited(body) => body.span(),
@@ -64,6 +65,7 @@ pub(crate) fn process_while<'b>(
             if point != LoopSeedPoint::Entry {
                 return;
             }
+            ctx.evaluating_again();
             let entry = process_condition(while_stmt.condition, next_scope, ctx);
             *next_scope = entry.truthy(ctx).clone();
         },
@@ -177,8 +179,10 @@ pub(crate) fn process_for<'b>(
         scope,
     );
 
-    let loop_ctxs = LoopBodyCtxs::new(
+    let loop_ctxs = LoopBodyCtxs::with_head(
         ctx,
+        // The initialisers run once, before anything the body writes.
+        for_stmt.initializations_semicolon.end.offset,
         match &for_stmt.body {
             ForBody::Statement(inner) => inner.span(),
             ForBody::ColonDelimited(body) => body.span(),
@@ -198,9 +202,11 @@ pub(crate) fn process_for<'b>(
             // already holds the types they bound.  Re-running them would
             // overwrite a loop-carried type with the first iteration's.
             LoopSeedPoint::AfterBody => {
+                ctx.evaluating_again();
                 process_for_updates(for_stmt, next_scope, ctx);
             }
             LoopSeedPoint::Entry => {
+                ctx.evaluating_again();
                 let entry = process_for_conditions(for_stmt, next_scope, ctx);
                 if let Some(entry) = entry {
                     *next_scope = entry.truthy(ctx).clone();
@@ -233,6 +239,7 @@ pub(crate) fn process_for<'b>(
     // A loop that ran its body at least once exited from the condition
     // check that follows the update clause, so the reassignments the update
     // clause makes are part of the post-loop state.
+    ctx.evaluating_again();
     for increment in for_stmt.increments.iter() {
         process_assignment_expr(increment, scope, ctx);
     }
@@ -388,6 +395,7 @@ pub(crate) fn process_do_while<'b>(
     // where it failed: `do { $a = getA(); } while ($a !== null);` leaves
     // `$a` null.
     forget_condition_calls(dw.condition, scope);
+    ctx.evaluating_again();
     let exit = process_condition(dw.condition, scope, ctx);
     *scope = exit.falsey(ctx).clone();
 

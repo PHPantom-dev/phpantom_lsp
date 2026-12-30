@@ -297,6 +297,13 @@ impl CursorScope {
         }
     }
 
+    /// Let the evaluation that follows replace the scope kept for the
+    /// value at the cursor: a loop evaluates its head again after each walk
+    /// of its body, and the last evaluation has the settled types.
+    pub(crate) fn evaluating_again(&self) {
+        self.value_reached.set(false);
+    }
+
     /// Record `scope` as the one at the cursor.
     ///
     /// Kept out of line: the expression walk calls this at every level of
@@ -316,6 +323,14 @@ impl CursorScope {
 }
 
 impl<'a> ForwardWalkCtx<'a> {
+    /// Note that code the walk may have evaluated before is evaluated
+    /// again; see [`CursorScope::evaluating_again`].
+    pub(crate) fn evaluating_again(&self) {
+        if let Some(cursor_scope) = self.cursor_scope {
+            cursor_scope.evaluating_again();
+        }
+    }
+
     /// The scope code at `scope` runs in: what a callee binds the closure
     /// being walked to (see [`ScopeState::bound_scope`]), else the walked
     /// class.

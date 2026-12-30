@@ -20901,3 +20901,128 @@ fn static_callback_parameter_reads_nothing_through_a_missing_this() {
         assert!(!text.contains("Ext"), "{body}: {text}");
     }
 }
+
+/// Every iteration evaluates a loop's head again, so it reads what the body
+/// wrote on the iterations before.
+#[test]
+fn hover_in_a_loop_head_sees_what_the_body_writes() {
+    let backend = create_test_backend();
+    // The marker `^` sits right before the hovered variable.
+    for (body, expected) in [
+        (
+            "$n = null; while (check(^$n)) { $n = new Node(); }",
+            "Node|null",
+        ),
+        (
+            "$n = null; while (check(^$n)): $n = new Node(); endwhile;",
+            "Node|null",
+        ),
+        (
+            "$n = null; while (check(fn() => ^$n)) { $n = new Node(); }",
+            "Node|null",
+        ),
+        (
+            "$n = null; while ($n === null || check(^$n)) { $n = new Node(); }",
+            "Node",
+        ),
+        (
+            "$n = null; for (; check(^$n); ) { $n = new Node(); }",
+            "Node|null",
+        ),
+        (
+            "$n = null; for (; ; check(^$n)) { $n = new Node(); }",
+            "Node",
+        ),
+        (
+            "$n = null; for (; ; check(fn() => ^$n)) { $n = new Node(); }",
+            "Node",
+        ),
+        (
+            "$n = null; for (; ; check(^$n)) { if (check()) { $n = new Node(); continue; } $n = 'a'; }",
+            "Node|'a'",
+        ),
+        (
+            "$n = $m = null; while (check(^$n)) { $n = $m; $m = new Node(); }",
+            "Node|null",
+        ),
+        (
+            "$n = null; while (check()) { while (check(^$n)) { $n = new Node(); } }",
+            "Node|null",
+        ),
+        (
+            "$n = null; while (check()) { while (check(^$n)) {} $n = new Node(); }",
+            "Node|null",
+        ),
+        (
+            "$n = null; do { $n = new Node(); } while (check(^$n));",
+            "Node",
+        ),
+        // The initialisers run once, before the body.
+        (
+            "$n = null; for (check(^$n); ; ) { $n = new Node(); }",
+            "null",
+        ),
+        // What the body holds only until it ends is not what the head reads.
+        (
+            "$n = null; while (check(^$n)) { $n = new Node(); $n = 'a'; }",
+            "'a'|null",
+        ),
+    ] {
+        for (open, close) in [("function run(): void {", "}"), ("", "")] {
+            let marked = format!(
+                "<?php\nclass Node {{}}\n\
+                 function check(mixed ...$a): bool {{ return true; }}\n\
+                 {open}\n{body}\n{close}\n"
+            );
+            let at = offset_position(&marked, marked.find('^').unwrap());
+            let content = marked.replace('^', "");
+            let hover = hover_at(
+                &backend,
+                "file:///head.php",
+                &content,
+                at.line,
+                at.character + 1,
+            )
+            .unwrap_or_else(|| panic!("no hover: {open} {body}"));
+            let text = hover_text(&hover);
+            let shown = text
+                .split_once("$n = ")
+                .and_then(|(_, rest)| rest.lines().next())
+                .unwrap_or_else(|| panic!("no type: {open} {body}: {text}"));
+            let sorted = |types: &str| {
+                let mut types: Vec<String> = types.split('|').map(str::to_string).collect();
+                types.sort();
+                types
+            };
+            assert_eq!(sorted(shown), sorted(expected), "{open} {body}: {text}");
+        }
+    }
+}
+
+/// The value of a whole expression in a loop's head is read off the last
+/// time the loop evaluates it, not the first.
+#[test]
+fn expression_in_a_loop_head_sees_what_the_body_writes() {
+    let backend = create_test_backend();
+    let uri = "file:///head.php";
+    for (body, expected) in [
+        ("while (check([$n])) { $n = 'a'; }", "array{null|'a'}"),
+        ("for (; check([$n]); ) { $n = 'a'; }", "array{null|'a'}"),
+        ("for (; ; check([$n])) { $n = 'a'; }", "array{'a'}"),
+        (
+            "do { $m = $n; $n = 'a'; } while (check([$m]));",
+            "array{null|'a'}",
+        ),
+    ] {
+        let content = format!(
+            "<?php\nfunction check(mixed ...$a): bool {{ return true; }}\n$n = null;\n{body}\n"
+        );
+        backend.update_ast(uri, &content);
+        let at = content.find("[$").unwrap() as u32;
+        assert_eq!(
+            backend.expression_type_at(uri, &content, at).as_deref(),
+            Some(expected),
+            "{body}"
+        );
+    }
+}

@@ -475,7 +475,7 @@ pub(crate) struct LoopWalk<'a> {
     pub(crate) fold_exit_edges: bool,
     /// Where the walks that start the next iteration come from.
     pub(crate) back_edges: BackEdges<'a>,
-    /// The real walk context, cursor and all.
+    /// The context of the last walk, whose types and snapshots are final.
     pub(crate) ctx: &'a ForwardWalkCtx<'a>,
     /// The context the discovery walks use: a settling walk, which may
     /// ignore the cursor.
@@ -491,10 +491,16 @@ pub(crate) struct LoopWalk<'a> {
 /// assignments written below the cursor are still discovered; the final
 /// walk uses the real cursor so it stops there as usual.  A diagnostic pass
 /// keeps its cursor for both.
+///
+/// When the cursor is in the part of the head every iteration evaluates
+/// again ([`LoopBodyCtxs::with_head`]), no walk of the body has it to stop
+/// at, and each of them covers the whole body: the head reads what the
+/// iterations before it wrote.
 pub(crate) struct LoopBodyCtxs<'a> {
     /// Whether the cursor is inside the body.
     pub(crate) cursor_in_body: bool,
-    /// The real walk context, cursor and all, marked as inside a loop.
+    /// The real walk context, marked as inside a loop.  It has the real
+    /// cursor unless that is in the loop's head.
     pub(crate) body_ctx: ForwardWalkCtx<'a>,
     discovery_ctx: ForwardWalkCtx<'a>,
 }
@@ -513,6 +519,20 @@ impl<'a> LoopBodyCtxs<'a> {
             cursor_in_body,
             body_ctx,
             discovery_ctx,
+        }
+    }
+
+    /// [`Self::new`] for a loop that evaluates what is written from
+    /// `head_start` up to its body again on every iteration.
+    pub(crate) fn with_head(
+        ctx: &ForwardWalkCtx<'a>,
+        head_start: u32,
+        body: mago_span::Span,
+    ) -> Self {
+        if (head_start..body.start.offset).contains(&ctx.cursor_offset) {
+            Self::new(&ctx.with_cursor_offset(u32::MAX), body)
+        } else {
+            Self::new(ctx, body)
         }
     }
 

@@ -15428,3 +15428,30 @@ async fn test_completion_class_string_param_offers_members_only_after_double_col
         "`::` should offer the named class's static members, got: {colons:?}"
     );
 }
+
+/// The head of a loop runs again after its body, so it completes the members
+/// of what the body assigned, including while the access is half written.
+#[tokio::test]
+async fn test_completion_in_loop_head_sees_what_the_body_writes() {
+    for (index, line) in [
+        "$n = null; while (check($n->)) { $n = new Node(); }",
+        "$n = null; for (; check($n->); ) { $n = new Node(); }",
+        "$n = null; for (; ; check($n->)) { $n = new Node(); }",
+        "$n = null; for (; ; $n->) { $n = new Node(); }",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let backend = create_test_backend();
+        let uri = Uri::parse(&format!("file:///loop_head{index}.php")).unwrap();
+        let text = format!(
+            "<?php\nclass Node {{ public function ident(): int {{ return 1; }} }}\nfunction run(): void {{\n{line}\n}}\n"
+        );
+        let column = line.find("->").unwrap() as u32 + 2;
+        let labels = crate::common::complete_labels_at(&backend, &uri, &text, 3, column).await;
+        assert!(
+            labels.iter().any(|label| label.starts_with("ident")),
+            "{line}: {labels:?}"
+        );
+    }
+}

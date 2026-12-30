@@ -2741,6 +2741,9 @@ async fn test_goto_definition_in_closure_nested_in_any_expression() {
         "/** @var Node $n */ Holder::key(fn() => $n->id());",
         "/** @var Node $n */ return Holder::key(fn() => $n->id());",
         "/** @var Node $n */ if (Holder::key(fn() => $n->id())) {}",
+        "$n = null; while (Holder::key(fn() => $n->id())) { $n = new Node(); }",
+        "$n = null; for (; ; Holder::key(fn() => $n->id())) { $n = new Node(); }",
+        "$n = null; while (Holder::key($n->id())) { $n = new Node(); }",
     ];
     for (index, body) in bodies.iter().enumerate() {
         let backend = create_test_backend();

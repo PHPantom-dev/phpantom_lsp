@@ -77,21 +77,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1250. Hover in a loop head ignores what the loop body writes
-
-**Impact: Low · Complexity: Medium**
-
-With the cursor in the head of a `while` or `for`, a variable the body assigns
-is read as it was before the loop, inside a closure or not:
-
-```php
-$node = null;
-while (check($node)) { $node = new Node(); }   // hover: null, should be Node|null
-for (; ; check($node)) { $node = new Node(); } // hover: null, should be Node
-```
-
-Diagnostics are right. The head comes before the body, and `walk_body_forward`
-stops at the first statement past the cursor, so the walks of the body that
-`LoopBodyCtxs` (`forward_walk/loops.rs`) sets up do nothing. They have to cover
-the whole body when the cursor is in the head, as the discovery walks do when it
-is inside the body.
+No outstanding items.
