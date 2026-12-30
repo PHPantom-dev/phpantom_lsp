@@ -498,6 +498,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Conditional return types on templates take the branch the call takes.** A condition on a template is decided by what the call or the receiver bound it to, and each branch keeps only the part of the argument that reaches it, so `($val is array ? T : null)` handed `mixed` returns `array|null`. A template inside an array-shape parameter, such as `array{wrapperClass?: class-string<T>}`, binds from the class the argument names rather than from the whole array.
 - **`$this` passed to a generic function or constructor keeps its checked type.** After `if ($this instanceof Child)`, a function returning the `T` it is given now returns `Child` for `pick($this)`, not the enclosing class. A variable holding `$this` also binds the type arguments its class passes to a generic parent, as `$this` itself does.
 - **Generic calls read arguments through longer property chains.** With `@param T $a` and `@param T $b`, `larger(0, $state->view->selected)` no longer reports that the second argument expects `0`, and neither do arguments such as `$state->view()->selected`, `$state?->view->selected` or `$n++`.
+- **An array literal binds key and value templates from all its elements.** Passing `[...$headers]` or `['a' => 1, 5 => 2]` to a parameter typed `array<TKey, TValue>` no longer reports a mismatch, and a spread keeps its string keys and value type in the result. Reported by @giuscris.
 
 #### Closures and callables
 

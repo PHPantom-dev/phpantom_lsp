@@ -22,11 +22,13 @@ use crate::type_engine::variable::rhs_resolution::{
     ArgWalkerTypes, TemplateBindingMode, array_element_binding, bound_binding_hint,
     candidate_binding_modes, class_string_generic_binding, class_string_inner_binding,
     classify_template_binding, extract_array_position, insert_or_union, is_array_like_wrapper,
-    resolve_arg_call_raw_type, resolve_arg_iterable_raw_type, resolve_array_literal_generic,
+    resolve_arg_call_raw_type, resolve_arg_iterable_raw_type, strip_array_literal,
 };
 use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo};
 
-use super::arg_text_types::{array_literal_element_type, array_literal_shape_type};
+use super::arg_text_types::{
+    array_literal_element_type, array_literal_key_type, array_literal_shape_type,
+};
 use super::constant_operands::type_operator_bound_literal;
 use super::return_types::{condition_narrows_branches, literal_arg_type};
 use super::template_subs::{
@@ -1033,9 +1035,7 @@ fn offers_bare_template(hint: &PhpType, tpl_name: &str) -> bool {
 
 /// Whether `arg_text` is an array literal, `[…]` or `array(…)`.
 fn is_array_literal(arg_text: &str) -> bool {
-    let text = arg_text.trim();
-    (text.starts_with('[') && text.ends_with(']'))
-        || (text.starts_with("array(") && text.ends_with(')'))
+    strip_array_literal(arg_text.trim()).is_some()
 }
 
 /// `@param T[] $items` or `@param array<T> $items`: `T` is one element.
@@ -1044,7 +1044,7 @@ fn bind_array_element(
     ctx: &ResolutionCtx<'_>,
     from_walker: impl FnOnce() -> Option<PhpType>,
 ) -> Option<PhpType> {
-    if arg_text.starts_with('[') && arg_text.ends_with(']') {
+    if is_array_literal(arg_text) {
         return array_literal_element_type(arg_text, ctx);
     }
     // The call-expression fallback covers arguments whose declared return
@@ -1150,11 +1150,11 @@ fn bind_generic_wrapper(
     let arity = wrapper_arity(param_hint, wrapper_name);
 
     if is_array_like_wrapper(wrapper_name) {
-        if arg_text.starts_with('[') && arg_text.ends_with(']') {
+        if is_array_literal(arg_text) {
             // The literal's entries are resolved directly, which still
             // answers when one of them leaves the whole literal untyped.
             return if arity >= 2 && tpl_position == 0 {
-                resolve_array_literal_generic(0, arg_text, ctx)
+                array_literal_key_type(arg_text, ctx)
             } else {
                 array_literal_element_type(arg_text, ctx)
             };

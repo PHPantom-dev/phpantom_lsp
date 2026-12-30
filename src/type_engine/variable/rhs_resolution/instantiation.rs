@@ -6,7 +6,6 @@ use std::collections::HashMap;
 
 use mago_syntax::cst::*;
 
-use crate::Backend;
 use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::{PhpType, TypeKind};
@@ -727,55 +726,6 @@ pub(crate) fn type_contains_name(ty: &PhpType, name: &str) -> bool {
         | TypeKind::KeyOf(inner)
         | TypeKind::ValueOf(inner) => type_contains_name(inner, name),
         _ => false,
-    }
-}
-
-/// Extract a generic type argument from an array literal.
-///
-/// For `@param array<TKey, TValue> $kv` with argument `["a" => 1]`:
-/// - `tpl_position == 0` → key type (`string`)
-/// - `tpl_position == 1` → value type (`int`)
-///
-/// For single-param wrappers like `list<T>`, position 0 is the element type.
-pub(crate) fn resolve_array_literal_generic(
-    tpl_position: usize,
-    arg_text: &str,
-    rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
-) -> Option<PhpType> {
-    let trimmed = arg_text.trim();
-
-    let inner = if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        trimmed[1..trimmed.len() - 1].trim()
-    } else {
-        let s = trimmed.strip_prefix("array(")?;
-        s.strip_suffix(')')?.trim()
-    };
-
-    if inner.is_empty() {
-        return Some(PhpType::open_never());
-    }
-
-    let elements = crate::text_scan::split_top_level_commas(inner);
-
-    let first = elements.first()?.trim();
-    if let Some((key_text, val_text)) = crate::text_scan::split_top_level_arrow(first) {
-        // Collect key types (position 0) or value types (position 1)
-        // from the first element (sufficient for inference).
-        match tpl_position {
-            0 => Backend::resolve_arg_text_to_type(key_text.trim(), rctx),
-            1 => Backend::resolve_arg_text_to_type(val_text.trim(), rctx),
-            _ => None,
-        }
-    } else {
-        // No keys — this is a list-style array.
-        // Position 0 in `array<T>` or `list<T>` is the element type.
-        // Position 0 in `array<TKey, TValue>` would be `int` (implicit key).
-        // Position 1 in `array<TKey, TValue>` is the element type.
-        match tpl_position {
-            0 => Some(PhpType::named(atom("int"))),
-            1 => Backend::resolve_arg_text_to_type(first, rctx),
-            _ => None,
-        }
     }
 }
 

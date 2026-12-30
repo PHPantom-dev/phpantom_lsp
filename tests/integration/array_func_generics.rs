@@ -1522,3 +1522,87 @@ function probe(Item $item, Other $holder, array $holders): void {
         ],
     );
 }
+
+/// The declarations the array literal argument tests below call.
+const KEYED_TEMPLATE_FUNCTIONS: &str = r#"<?php
+/**
+ * @template TKey of array-key
+ * @template TValue
+ * @param array<TKey, TValue> $array
+ * @param callable(TValue, TKey): bool $callback
+ * @return array<TKey, TValue>
+ */
+function reject(array $array, callable $callback): array { return $array; }
+/** @return array<string, string> */
+function headers(): array { return []; }
+function wantsInt(int $i): void {}
+"#;
+
+/// `array<TKey, TValue>` handed an array literal binds from every element,
+/// a spread giving the keys and values it copies, so the literal is accepted.
+#[test]
+fn array_literal_argument_binds_key_and_value_from_every_element() {
+    let content = format!(
+        "{KEYED_TEMPLATE_FUNCTIONS}{}",
+        r#"
+/**
+ * @param array<int, float> $floats
+ * @param list<string> $list
+ * @param ArrayIterator<string, float> $iterator
+ */
+function probe(array $floats, array $list, ArrayIterator $iterator, array $bare): void {
+    $any = fn($value, $key) => true;
+    $spread = reject([...headers()], $any);
+    $longSyntax = reject(array(...headers()), $any);
+    $spreadList = reject([...$list], $any);
+    $twoSpreads = reject([...headers(), ...$floats], $any);
+    $besideValue = reject([1, ...headers()], $any);
+    $spreadObject = reject([...$iterator], $any);
+    $spreadShape = reject([...['q' => 1, 2]], $any);
+    $spreadUnknown = reject([...$bare], $any);
+    $mixedKeys = reject(['a' => 1, 5 => 2.5], $any);
+    $numericKey = reject(['5' => 1], $any);
+}
+"#
+    );
+    assert_assigned_types(
+        &content,
+        &[
+            ("$spread", "array<string, string>"),
+            ("$longSyntax", "array<string, string>"),
+            ("$spreadList", "array<int, string>"),
+            ("$twoSpreads", "array<string|int, string|float>"),
+            ("$besideValue", "array<int|string, 1|string>"),
+            ("$spreadObject", "array<string, float>"),
+            ("$spreadShape", "array<string|int, 1|2>"),
+            ("$spreadUnknown", "array<array-key, mixed>"),
+            ("$mixedKeys", "array<string|int, 1|float>"),
+            ("$numericKey", "array<int, 1>"),
+        ],
+    );
+}
+
+#[test]
+fn array_literal_argument_with_a_spread_is_not_a_mismatch() {
+    let content = format!(
+        "{KEYED_TEMPLATE_FUNCTIONS}{}",
+        r#"
+reject([...headers()], fn($value, $key) => str_starts_with($key, 'HTTP_'));
+reject([1, 'x' => 2, ...headers()], fn($value, $key) => true);
+wantsInt(reject([...headers()], fn($value, $key) => true));
+"#
+    );
+    let diagnostics = collect_diagnostics_with(
+        &create_test_backend_with_full_stubs(),
+        &content,
+        Backend::collect_argument_type_diagnostics,
+    );
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| message_text(&d.message))
+        .collect();
+    assert_eq!(
+        messages,
+        ["Argument 1 ($i) expects int, got array<string, string>"]
+    );
+}

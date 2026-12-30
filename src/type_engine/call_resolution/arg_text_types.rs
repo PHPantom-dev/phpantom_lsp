@@ -7,6 +7,12 @@ use crate::atom::atom;
 use crate::class_lookup::{is_class_keyword, is_self_or_static};
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::ResolutionCtx;
+use crate::type_engine::variable::array_shape_writes::normalize_array_key_type_keeping_literals;
+use crate::type_engine::variable::iterable_elements::{IterableCtx, iteration_view};
+use crate::type_engine::variable::rhs_resolution::{
+    resolve_arg_iterable_raw_type, strip_array_literal,
+};
+use crate::types::ClassInfo;
 
 use super::return_types::{
     branch_expression_type, literal_arg_type, resolve_call_return_hint, resolve_cast_type,
@@ -339,45 +345,128 @@ impl Backend {
 /// does (`[1, 2]` binds `1|2`), and an empty literal has no element at all,
 /// so it binds `never`.
 ///
-/// Returns `None` when `arg_text` is not a `[...]` literal, or an element
-/// (a spread, or an expression we cannot resolve) says nothing definite.
+/// A spread adds the values of the array it unpacks.
+///
+/// Returns `None` when `arg_text` is not an array literal, or an element
+/// says nothing definite.
 pub(crate) fn array_literal_element_type(
     arg_text: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let trimmed = arg_text.trim();
-    let inner = trimmed
-        .strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))?
-        .trim();
-    if inner.is_empty() {
-        return Some(PhpType::open_never());
-    }
+    let inner = strip_array_literal(arg_text.trim())?;
     let mut members: Vec<PhpType> = Vec::new();
     for elem in crate::text_scan::split_top_level_commas(inner) {
         let elem = elem.trim();
         if elem.is_empty() {
             continue;
         }
-        if elem.starts_with("...") {
-            return None;
-        }
-        let value_text = match crate::text_scan::split_top_level_arrow(elem) {
-            Some((_, value)) => value.trim(),
-            None => elem,
-        };
-        let ty = literal_arg_type(value_text)
-            .or_else(|| Backend::resolve_arg_text_to_type(value_text, ctx))?;
-        for member in ty.union_members() {
-            if !members.contains(member) {
-                members.push(member.clone());
+        let ty = if let Some(source) = elem.strip_prefix("...") {
+            let source = spread_source_type(source, ctx)?;
+            if source.is_empty_array_shape() {
+                continue;
             }
+            source.generalized_array().iterable_element_type()?
+        } else {
+            let value_text = match crate::text_scan::split_top_level_arrow(elem) {
+                Some((_, value)) => value.trim(),
+                None => elem,
+            };
+            literal_arg_type(value_text)
+                .or_else(|| Backend::resolve_arg_text_to_type(value_text, ctx))?
+        };
+        push_members(&mut members, &ty);
+    }
+    Some(union_or_never(members))
+}
+
+/// Resolve the keys of an array literal argument to the type a template
+/// bound through them takes, the counterpart of
+/// [`array_literal_element_type`].
+///
+/// Every element adds its key: `int` for one written without, the key PHP
+/// stores for one written with, and for a spread the keys it copies. A key
+/// that is not known may be any `array-key`. Scalar literal keys are widened
+/// (`['a' => 1]` binds `string`), and an empty literal binds `never`.
+///
+/// Returns `None` when `arg_text` is not an array literal.
+pub(crate) fn array_literal_key_type(arg_text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    let inner = strip_array_literal(arg_text.trim())?;
+    let any_key = || PhpType::named(atom("array-key"));
+    let mut members: Vec<PhpType> = Vec::new();
+    for elem in crate::text_scan::split_top_level_commas(inner) {
+        let elem = elem.trim();
+        if elem.is_empty() {
+            continue;
+        }
+        let key = if let Some(source) = elem.strip_prefix("...") {
+            match spread_source_type(source, ctx) {
+                Some(source) if source.is_empty_array_shape() => continue,
+                Some(source) => spread_key_type(&source.generalized_array()),
+                None => None,
+            }
+        } else if let Some((key_text, _)) = crate::text_scan::split_top_level_arrow(elem) {
+            let key_text = key_text.trim();
+            literal_arg_type(key_text)
+                .or_else(|| Backend::resolve_arg_text_to_type(key_text, ctx))
+                .and_then(|key| normalize_array_key_type_keeping_literals(&key))
+                .map(|key| key.widen_scalar_literals())
+        } else {
+            Some(PhpType::int())
+        };
+        match key {
+            Some(key) if !key.is_array_key() => push_members(&mut members, &key),
+            _ => return Some(any_key()),
         }
     }
+    Some(union_or_never(members))
+}
+
+/// The type of the array or iterator a spread unpacks, `source` being the
+/// text after its `...`, with an object read as what its class iterates as.
+fn spread_source_type(source: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    let source = resolve_arg_iterable_raw_type(source.trim(), ctx)?;
+    let no_class = ClassInfo::default();
+    Some(
+        iteration_view(&source, &IterableCtx::from_resolution_ctx(ctx, &no_class))
+            .unwrap_or(source),
+    )
+}
+
+/// The keys spreading `source` copies: string keys stay what they are and
+/// integer ones are renumbered. `None` when they may be any key.
+fn spread_key_type(source: &PhpType) -> Option<PhpType> {
+    if source.has_open_key_domain() {
+        return None;
+    }
+    let keys = source.iterable_key_type()?;
+    let mut copied: Vec<PhpType> = Vec::new();
+    for key in keys.union_members() {
+        if key.is_int_subtype() {
+            push_members(&mut copied, &PhpType::int());
+        } else if key.is_string_subtype() {
+            push_members(&mut copied, &key.widen_scalar_literals());
+        } else {
+            return None;
+        }
+    }
+    Some(union_or_never(copied))
+}
+
+/// Add each alternative of `ty` that `members` does not hold yet.
+fn push_members(members: &mut Vec<PhpType>, ty: &PhpType) {
+    for member in ty.union_members() {
+        if !members.contains(member) {
+            members.push(member.clone());
+        }
+    }
+}
+
+/// The union of `members`, or `never` when no element added any.
+fn union_or_never(mut members: Vec<PhpType>) -> PhpType {
     match members.len() {
-        0 => None,
-        1 => members.pop(),
-        _ => Some(PhpType::union(members)),
+        0 => PhpType::open_never(),
+        1 => members.swap_remove(0),
+        _ => PhpType::union(members),
     }
 }
 

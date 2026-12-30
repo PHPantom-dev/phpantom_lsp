@@ -48,15 +48,20 @@ fn class_const_fetch_name(value: &str, resolve: TextResolver<'_>) -> Option<Stri
 }
 
 /// The contents of an array literal's brackets, or `None` when the text
-/// is not one.
-fn strip_array_literal(value: &str) -> Option<&str> {
-    if let Some(rest) = value.strip_prefix('[') {
-        return rest.strip_suffix(']');
-    }
-    let rest = value
-        .strip_prefix("array(")
-        .or_else(|| value.strip_prefix("array ("))?;
-    rest.strip_suffix(')')
+/// is not one, such as an entry read straight out of a literal
+/// (`[$a, $b][0]`).
+pub(crate) fn strip_array_literal(value: &str) -> Option<&str> {
+    let (open_pos, open, close) = if value.starts_with('[') {
+        (0, b'[', b']')
+    } else if value.starts_with("array(") {
+        (5, b'(', b')')
+    } else if value.starts_with("array (") {
+        (6, b'(', b')')
+    } else {
+        return None;
+    };
+    let end = crate::text_scan::find_matching_forward(value, open_pos, open, close)?;
+    (end + 1 == value.len()).then(|| &value[open_pos + 1..end])
 }
 
 /// Which elements of an array literal [`literal_array_shape`] may type.
