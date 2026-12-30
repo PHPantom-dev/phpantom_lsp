@@ -1031,17 +1031,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1246-a-static-callback-hides-this-from-the-other-arguments-of-its-call" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1246. A <code>static</code> callback hides <code>$this</code> from the other arguments of its call
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1247-diagnostics-lose-a-variable-a-closure-captures-in-a-loop-head" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1693,17 +1682,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1246-a-static-callback-hides-this-from-the-other-arguments-of-its-call" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1246. A <code>static</code> callback hides <code>$this</code> from the other arguments of its call
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1247-diagnostics-lose-a-variable-a-closure-captures-in-a-loop-head" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1793,43 +1771,18 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1246-a-static-callback-hides-this-from-the-other-arguments-of-its-call">B1246. A <code>static</code> callback hides <code>$this</code> from the other arguments of its call<a class="headerlink" href="#b1246-a-static-callback-hides-this-from-the-other-arguments-of-its-call" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p>Hover, completion and go-to-definition inside a <code>static</code> closure type its
-parameters without the array the call hands it, when that array is read
-through <code>$this-&gt;</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @var Ext[] */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">private array $items = [];</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">public function run(): array {</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    return array_map(static fn(Node $n) =&gt; $n-&gt;more(), $this-&gt;items);</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    //                                         ^ Node, should be Ext</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
-</code></pre></div>
-<p>An untyped <code>$n</code> gets no type at all. Without <code>static</code>, or with the array in a
-local variable first, it is <code>Ext</code>. Diagnostics and Find References are right,
-since they read the whole-file walk's snapshots.</p>
-<p><code>infer_callable_params_from_function_fw</code>
-(<code>src/type_engine/variable/forward_walk/callable_inference.rs</code>) resolves the
-sibling arguments with the request's cursor offset, which is inside the
-closure. <code>resolve_this_subject</code> (<code>src/type_engine/resolver/variable_subjects.rs</code>)
-then asks <code>find_closure_this_types</code> whether there is a <code>$this</code> at that offset
-and is told there is none. The question has to be asked where the argument is
-written. The method and static-call variants of the inference build their
-context the same way (<code>TrinaryLogic::lazyMaxMin($this-&gt;methods, static fn …)</code>
-in <code>phpstan-src</code> fails too).</p>
 <h3 id="b1247-diagnostics-lose-a-variable-a-closure-captures-in-a-loop-head">B1247. Diagnostics lose a variable a closure captures in a loop head<a class="headerlink" href="#b1247-diagnostics-lose-a-variable-a-closure-captures-in-a-loop-head" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <p>A closure written in a <code>do … while</code> condition, a <code>for</code> head or a later
 <code>echo</code> value captures what ran before it in the same statement, but the
 whole-file walk that diagnostics, Find References and
 <code>analyze --resolutions</code> read gives it the scope from before the statement:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">do {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    $node = new Node();</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">} while (check(fn() =&gt; $node-&gt;id()));   // $node has no type in the closure</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">for ($node = new Node(); ; check(fn() =&gt; $node-&gt;id())) {}   // nor here</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">echo $node = new Node(), check(fn() =&gt; $node-&gt;id());        // nor here</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">do {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    $node = new Node();</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">} while (check(fn() =&gt; $node-&gt;id()));   // $node has no type in the closure</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">for ($node = new Node(); ; check(fn() =&gt; $node-&gt;id())) {}   // nor here</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">echo $node = new Node(), check(fn() =&gt; $node-&gt;id());        // nor here</span>
 </code></pre></div>
 <p>Hover, completion and go-to-definition are right: they enter the closure from
 the scope the walk reached it with (<code>try_enter_closure_from_reached_scope</code> in
