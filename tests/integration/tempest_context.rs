@@ -261,6 +261,25 @@ async fn tempest_context_slots_do_not_capture_the_callers_locals() {
     );
 }
 
+/// A view is handed its variables, so checking for one is how it says that
+/// a caller may leave it out.
+#[tokio::test]
+async fn a_variable_a_tempest_view_checks_for_is_optional() {
+    let source = "<title :if=\"$title ?? null\">{{ $title }}</title>\n\
+                  <title :else>{{ $fallback ?? 'Home' }}</title>\n\
+                  <p :isset=\"$note\">{{ $note }}</p>\n\
+                  <p>{{ $outside }}</p>";
+    let (backend, _dir) = create_psr4_workspace(COMPOSER, &[("app/page.view.php", source)]);
+    let uri = workspace_uri(&backend, "app/page.view.php");
+    open_php(&backend, &uri, source).await;
+    let undefined: Vec<String> = template_diagnostics(&backend, &uri)
+        .into_iter()
+        .filter(|message| message.contains("Undefined variable"))
+        .collect();
+    assert_eq!(undefined.len(), 1, "{undefined:?}");
+    assert!(undefined[0].contains("$outside"), "{undefined:?}");
+}
+
 #[tokio::test]
 async fn tempest_context_names_stay_in_the_declaring_namespace() {
     let classes = r"<?php

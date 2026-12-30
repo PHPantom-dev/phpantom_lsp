@@ -6,7 +6,10 @@
 #[cfg(test)]
 mod tests {
     use crate::common::message_text;
-    use crate::common::{LARAVEL_APP_COMPOSER, create_psr4_workspace, open_document};
+    use crate::common::{
+        LARAVEL_APP_COMPOSER, blade_undefined_variables, create_psr4_workspace, open_document,
+        open_initialized_blade_template,
+    };
     use tower_lsp_server::LanguageServer;
     use tower_lsp_server::gen_lsp_types::*;
 
@@ -274,5 +277,80 @@ mod tests {
             lines.contains(&4),
             "the live access is still reported: {diags:?}"
         );
+    }
+
+    /// The variables one template reports as undefined, in report order.
+    async fn undefined_variables(template: &str) -> Vec<String> {
+        let relative = "resources/views/page.blade.php";
+        let (backend, _dir) = create_psr4_workspace(LARAVEL_APP_COMPOSER, &[(relative, template)]);
+        let uri = open_initialized_blade_template(&backend, relative).await;
+        blade_undefined_variables(&backend, &uri)
+    }
+
+    /// A template is handed its variables, so checking for one is how it
+    /// says that a caller may leave it out.
+    #[tokio::test]
+    async fn a_variable_the_template_checks_for_is_not_undefined() {
+        for template in [
+            "{{ $title ?? 'Home' }}",
+            "{{ $user->name ?? $fallback['name'] ?? 'Guest' }}",
+            "@foreach ($rows ?? [] as $row) {{ $row }} @endforeach",
+            "@isset($note) {{ $note }} @endisset",
+            "@if (isset($a, $b)) {{ $a }} {{ $b }} @endif",
+            "@if (! empty($note) && $note !== 'x') {{ $note }} @endif",
+            "@if ($open ?? false) {{ $open }} @endif",
+            "@empty($rows) none @else {{ count($rows) }} @endempty",
+            "@if (empty($a) || empty($b)) none @elseif ($a) {{ $b }} @endif",
+            "@unless (empty($rows)) {{ count($rows) }} @endunless",
+            "{{ isset($title) ? $title : 'Home' }}",
+            "{{ empty($title) ? 'Home' : $title }}",
+            "{{ ($title) ?? 'Home' }}",
+            "{{ $user?->name() ?? 'Guest' }}",
+            "@if ($title ?? '') {{ $title }} @endif",
+            "@if (isset($title)) {{ (fn () => $title ?? 'Home')() }} @endif",
+            "@if (isset($rows, $id) && $rows->contains(fn ($row) => $row === $id)) yes @endif",
+            "@isset($id) {{ value(function ($row) use ($id) { return $row === $id; }) }} @endisset",
+        ] {
+            let undefined = undefined_variables(template).await;
+            assert!(undefined.is_empty(), "{template}: {undefined:?}");
+        }
+    }
+
+    /// The check covers what runs once it found the variable, and nothing
+    /// else in the template.
+    #[tokio::test]
+    async fn a_variable_read_outside_its_check_is_undefined() {
+        for template in [
+            "{{ $title ?? 'Home' }} {{ $title }}",
+            "@isset($note) yes @endisset {{ $note }}",
+            "@isset($note) yes @else {{ $note }} @endisset",
+            "@if (! empty($note) || request('all')) {{ $note }} @endif",
+            "@if ($note ?? true) {{ $note }} @endif",
+            "{{ isset($title) ? 'Home' : $title }}",
+            "{{ 'Home' ?? $title }}",
+            "{{ [1][$title] ?? 'Home' }}",
+            "{{ $title->text() ?? 'Home' }}",
+            "{{ trim($title) ?? 'Home' }}",
+            "{{ $title::$text ?? 'Home' }}",
+        ] {
+            let undefined = undefined_variables(template).await;
+            assert_eq!(undefined.len(), 1, "{template}: {undefined:?}");
+        }
+    }
+
+    /// A caller's variables reach the template's own scope, not that of a
+    /// closure in it or of the class a single-file component declares.
+    #[tokio::test]
+    async fn a_check_in_a_scope_of_its_own_does_not_make_a_variable_optional() {
+        for template in [
+            "{{ value(function () { return $title ?? 'Home'; }) }}",
+            "{{ value(function () { return isset($title) ? $title : 'Home'; }) }}",
+            "<?php new class extends Livewire\\Component {\n\
+             public function text() { return $title ?? 'Home'; }\n\
+             }; ?>\n<p>{{ $title ?? 'Home' }}</p>\n",
+        ] {
+            let undefined = undefined_variables(template).await;
+            assert_eq!(undefined.len(), 1, "{template}: {undefined:?}");
+        }
     }
 }
