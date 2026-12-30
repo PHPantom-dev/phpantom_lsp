@@ -925,11 +925,18 @@ pub(crate) fn merge_param_docblock_into_parameters(
 
     // Append extra `@param` tags that don't name any native parameter.
     // These document parameters accessed via `func_get_args()` or
-    // similar mechanisms and should appear in hover/signature.
+    // similar mechanisms and should appear in hover/signature.  They name
+    // the leading arguments a variadic collects (`event(...$args)` with
+    // `@param $event`), so they go ahead of it: a variadic stays last, where
+    // argument binding expects it.
+    let mut extra_at = parameters
+        .iter()
+        .position(|p| p.is_variadic)
+        .unwrap_or(parameters.len());
     for (tag_name, tag_type) in extract_all_param_tags_from_info(info) {
         if !declares(&tag_name) {
             let description = extract_param_description_from_info(info, &tag_name);
-            parameters.push(ParameterInfo {
+            let extra = ParameterInfo {
                 name: atom(&tag_name),
                 is_required: false,
                 type_hint: Some(tag_type),
@@ -942,7 +949,9 @@ pub(crate) fn merge_param_docblock_into_parameters(
                 param_out_type: None,
                 callable_invocation: None,
                 expected_values: None,
-            });
+            };
+            parameters.insert(extra_at, extra);
+            extra_at += 1;
         }
     }
 }

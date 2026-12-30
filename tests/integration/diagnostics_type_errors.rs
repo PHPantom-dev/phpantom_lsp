@@ -12598,6 +12598,30 @@ takesInts(static fn (int $a, string $b) => null);
     );
 }
 
+/// `@param` tags that name the arguments a `...$args` collects type them in
+/// order, not from the variadic's second argument on.
+#[test]
+fn documented_parameters_of_a_variadic_type_its_leading_arguments() {
+    let php = r#"<?php
+/**
+ * @param string|object $event
+ * @param mixed $payload
+ * @param bool $halt
+ * @return array|null
+ */
+function event(...$args) {}
+
+event('orders.created', ['id' => 1]);
+event('orders.created', ['id' => 1], true, 5);
+event(['id' => 1]);
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(
+        messages,
+        ["Argument 1 ($event) expects string|object, got array{id: 1}"]
+    );
+}
+
 /// A template in the specification binds from the closure itself, so the
 /// closure's parameter type is the binding rather than a mismatch.
 #[test]
