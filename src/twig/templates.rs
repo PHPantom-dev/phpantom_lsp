@@ -336,6 +336,15 @@ mod tests {
     }
 
     #[test]
+    fn the_text_of_a_verbatim_tag_names_nothing() {
+        let twig = "{% verbatim %}{% include 'example.html.twig' %}{% endverbatim %}{% include 'a.html.twig' %}";
+        assert_eq!(
+            names(&twig_template_spans(twig, twig_name), twig),
+            vec![("a.html.twig".to_string(), false)]
+        );
+    }
+
+    #[test]
     fn text_outside_ascii_inside_a_block_is_stepped_over() {
         let twig = "{{ přehled|upper }}{% include 'a.html.twig' %}";
         assert_eq!(

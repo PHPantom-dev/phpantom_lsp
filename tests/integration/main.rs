@@ -323,6 +323,8 @@ mod folding_ranges;
 #[cfg(feature = "laravel")]
 mod formatting_blade;
 mod formatting_range;
+#[cfg(feature = "twig")]
+mod formatting_twig;
 mod framework_resources;
 mod global_constant_objects;
 mod global_tags;

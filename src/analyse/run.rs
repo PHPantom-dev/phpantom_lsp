@@ -135,40 +135,27 @@ pub(crate) fn discover_user_files(
     workspace_root: &Path,
     path_filters: &[PathBuf],
 ) -> Vec<PathBuf> {
-    // Resolve the path filters to absolute paths, and split them into the
-    // directories that need walking and the files that are taken as given.
-    let (filter_dirs, filter_files): (Vec<PathBuf>, Vec<PathBuf>) = path_filters
-        .iter()
-        .map(|f| {
-            if f.is_relative() {
-                workspace_root.join(f)
-            } else {
-                f.to_path_buf()
-            }
-        })
-        .partition(|p| p.is_dir());
+    // `[indexing] include` paths inside the workspace are project code the
+    // walk skips as hidden or gitignored. Those outside it are libraries,
+    // indexed but not analysed, like vendor.
+    let mut include_paths = backend.include_paths(workspace_root);
+    include_paths.retain(|path| path.starts_with(workspace_root));
 
     // `[indexing] extensions` files are PHP source, so they are analysed
-    // like `.php`; `[indexing] exclude` prunes the default project walk
-    // below but never a path the user named outright.
+    // like `.php`.
     let filters = backend.index_filters();
+    discover_files(
+        backend,
+        workspace_root,
+        path_filters,
+        || source_dirs(backend, workspace_root),
+        &include_paths,
+        |path| filters.is_php_file(path),
+    )
+}
 
-    let mut files: Vec<PathBuf> = filter_files
-        .into_iter()
-        .filter(|p| filters.is_php_file(p))
-        .collect();
-
-    // `[diagnostics] exclude` is held to the walks below but, like
-    // `[indexing] exclude`, never to a file named outright.
-    let named_count = files.len();
-
-    // Every filter named a file, so there is nothing left to walk.
-    if !path_filters.is_empty() && filter_dirs.is_empty() {
-        files.sort();
-        files.dedup();
-        return files;
-    }
-
+/// The directories that hold the project's own PHP code.
+fn source_dirs(backend: &Backend, workspace_root: &Path) -> Vec<PathBuf> {
     // Collect the PSR-4 source directories as absolute paths.
     let psr4 = backend.psr4_mappings().read().clone();
     let mut source_dirs: Vec<PathBuf> = psr4
@@ -214,6 +201,54 @@ pub(crate) fn discover_user_files(
     // so everything inside a directory follows it directly.
     source_dirs.sort();
     source_dirs.dedup_by(|inner, outer| inner.starts_with(&*outer));
+    source_dirs
+}
+
+/// Discover the files of the project that `is_wanted` accepts, sorted: the
+/// ones the workspace walk finds in the `source_dirs` and the ones below
+/// the `include_paths`, which it skips.  When `path_filters` is non-empty
+/// the results are cropped to those files and directories.
+pub(crate) fn discover_files(
+    backend: &Backend,
+    workspace_root: &Path,
+    path_filters: &[PathBuf],
+    source_dirs: impl FnOnce() -> Vec<PathBuf>,
+    include_paths: &[PathBuf],
+    is_wanted: impl Fn(&Path) -> bool + Sync,
+) -> Vec<PathBuf> {
+    // Resolve the path filters to absolute paths, and split them into the
+    // directories that need walking and the files that are taken as given.
+    let (filter_dirs, filter_files): (Vec<PathBuf>, Vec<PathBuf>) = path_filters
+        .iter()
+        .map(|f| {
+            if f.is_relative() {
+                workspace_root.join(f)
+            } else {
+                f.to_path_buf()
+            }
+        })
+        .partition(|p| p.is_dir());
+
+    // `[indexing] exclude` prunes the walks below but never a path the user
+    // named outright.
+    let mut files: Vec<PathBuf> = filter_files
+        .into_iter()
+        .filter(|path| is_wanted(path))
+        .collect();
+
+    // `[diagnostics] exclude` is held to the walks below but, like
+    // `[indexing] exclude`, never to a file named outright.
+    let named_count = files.len();
+
+    // Every filter named a file, so there is nothing left to walk.
+    if !path_filters.is_empty() && filter_dirs.is_empty() {
+        files.sort();
+        files.dedup();
+        return files;
+    }
+
+    let filters = backend.index_filters();
+    let source_dirs = source_dirs();
 
     // Spelled the way the source directories are (both are joined onto the
     // workspace root), which is what the shared walker compares against.
@@ -233,6 +268,22 @@ pub(crate) fn discover_user_files(
         .map(PathBuf::as_path)
         .partition(|fp| !in_vendor(fp) && source_dirs.iter().any(|d| fp.starts_with(d)));
 
+    // Walk `dir` through the shared workspace walker, skipping the
+    // `skip_vendor` trees and keeping only files under one of the `crop`
+    // paths (all of them when `crop` is empty).
+    let mut walk = |dir: &Path, skip_vendor: &[PathBuf], crop: &[&Path]| {
+        files.extend(crate::classmap_scanner::collect_workspace_files_gitignore(
+            dir,
+            skip_vendor,
+            &filters,
+            None,
+            |path| {
+                (is_wanted(path) && (crop.is_empty() || crop.iter().any(|fp| path.starts_with(fp))))
+                    .then(|| path.to_path_buf())
+            },
+        ));
+    };
+
     // Walk the project's own source tree when no filter was given, or each
     // source directory a filter lands inside.
     if filter_dirs.is_empty() || !crop_filters.is_empty() {
@@ -241,7 +292,7 @@ pub(crate) fn discover_user_files(
                 continue;
             }
 
-            collect_php_files(dir, &vendor_dirs, &crop_filters, &filters, &mut files);
+            walk(dir, &vendor_dirs, &crop_filters);
         }
     }
 
@@ -254,16 +305,11 @@ pub(crate) fn discover_user_files(
     // which is the escape hatch for analysing an excluded path.
     for dir in &whole_filters {
         let skip_vendor: &[PathBuf] = if in_vendor(dir) { &[] } else { &vendor_dirs };
-        collect_php_files(dir, skip_vendor, &[], &filters, &mut files);
+        walk(dir, skip_vendor, &[]);
     }
 
-    // `[indexing] include` paths inside the workspace are project code the
-    // walks above skip as hidden or gitignored. Those outside it are
-    // libraries, indexed but not analysed, like vendor.
-    let mut include_paths = backend.include_paths(workspace_root);
-    include_paths.retain(|path| path.starts_with(workspace_root));
     files.extend(
-        crate::classmap_scanner::collect_include_files(&include_paths, &filters)
+        crate::classmap_scanner::collect_include_files(include_paths, &filters)
             .into_iter()
             .filter(|path| {
                 filter_dirs.is_empty() || filter_dirs.iter().any(|d| path.starts_with(d))
@@ -327,32 +373,6 @@ pub(crate) fn note_skipped_outside_files(skipped: usize) {
             if skipped == 1 { "" } else { "s" }
         );
     }
-}
-
-/// Walk `dir` for PHP files through the shared workspace walker, skipping
-/// the `skip_vendor` trees and keeping only files under one of the `crop`
-/// paths (all of them when `crop` is empty).
-///
-/// `filters` decides which extensions count as PHP source and which
-/// paths `[indexing] exclude` prunes.
-fn collect_php_files(
-    dir: &Path,
-    skip_vendor: &[PathBuf],
-    crop: &[&Path],
-    filters: &std::sync::Arc<crate::classmap_scanner::IndexFilters>,
-    out: &mut Vec<PathBuf>,
-) {
-    out.extend(crate::classmap_scanner::collect_workspace_files_gitignore(
-        dir,
-        skip_vendor,
-        filters,
-        None,
-        |path| {
-            (filters.is_php_file(path)
-                && (crop.is_empty() || crop.iter().any(|fp| path.starts_with(fp))))
-            .then(|| path.to_path_buf())
-        },
-    ));
 }
 
 #[cfg(test)]

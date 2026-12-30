@@ -1459,39 +1459,6 @@ Found by Phoxite's `navigate/tests/symfony.rs`.
 
 ---
 
-## F86. Format Twig templates
-
-**Impact: Medium · Complexity: Medium**
-
-Formatting a Twig template does nothing, while a Blade template gets
-the built-in reindenter. Add the same for Twig: indentation from the
-nesting of HTML elements and Twig blocks (`if`/`else`/`endif`, `for`,
-`block`, `embed`, `apply`, an extension's tag when its `end…` tag is
-there), and the spacing inside tags that Twig's coding standards ask
-for (`{{x}}` to `{{ x }}`, no spaces around a filter's `|`). Nothing is
-rewrapped or joined; `<pre>`, `<textarea>`, `{% verbatim %}`, comments
-and tags written over several lines keep their lines, and `<script>`
-and `<style>` bodies move as a unit, as in the Blade formatter. A
-project that formats Twig with its own tool (`twig-cs-fixer` in
-`composer.json`, `vendor/bin/twig-cs-fixer`) gets that tool instead,
-the way PHP files get Pint or php-cs-fixer.
-
-Phoxite's `crates/phoxite/src/twig/format.rs` is the reference for the
-rules, and mago's `mago-twig-syntax` crate (which Phoxite uses) could
-replace hand-written tag scanning here and in `src/twig/`.
-
-The mago version PHPantom pins also ships `mago-twig-formatter`
-("formats Twig tags and expressions while preserving template text"),
-which is not a dependency yet. It could take the spacing inside tags off
-our hands, leaving only the indentation to write, or replace a
-hand-written reindenter outright if its output fits.
-
-**Where to look:** `src/formatting/blade/` (the reindenter to share or
-mirror), `src/formatting/mod.rs` (strategy resolution),
-`src/formatting/external.rs`.
-
----
-
 ## F87. Rename a Twig template
 
 **Impact: Medium · Complexity: Medium**

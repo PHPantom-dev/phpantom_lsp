@@ -13,7 +13,7 @@ in your editor and what CI reports.
 | `phpantom_lsp --tcp 9257`| Start the LSP server listening on a TCP port         |
 | `phpantom_lsp analyze`   | Report diagnostics across the project                |
 | `phpantom_lsp fix`       | Apply automated code fixes across the project        |
-| `phpantom_lsp format`    | Format PHP files and Blade templates                 |
+| `phpantom_lsp format`    | Format PHP files and Blade and Twig templates        |
 | `phpantom_lsp move`      | Move classes or namespaces and update references     |
 | `phpantom_lsp init`      | Generate a default `.phpantom.toml` config file      |
 
@@ -383,12 +383,12 @@ writes nothing.
 
 ## `format`
 
-Formats every PHP file and Blade template in the project with the same
-formatter the editor runs on save, or, with `--check`, reports the files
-that are not formatted and exits non-zero without writing anything. That
-is the role `blade-formatter -c`, `phpcs`, and `php-cs-fixer --dry-run`
-play in a pipeline, so a CI job can require that a pull request ran the
-formatter.
+Formats every PHP file and every Blade and Twig template in the project
+with the same formatter the editor runs on save, or, with `--check`,
+reports the files that are not formatted and exits non-zero without
+writing anything. That is the role `blade-formatter -c`, `phpcs`, and
+`php-cs-fixer --dry-run` play in a pipeline, so a CI job can require that
+a pull request ran the formatter.
 
 ```sh
 phpantom_lsp format                               # format the whole project
@@ -401,12 +401,14 @@ phpantom_lsp format --project-root /path/to/app   # explicit project root
 
 Each file goes through the strategy PHPantom resolves for the project, so
 a run honours a Laravel Pint, php-cs-fixer, or PHP_CodeSniffer the project
-depends on, and uses the built-in formatter otherwise. Blade templates
-resolve separately: Pint or blade-formatter when the project formats
-Blade with one, the built-in reindenter otherwise. See
-[`[formatting]`](configuration.md#formatting) for how that is decided and how
-to override it. The run opens with a line on stderr naming what it
-resolved, so a CI log records which formatter enforced the result.
+depends on, and uses the built-in formatter otherwise. Templates resolve
+separately: a Blade template goes to Pint or blade-formatter when the
+project formats Blade with one, a Twig template to twig-cs-fixer when the
+project uses it, and both to a built-in formatter otherwise. See
+[Code Formatting](configuration.md#code-formatting) for how that is
+decided and how to override it. The run opens with a line on stderr
+naming what it resolved, so a CI log records which formatter enforced the
+result.
 
 Templates whose indentation is output rather than layout (Envoy task
 files, Markdown mail templates, Laravel Boost guidelines) are left alone,
@@ -420,16 +422,19 @@ as formatted.
 | -------------------------- | ---------------------------------------------------------------------- |
 | `[PATH]...`                | Files or directories to format. Defaults to the entire project.        |
 | `--check`                  | List the files that are not formatted and write nothing.               |
-| `--indent-size <N>`        | Spaces per indentation level for Blade templates (default 4).          |
-| `--use-tabs`               | Indent Blade templates with tabs instead of spaces.                    |
+| `--indent-size <N>`        | Spaces per indentation level for templates (default 4).                |
+| `--use-tabs`               | Indent templates with tabs instead of spaces.                          |
 | `--project-root <DIR>`     | Project root directory. Defaults to the current working directory.     |
 | `--no-colour`              | Disable ANSI colour output.                                            |
 | `--format <FORMAT>`        | `table` (default), `github`, or `json`.                                |
 
-`--indent-size` and `--use-tabs` reach the built-in Blade reindenter
-only, which takes indentation from the editor over LSP and has no other
-source for it on the command line. PHP files are formatted to the
-project's own rules either way.
+`--indent-size` and `--use-tabs` reach the built-in Blade and Twig
+formatters only, which take indentation from the editor over LSP and have
+no other source for it on the command line. Pass `--indent-size 2` in a
+project whose templates indent by two spaces, as Drupal's do. An
+indentation the project sets under `[twig.formatter]` in `mago.toml` goes
+before both, and PHP files are formatted to the project's own rules either
+way.
 
 ### Exit codes
 

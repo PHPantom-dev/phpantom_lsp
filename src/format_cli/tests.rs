@@ -173,6 +173,233 @@ fn a_path_filter_restricts_the_run() {
     );
 }
 
+/// A Twig template the built-in formatter changes, and what it makes of it.
+#[cfg(feature = "twig")]
+const UNFORMATTED_TWIG: &str = "{% if x %}\n<p>{{x}}</p>\n{% endif %}\n";
+#[cfg(feature = "twig")]
+const FORMATTED_TWIG: &str = "{% if x %}\n    <p>{{ x }}</p>\n{% endif %}\n";
+
+#[cfg(feature = "twig")]
+#[test]
+fn twig_templates_are_formatted_with_the_php_files() {
+    let dir = workspace(&[
+        ("src/Foo.php", FORMATTED_PHP),
+        ("templates/page.html.twig", UNFORMATTED_TWIG),
+        ("templates/done.html.twig", FORMATTED_TWIG),
+    ]);
+
+    assert_eq!(
+        unformatted(dir.path(), true),
+        vec!["templates/page.html.twig".to_string()]
+    );
+    assert_eq!(run(options(dir.path(), true)), 2);
+    assert_eq!(
+        read_file(dir.path(), "templates/page.html.twig"),
+        UNFORMATTED_TWIG
+    );
+
+    assert_eq!(run(options(dir.path(), false)), 0);
+    assert_eq!(
+        read_file(dir.path(), "templates/page.html.twig"),
+        FORMATTED_TWIG
+    );
+    assert_eq!(run(options(dir.path(), true)), 0);
+
+    // The command line says how wide a level is, as the editor does.
+    let mut two_spaces = options(dir.path(), false);
+    two_spaces.indent = "  ".to_string();
+    assert_eq!(run(two_spaces), 0);
+    assert_eq!(
+        read_file(dir.path(), "templates/page.html.twig"),
+        "{% if x %}\n  <p>{{ x }}</p>\n{% endif %}\n"
+    );
+}
+
+/// No autoload rule says where the templates are, so they are found
+/// wherever the project keeps them, whatever it autoloads its classes from.
+#[cfg(feature = "twig")]
+#[test]
+fn twig_templates_are_found_all_over_the_project() {
+    let dir = workspace(&[
+        ("templates/page.html.twig", UNFORMATTED_TWIG),
+        ("web/theme/node.html.twig", UNFORMATTED_TWIG),
+        ("lib/skipped/a.html.twig", UNFORMATTED_TWIG),
+        ("lib/unchecked/b.html.twig", UNFORMATTED_TWIG),
+        ("vendor/acme/lib/c.html.twig", UNFORMATTED_TWIG),
+        ("templates/page.html", UNFORMATTED_TWIG),
+        (
+            ".phpantom.toml",
+            "[indexing]\nstrategy = \"composer\"\nexclude = [\"lib/skipped\"]\n\
+             [diagnostics]\nexclude = [\"lib/unchecked\"]\n",
+        ),
+    ]);
+    let named = |paths: &[&str]| {
+        let mut options = options(dir.path(), true);
+        options.path_filters = paths.iter().map(PathBuf::from).collect();
+        let outcomes = collect(&options)?;
+        Some(
+            outcomes
+                .reformatted
+                .iter()
+                .map(|file| file.display_path.replace('\\', "/"))
+                .collect::<Vec<_>>(),
+        )
+    };
+
+    assert_eq!(
+        named(&[]).unwrap(),
+        ["templates/page.html.twig", "web/theme/node.html.twig"]
+    );
+    assert_eq!(named(&["web"]).unwrap(), ["web/theme/node.html.twig"]);
+    // Naming a file is asking for it, and naming a directory in `vendor`
+    // is asking for what is in it.
+    assert_eq!(
+        named(&["lib/skipped/a.html.twig", "vendor/acme"]).unwrap(),
+        ["lib/skipped/a.html.twig", "vendor/acme/lib/c.html.twig"]
+    );
+    // Whether an `.html` file is a template takes an index of the project.
+    assert_eq!(named(&["templates/page.html"]), None);
+}
+
+/// Files that nothing formats are not reported as formatted.
+#[test]
+fn a_missing_tool_leaves_its_files_out_of_the_run() {
+    let dir = workspace(&[]);
+    let mut strategies = Strategies::resolve(dir.path(), &Config::default(), PhpVersion::default());
+    strategies.twig = FormattingStrategy::Unavailable(Tool::TwigCsFixer);
+
+    let php = (Kind::Php, PathBuf::from("src/Foo.php"));
+    let twig = (Kind::Twig, PathBuf::from("templates/page.html.twig"));
+    let mut files = vec![php.clone(), twig.clone()];
+    assert_eq!(
+        keep_formatted(&mut files, &strategies),
+        ["PHP with the built-in formatter"]
+    );
+    assert_eq!(files, [php]);
+
+    let mut files = vec![twig];
+    assert!(keep_formatted(&mut files, &strategies).is_empty());
+    assert!(files.is_empty());
+}
+
+/// The same goes for the templates of a project that has their formatting
+/// turned off.
+#[cfg(feature = "twig")]
+#[test]
+fn templates_can_be_left_out_in_the_mago_toml() {
+    let dir = workspace(&[
+        ("src/Foo.php", FORMATTED_PHP),
+        ("templates/page.html.twig", UNFORMATTED_TWIG),
+        ("mago.toml", "[twig.formatter]\nenabled = false\n"),
+    ]);
+    let outcomes = collect(&options(dir.path(), true)).unwrap();
+    assert!(outcomes.reformatted.is_empty());
+    assert_eq!(outcomes.file_count, 1);
+}
+
+const UNFORMATTED_CLASS: &str = "<?php\nnamespace App;\nclass Foo    {}\n";
+
+/// A `mago.toml` keeps files out of formatting whether the run covers the
+/// project or names them, as it does for `mago fmt`.
+#[test]
+fn files_the_mago_toml_excludes_are_left_alone() {
+    let dir = workspace(&[
+        ("src/Foo.php", UNFORMATTED_CLASS),
+        ("src/Generated/Foo.php", UNFORMATTED_CLASS),
+        ("src/GeneratedToo/Foo.php", UNFORMATTED_CLASS),
+        ("src/Cache/Deep/Foo.php", UNFORMATTED_CLASS),
+        (
+            "mago.toml",
+            "[source]\nexcludes = [\"src/Cache/**\"]\n\
+             [formatter]\nexcludes = [\"src/Generated\"]\n",
+        ),
+    ]);
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["src/Foo.php", "src/GeneratedToo/Foo.php"]
+    );
+
+    let mut named = options(dir.path(), false);
+    named.path_filters = vec![PathBuf::from("src/Generated/Foo.php")];
+    assert_eq!(run(named), 0);
+    assert_eq!(
+        read_file(dir.path(), "src/Generated/Foo.php"),
+        UNFORMATTED_CLASS
+    );
+}
+
+/// Excludes and settings add up over the files a config extends, and a path
+/// in any of them is relative to the project.
+#[test]
+fn the_configs_a_mago_config_extends_are_followed() {
+    let dir = workspace(&[
+        ("src/Foo.php", "<?php\n\nif ($a) {\n  echo 1;\n}\n"),
+        ("src/Bar.php", UNFORMATTED_CLASS),
+        ("src/Shared/Foo.php", UNFORMATTED_CLASS),
+        ("src/Own/Foo.php", UNFORMATTED_CLASS),
+        (
+            "mago.yaml",
+            "extends: standards/mago.toml\nsource: {excludes: [src/Own]}\n",
+        ),
+        (
+            "standards/mago.toml",
+            "[source]\nexcludes = [\"src/Shared\"]\n[formatter]\ntab-width = 2\n",
+        ),
+    ]);
+    assert_eq!(unformatted(dir.path(), true), ["src/Bar.php"]);
+}
+
+/// Projects keep Blade templates from Mago because it cannot read them.
+#[cfg(feature = "laravel")]
+#[test]
+fn blade_templates_the_mago_toml_excludes_are_still_formatted() {
+    let dir = workspace(&[
+        (
+            "resources/views/a.blade.php",
+            "@if ($x)\n<p>x</p>\n@endif\n",
+        ),
+        ("mago.toml", "[source]\nexcludes = [\"resources\"]\n"),
+    ]);
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["resources/views/a.blade.php"]
+    );
+}
+
+#[cfg(feature = "twig")]
+#[test]
+fn templates_the_mago_toml_excludes_are_left_alone() {
+    let dir = workspace(&[
+        ("templates/a.html.twig", UNFORMATTED_TWIG),
+        ("templates/php/b.html.twig", UNFORMATTED_TWIG),
+        ("templates/twig/c.html.twig", UNFORMATTED_TWIG),
+        ("cache/d.html.twig", UNFORMATTED_TWIG),
+        (
+            "mago.toml",
+            "[source]\nexcludes = [\"cache\"]\n\
+             [formatter]\nexcludes = [\"templates/php\"]\n\
+             [twig.formatter]\nexcludes = [\"templates/twig/*\"]\n",
+        ),
+    ]);
+    // `[formatter]` is about PHP files.
+    assert_eq!(
+        unformatted(dir.path(), true),
+        ["templates/a.html.twig", "templates/php/b.html.twig"]
+    );
+}
+
+/// Which files a broken exclude was meant for is unknown, so the run fails
+/// instead of formatting them.
+#[test]
+fn an_invalid_exclude_fails_the_run_and_formats_nothing() {
+    let dir = workspace(&[
+        ("src/Foo.php", UNFORMATTED_CLASS),
+        ("mago.toml", "[formatter]\nexcludes = [\"src/[*\"]\n"),
+    ]);
+    assert_eq!(run(options(dir.path(), false)), 1);
+    assert_eq!(read_file(dir.path(), "src/Foo.php"), UNFORMATTED_CLASS);
+}
+
 #[test]
 fn a_template_whose_whitespace_is_output_is_left_alone() {
     // A mail template's leading spaces are Markdown, so no formatter may

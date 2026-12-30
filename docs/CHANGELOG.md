@@ -83,6 +83,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Navigate Doctrine XML fields.** A field or association name in an XML mapping goes to the property it maps and shows its hover, and find references and rename on the property include the mapping. Contributed by @shuvroroy. Reported by @emilmolner.
 
+#### Twig templates
+
+- **Format Twig templates.** Formatting a Twig template indents its lines by the HTML elements and Twig blocks around them and writes the spacing inside its tags the way Twig's coding standards ask for, so `{{post.title | upper}}` becomes `{{ post.title|upper }}`. No line is wrapped or joined. A project that uses twig-cs-fixer gets its templates formatted by that instead, and a `[twig.formatter]` table in `mago.toml` is followed. See [Code Formatting](configuration.md#code-formatting).
+
 #### Magento
 
 - **Magento templates are checked.** In a Magento store, a module, or a project that requires Magento's framework, `.phtml` templates are indexed and analysed as PHP, in the editor and by `analyze`.
@@ -162,6 +166,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A subclass that declares no templates stays itself after a `static<…>` return.** On `/** @extends Collection<int, Book> */ class BookCollection extends Collection {}`, a call such as `$books->map(…)` or `$books->keyBy(…)` returns a plain `BookCollection` with the types its `@extends` binds, as PHPStan has it, instead of a `BookCollection<…>` carrying arguments the class does not take.
 - **A stub class corrects the class it overrides instead of replacing it.** A class in a `[stubs]` path now only needs to declare the members it changes: each takes the stub's types while keeping the real declaration's parameters and location, and every member the stub leaves out stays as the real class declares it. See [`[stubs]`](configuration.md#stubs).
 - **`analyze` checks the whole project.** Files Composer does not autoload, such as a WordPress plugin's main file and templates, a legacy application's own class tree, or a Laravel project's `config/`, `routes/` and `database/`, are now analysed too, the way the editor already reported them. `fix` and `format` cover the same files. Set `[indexing] strategy = "composer"` to keep to the PSR-4 directories.
+- **`format` covers Twig templates.** `phpantom_lsp format` now formats a project's Twig templates along with its PHP files and Blade templates, so `format --check` also fails for a Twig template that is not formatted. Pass `--indent-size 2` if yours indent by two spaces.
 - **The WebAssembly module ships compressed with Brotli.** The release asset is now `phpantom_lsp-wasm32-wasip1.wasm.br` instead of a `.tar.gz`, about 30% smaller, and a web server can send it as it is with `Content-Encoding: br`. See [wasm.md](wasm.md#prebuilt-module).
 - **Static closures show as `static-Closure`.** Hover shows a closure that takes no `$this`, such as a `static` closure or the first-class callable of a static method, as `static-Closure(…)`, as PHPStan does. Docblocks PHPantom writes keep the plain `Closure(…)`, which PHPDoc reads.
 - **Narrower docblock types are asked for their `null` too.** The hint on a `@param` or `@return` tag that leaves out the `null` its nullable native type allows now also covers a tag that narrows the type, such as `@param list<int> $items` on `?array $items`, and "Update docblock" adds the `|null`.
@@ -752,6 +757,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Class names in a macro's signature.** `Collection::macro('firstWidget', function (): Widget { … })` returns the `Widget` its own file imports, so a call from any other file resolves, for a mixin's methods too. Contributed by @saeedhosseiinii.
 - **Custom storage drivers in a provider that is not open.** A disk whose `Storage::extend()` closure declares no return type is typed as what the closure builds, without opening the service provider first.
+- **`lock()` on a cache store.** `Cache::store('redis')->lock('import', 10)`, and the same call on an injected `Illuminate\Contracts\Cache\Repository`, is no longer reported as an unknown method. It returns a `Lock`, so the calls chained on it complete and are checked. Contributed by @saeedhosseiinii.
+- **Your own implementation of a Laravel contract.** A class implementing the `View`, `Auth\Factory` or cache `Repository` contract no longer takes on the methods of Laravel's own class, so a misspelled method on it is reported.
 - **`$this` in a closure command.** Inside the closure passed to `Artisan::command()`, `$this` is the command it runs as, so `$this->info()` and `$this->option()` complete and are no longer reported as calls on an unknown type.
 - **Eloquent primary keys declared with `#[Table]`.** On a model with `#[Table(key: 'uuid', keyType: 'string')]`, PHPantom now types `$model->uuid` as `string` and offers `whereUuid()` in completion. A `$primaryKey`, `$keyType` or `getKeyName()` that a model gets from a trait is honoured too. Contributed by @lleviathe.
 - **Higher-order collection proxies keep the collection's key.** With collection stubs that declare the proxy as `HigherOrderCollectionProxy<'each', TValue, static>`, as Larastan's do, `$users->each->delete()` is `Collection<int, User>` instead of taking the method name as its key. A custom collection keeps its own type arguments, and a relation method mapped through `$users->map->posts()` names the model, not the proxy.
@@ -824,6 +831,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Self-typed component properties in Blade views.** A component property typed `self`, `static` or `parent` gives its view variable the class it names, so `$next->` offers the component's members.
 - **`$app` is defined in every Blade template.** Laravel shares the application with all views, so `{{ $app->getLocale() }}` is no longer reported as an undefined variable and its members complete.
 - **No unknown-component report for a bare tag a package path answers.** `<x-badge>` reaches a template a package registered with `Blade::anonymousComponentPath()` under a prefix, as Laravel resolves it, so it is no longer reported as unknown.
+- **Formatting a Blade template whose tags do not pair up on every path.** A closing tag inside an `@if`, such as the `</div><div class="row">` that starts a new row, no longer shifts the lines after it, and neither does a `<li>` or `<option>` whose end tag is left out, or a `<span>` inside another.
 
 #### Testing
 
@@ -850,6 +858,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Twig `for` variable ends with its loop.** The loop's variable is no longer offered, or shown on hover as set by the loop, in its `{% else %}` branch or after `{% endfor %}`, and a template included after the loop no longer receives it.
 - **Symfony, Yii and Tempest applications in a monorepo subdirectory.** When the workspace opens at a monorepo's top with the application in a folder such as `backend/`, its templates, bundle resources, aliases, params, migrations, view paths and discovery are read from that folder rather than the workspace root, as Laravel applications already were.
 - **Symfony, Twig and Doctrine through a distribution.** A project that requires a distribution such as Sylius, which installs Symfony, Twig and Doctrine for it, now gets their support, as one that requires them directly does.
+- **The contents of `{% verbatim %}` are text.** Template names, blocks and translation keys in Twig code that a template only shows are no longer completed, navigated or reported as if the template used them.
+- **Twig tags with a mapping inside another are read to their end.** In `{{ include('card.html.twig', {options: {wide: true}}) ~ footer }}`, `footer` now completes, hovers and navigates like any other variable.
 
 #### Completion, hover, and editor features
 
@@ -968,6 +978,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`phpantom_lsp init` asks again for an invalid PHP version.** Answering with quotes, such as `"8.3"`, wrote a config file that could not be loaded.
 - **Semantic export treats calling a returned value like calling any other value.** A call such as `$factory->make()()` is exported as a function call with no symbol, instead of as a call of a method named `make()`.
 - **Formatter rules limited to a file extension apply.** php-cs-fixer and phpcbf now see the extension of the file being formatted, so a PHP_CodeSniffer rule with `<include-pattern>*.phtml</include-pattern>` is followed when a `.phtml` file is formatted. Reported by @earthiverse.
+- **Files a `mago.toml` excludes are not formatted.** The built-in formatter leaves the files listed under `excludes` in `[source]` and `[formatter]` alone, in the editor and in `phpantom_lsp format`, as `mago fmt` does. See [Code Formatting](configuration.md#code-formatting).
+- **Mago configs are read in full.** Settings that a `mago.toml` takes from other files through `extends` now apply to the built-in formatter and decide which Mago diagnostics run, and a config written as YAML, JSON or `mago.dist.*` is found.
 - **The built-in formatter keeps parentheses the code needs.** `-(-$x)` is no longer rewritten to `--$x`, and `(throw $e) ?? $b` keeps its parentheses.
 
 #### Performance and stability

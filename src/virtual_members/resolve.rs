@@ -1247,6 +1247,10 @@ fn merge_interface_members_into(
     iface_subs: &HashMap<String, PhpType>,
     class_loader: &ResolvedClassLoader<'_>,
 ) {
+    if laravel::contract_concrete_mixin(iface.fqn().as_str()).is_some() {
+        drop_default_concrete_members(iface, &mut resolved_iface, class_loader);
+    }
+
     // Apply @implements generic substitutions to the resolved interface
     // members before merging, and bind a bare `self` in them to the
     // interface: it names the interface that wrote it, not the class that
@@ -1437,6 +1441,31 @@ fn bind_interface_mixins(
             *method = Arc::new(bound);
         }
     }
+}
+
+/// Keep only what a Laravel contract declares, for a class implementing it.
+///
+/// A value typed as the contract is taken to be the framework's default
+/// concrete class, so the resolved contract carries that class's members
+/// (see [`laravel::contract_concrete_mixin`]). A class implementing the
+/// contract is another implementation: it has neither those members nor
+/// their `__call`.
+fn drop_default_concrete_members(
+    iface: &ClassInfo,
+    resolved_iface: &mut ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    resolved_iface
+        .methods
+        .make_mut()
+        .retain(|m| interface_declares(iface, &m.name, class_loader));
+    resolved_iface.properties.make_mut().retain(|p| {
+        iface
+            .doc_properties()
+            .iter()
+            .any(|tag| tag.name.trim_start_matches('$') == p.name.trim_start_matches('$'))
+            || iface.properties.iter().any(|own| own.name == p.name)
+    });
 }
 
 /// Whether `iface` declares `method`: as a method of its own or of an

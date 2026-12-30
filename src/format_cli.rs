@@ -21,9 +21,10 @@
 //! Each file goes through the strategy [`crate::formatting`] resolves for
 //! the project, so a run honours a detected Pint, php-cs-fixer, or phpcbf
 //! exactly as the editor does, and falls back to the built-in
-//! mago-formatter otherwise. A `.blade.php` template resolves separately
-//! (see [`crate::formatting::blade`]): Pint when the project formats Blade
-//! with it, the built-in reindenter otherwise.
+//! mago-formatter otherwise. Templates resolve separately: a `.blade.php`
+//! file to Pint or blade-formatter when the project formats Blade with one
+//! (see [`crate::blade::formatting`]), a `.twig` file to twig-cs-fixer when
+//! the project uses it, and both to a built-in formatter otherwise.
 //!
 //! The run never builds a class index. Formatting asks nothing of it, so
 //! the project is opened for its shape alone (see
@@ -45,9 +46,10 @@ use crate::analyse::{
     Colour, OutputFormat, dispatch_report, github_annotation, note_plain_php_project, print_box,
     progress_bar,
 };
-use crate::blade::formatting::{BladeFormatOptions, BladeFormattingStrategy};
-use crate::config::FormattingConfig;
-use crate::formatting::FormattingStrategy;
+use crate::blade::formatting::BladeFormattingStrategy;
+use crate::config::{Config, FormattingConfig};
+use crate::formatting::{FormattingStrategy, Language, Tool};
+use crate::template::TemplateFormatOptions;
 use crate::types::PhpVersion;
 use crate::{Backend, composer, formatting};
 
@@ -62,9 +64,9 @@ pub struct FormatOptions {
     pub path_filters: Vec<PathBuf>,
     /// Report the files that are not formatted and write nothing.
     pub check: bool,
-    /// One level of indentation for the built-in Blade reindenter, which
-    /// takes it from the editor over LSP and has no other source for it
-    /// here.  The PHP formatter and the external tools read their own
+    /// One level of indentation for the built-in template formatters,
+    /// which take it from the editor over LSP and have no other source for
+    /// it here.  The PHP formatter and the external tools read their own
     /// project config instead and ignore this.
     pub indent: String,
     /// Whether to output with ANSI colours.
@@ -150,83 +152,75 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
 
     // ── 1. Open the project (config and source layout, no index) ────
     let cfg = crate::analyse::load_config_or_default(root, options.global_config.as_deref());
-    let formatting_config = cfg.formatting.clone();
-    let phpcs_standard = cfg.phpcs.standard.clone();
     let backend = Backend::new_headless();
-    crate::analyse::open_headless_project_unindexed(&backend, root, cfg);
+    crate::analyse::open_headless_project_unindexed(&backend, root, cfg.clone());
     let php_version = backend.php_version();
 
     // ── 2. Resolve the strategies once for the whole run ────────────
-    // Both resolvers read the same composer.json, so it is read here and
-    // handed to each of them rather than once per resolver.
-    let composer_json = composer::read_composer_package(root);
-    let bin_dir = composer_json.as_ref().map(composer::get_bin_dir);
-    let strategy = formatting::resolve_strategy(
-        Some(root),
-        &formatting_config,
-        phpcs_standard.as_deref(),
-        composer_json.as_ref(),
-        bin_dir.as_deref(),
-    );
-    let blade_strategy = crate::blade::formatting::resolve_blade_strategy(
-        Some(root),
-        &formatting_config,
-        composer_json.as_ref(),
-        bin_dir.as_deref(),
-        php_version,
-    );
+    let strategies = Strategies::resolve(root, &cfg, php_version);
 
     // Formatting off in `.phpantom.toml` means there is nothing to
     // enforce.  Say so rather than reporting every file as formatted,
     // which would read as a passing check.
-    if matches!(strategy, FormattingStrategy::Disabled) && blade_strategy.is_disabled() {
+    if Kind::ALL.iter().all(|kind| strategies.is_disabled(*kind)) {
         eprintln!("Note: formatting is disabled in .phpantom.toml, nothing to do.");
         return None;
     }
-    if let FormattingStrategy::Unavailable(tool) = &strategy {
-        eprintln!(
-            "Warning: this project formats with {0}, but {0} was not found in the Composer \
-             bin-dir or on PATH. PHP files are left as they are.",
-            tool.name()
-        );
-        if blade_strategy.is_disabled() {
-            return None;
-        }
-    }
 
     // ── 3. Discover files ───────────────────────────────────────────
-    let mut files = crate::analyse::discover_user_files(&backend, root, &options.path_filters);
-    let writable = crate::analyse::writable_files_mask(&files, root, &options.path_filters);
-    let before = files.len();
-    crate::util::retain_by_mask(&mut files, &writable);
-    crate::analyse::note_skipped_outside_files(before - files.len());
-    if files.is_empty() {
-        eprintln!("No PHP files found.");
+    let mut paths = crate::analyse::discover_user_files(&backend, root, &options.path_filters);
+    paths.extend(crate::twig::discover_twig_templates(
+        &backend,
+        root,
+        &options.path_filters,
+    ));
+    paths.sort();
+    paths.dedup();
+    let writable = crate::analyse::writable_files_mask(&paths, root, &options.path_filters);
+    let before = paths.len();
+    crate::util::retain_by_mask(&mut paths, &writable);
+    crate::analyse::note_skipped_outside_files(before - paths.len());
+    if paths.is_empty() {
+        eprintln!("No files to format found.");
         return None;
     }
+    let mut files: Vec<(Kind, PathBuf)> = paths
+        .into_iter()
+        .map(|path| (Kind::of(&path), path))
+        .collect();
 
-    eprintln!(
-        "Formatting {} {} with {} ({} for Blade templates).",
-        files.len(),
-        plural(files.len()),
-        describe_strategy(&strategy),
-        blade_strategy.describe(),
-    );
+    let excludes_failure = drop_excluded(&mut files, &strategies);
+    if files.is_empty() && excludes_failure.is_none() {
+        eprintln!("Note: the Mago config excludes every file found, nothing to do.");
+        return None;
+    }
+    let formatters = keep_formatted(&mut files, &strategies);
+    if files.is_empty() && excludes_failure.is_none() {
+        return None;
+    }
+    if !files.is_empty() {
+        eprintln!(
+            "Formatting {} {}: {}.",
+            files.len(),
+            plural(files.len()),
+            formatters.join(", "),
+        );
+    }
 
     // ── 4. Format every file (parallel) ─────────────────────────────
-    let blade_options = crate::blade::formatting::cli_options(options.indent.clone());
+    let template_options = TemplateFormatOptions::with_indent(options.indent.clone());
     let context = Context {
         root,
-        strategy: &strategy,
-        blade_strategy: &blade_strategy,
-        config: &formatting_config,
-        blade_options: &blade_options,
+        strategies: &strategies,
+        config: &cfg.formatting,
+        template_options: &template_options,
         php_version,
         keep_text: !options.check,
         cancelled: AtomicBool::new(false),
     };
     let show_progress = options.use_colour && options.output_format == OutputFormat::Table;
     let (mut reformatted, mut failures) = format_files(&context, &files, show_progress);
+    failures.extend(excludes_failure);
     reformatted.sort_by(|a, b| a.display_path.cmp(&b.display_path));
     failures.sort_by(|a, b| a.display_path.cmp(&b.display_path));
 
@@ -250,15 +244,198 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
     })
 }
 
+/// What a file is written in, which decides the strategy that formats it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Php,
+    Blade,
+    Twig,
+}
+
+impl Kind {
+    const ALL: [Kind; 3] = [Kind::Php, Kind::Blade, Kind::Twig];
+
+    /// The kind of a discovered file, by its name alone.
+    ///
+    /// The LSP also honours a `blade` language id on a file named otherwise
+    /// and knows which `.html` files the project loads as Twig templates,
+    /// which a command-line run has no client or index to hear it from.
+    fn of(path: &Path) -> Self {
+        if path.to_str().is_some_and(crate::blade::is_blade_file) {
+            Kind::Blade
+        } else if crate::twig::is_twig_path(path) {
+            Kind::Twig
+        } else {
+            Kind::Php
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Php => "PHP",
+            Kind::Blade => "Blade",
+            Kind::Twig => "Twig",
+        }
+    }
+}
+
+/// How each kind of file is formatted.
+struct Strategies {
+    php: FormattingStrategy,
+    blade: BladeFormattingStrategy,
+    twig: FormattingStrategy,
+}
+
+impl Strategies {
+    fn resolve(root: &Path, cfg: &Config, php_version: PhpVersion) -> Self {
+        // Every resolver reads the same composer.json, so it is read here
+        // and handed to each of them rather than once per resolver.
+        let composer_json = composer::read_composer_package(root);
+        let bin_dir = composer_json.as_ref().map(composer::get_bin_dir);
+        let (composer_json, bin_dir) = (composer_json.as_ref(), bin_dir.as_deref());
+        Self {
+            php: formatting::resolve_strategy(
+                Some(root),
+                &cfg.formatting,
+                cfg.phpcs.standard.as_deref(),
+                composer_json,
+                bin_dir,
+            ),
+            blade: crate::blade::formatting::resolve_blade_strategy(
+                Some(root),
+                &cfg.formatting,
+                composer_json,
+                bin_dir,
+                php_version,
+            ),
+            twig: formatting::resolve_twig_strategy(
+                Some(root),
+                &cfg.formatting,
+                composer_json,
+                bin_dir,
+            ),
+        }
+    }
+
+    /// The strategy for `kind`, unless that is Blade, which has a type of
+    /// its own.
+    fn other_than_blade(&self, kind: Kind) -> Option<&FormattingStrategy> {
+        match kind {
+            Kind::Php => Some(&self.php),
+            Kind::Blade => None,
+            Kind::Twig => Some(&self.twig),
+        }
+    }
+
+    fn is_disabled(&self, kind: Kind) -> bool {
+        self.other_than_blade(kind).map_or_else(
+            || self.blade.is_disabled(),
+            |strategy| matches!(strategy, FormattingStrategy::Disabled),
+        )
+    }
+
+    /// The tool the project formats `kind` with, when it is not installed.
+    fn missing_tool(&self, kind: Kind) -> Option<Tool> {
+        match self.other_than_blade(kind) {
+            Some(FormattingStrategy::Unavailable(tool)) => Some(*tool),
+            _ => None,
+        }
+    }
+
+    /// Name what formats `kind`, so it is clear whether a project's own
+    /// tooling or the built-in formatter produced the result.
+    fn describe(&self, kind: Kind) -> String {
+        match self.other_than_blade(kind) {
+            None => self.blade.describe().to_string(),
+            Some(FormattingStrategy::Disabled | FormattingStrategy::Unavailable(_)) => {
+                "nothing".to_string()
+            }
+            Some(FormattingStrategy::BuiltIn(_)) => "the built-in formatter".to_string(),
+            Some(FormattingStrategy::External(tools)) => tools
+                .iter()
+                .map(|resolved| resolved.tool.name())
+                .collect::<Vec<_>>()
+                .join(" and "),
+        }
+    }
+}
+
+/// Leave the files that the project's `mago.toml` excludes out of the run.
+///
+/// When that file cannot be read, which files it excludes is unknown, so
+/// none of those it is about are formatted and the reason is returned.
+///
+/// Blade templates stay: Mago does not format them, so excluding them from
+/// Mago says nothing about the formatter they do have.
+fn drop_excluded(files: &mut Vec<(Kind, PathBuf)>, strategies: &Strategies) -> Option<Failure> {
+    let mut failure = None;
+    for (kind, language, strategy) in [
+        (Kind::Php, Language::Php, &strategies.php),
+        (Kind::Twig, Language::Twig, &strategies.twig),
+    ] {
+        if !files.iter().any(|(file_kind, _)| *file_kind == kind) {
+            continue;
+        }
+        match strategy.excludes(language) {
+            Ok(None) => {}
+            Ok(Some(excludes)) => {
+                files.retain(|(file_kind, path)| *file_kind != kind || !excludes.contains(path));
+            }
+            Err(message) => {
+                files.retain(|(file_kind, _)| *file_kind != kind);
+                failure = Some(Failure {
+                    display_path: strategy.config_file_name(),
+                    message,
+                });
+            }
+        }
+    }
+    failure
+}
+
+/// Leave the files that nothing formats out of the run, so that its summary
+/// does not count them as formatted, and name what formats the others for
+/// the note the run opens with.
+fn keep_formatted(files: &mut Vec<(Kind, PathBuf)>, strategies: &Strategies) -> Vec<String> {
+    let mut formatters = Vec::new();
+    for kind in Kind::ALL {
+        if !files.iter().any(|(file_kind, _)| *file_kind == kind) {
+            continue;
+        }
+        if let Some(tool) = strategies.missing_tool(kind) {
+            eprintln!(
+                "Warning: this project formats {0} with {1}, but {1} was not found in the \
+                 Composer bin-dir or on PATH. The {0} files are left as they are.",
+                kind.name(),
+                tool.name()
+            );
+        } else if strategies.is_disabled(kind) {
+            eprintln!(
+                "Note: formatting {0} files is turned off in this project. \
+                 They are left as they are.",
+                kind.name()
+            );
+        } else {
+            formatters.push(format!(
+                "{} with {}",
+                kind.name(),
+                strategies.describe(kind)
+            ));
+            continue;
+        }
+        files.retain(|(file_kind, _)| *file_kind != kind);
+    }
+    formatters
+}
+
 /// Everything formatting one file needs, hoisted out of the per-file loop
 /// so the strategies, the config, and the PHP version are resolved once
 /// for the run rather than once per file.
 struct Context<'a> {
     root: &'a Path,
-    strategy: &'a FormattingStrategy,
-    blade_strategy: &'a BladeFormattingStrategy,
+    strategies: &'a Strategies,
     config: &'a FormattingConfig,
-    blade_options: &'a BladeFormatOptions,
+    template_options: &'a TemplateFormatOptions,
     php_version: PhpVersion,
     /// Whether the formatted text is worth keeping; see
     /// [`Reformatted::formatted`].
@@ -274,7 +451,7 @@ struct Context<'a> {
 /// 2 MB default a spawned thread otherwise has.
 fn format_files(
     context: &Context<'_>,
-    files: &[PathBuf],
+    files: &[(Kind, PathBuf)],
     show_progress: bool,
 ) -> (Vec<Reformatted>, Vec<Failure>) {
     let file_count = files.len();
@@ -290,7 +467,8 @@ fn format_files(
                     progress_bar(i + 1, file_count, "Formatting")
                 );
             }
-            Some(format_one(context, &files[i]))
+            let (kind, path) = &files[i];
+            Some(format_one(context, *kind, path))
         })
         .into_iter()
         .map(|(_, outcome)| outcome)
@@ -315,8 +493,8 @@ fn format_files(
     (reformatted, failures)
 }
 
-/// Format the file at `path` through whichever strategy applies to it.
-fn format_one(context: &Context<'_>, path: &Path) -> Outcome {
+/// Format the file at `path` through the strategy for its `kind`.
+fn format_one(context: &Context<'_>, kind: Kind, path: &Path) -> Outcome {
     let display_path = path
         .strip_prefix(context.root)
         .unwrap_or(path)
@@ -333,28 +511,36 @@ fn format_one(context: &Context<'_>, path: &Path) -> Outcome {
         }
     };
 
-    // Blade markup isn't PHP, so a template goes through its own strategy
-    // — the same split the LSP's formatting handler makes.
-    let formatted = if is_blade_path(path) {
-        crate::blade::formatting::format_blade_content(
-            context.blade_strategy,
-            &content,
-            path,
-            Some(context.root),
-            context.config,
-            context.blade_options,
-            &context.cancelled,
-        )
-    } else {
-        formatting::format_content(
-            context.strategy,
+    // Template markup isn't PHP, so a template goes through its own
+    // strategy: the same split the LSP's formatting handler makes.
+    let formatted = match kind {
+        Kind::Php => formatting::format_content(
+            &context.strategies.php,
             &content,
             path,
             Some(context.root),
             context.config,
             context.php_version,
             &context.cancelled,
-        )
+        ),
+        Kind::Blade => crate::blade::formatting::format_blade_content(
+            &context.strategies.blade,
+            &content,
+            path,
+            Some(context.root),
+            context.config,
+            context.template_options,
+            &context.cancelled,
+        ),
+        Kind::Twig => crate::twig::format_twig_content(
+            &context.strategies.twig,
+            &content,
+            path,
+            Some(context.root),
+            context.config,
+            context.template_options,
+            &context.cancelled,
+        ),
     };
 
     match formatted {
@@ -368,32 +554,6 @@ fn format_one(context: &Context<'_>, path: &Path) -> Outcome {
             display_path,
             message,
         }),
-    }
-}
-
-/// Whether a discovered file is a Blade template.
-///
-/// The LSP also honours a `blade` language id on a file named otherwise,
-/// which a command-line run has no client to hear it from.
-fn is_blade_path(path: &Path) -> bool {
-    path.to_str().is_some_and(crate::blade::is_blade_file)
-}
-
-/// Name the resolved PHP strategy for the note the run opens with, so it
-/// is clear whether a project's own tooling or the built-in formatter
-/// produced the result.
-fn describe_strategy(strategy: &FormattingStrategy) -> String {
-    match strategy {
-        FormattingStrategy::Disabled => "formatting disabled".to_string(),
-        FormattingStrategy::Unavailable(tool) => {
-            format!("nothing ({} is not installed)", tool.name())
-        }
-        FormattingStrategy::BuiltIn(_) => "the built-in formatter".to_string(),
-        FormattingStrategy::External(tools) => tools
-            .iter()
-            .map(|resolved| resolved.tool.name())
-            .collect::<Vec<_>>()
-            .join(", "),
     }
 }
 

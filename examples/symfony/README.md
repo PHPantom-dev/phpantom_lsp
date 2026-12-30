@@ -88,6 +88,10 @@ catalogues together, the way a real Symfony project does.
   holds, and complete one where an expression starts. Go to the definition
   of `displayName` in `user.displayName` to reach `User::getDisplayName()`,
   and complete after `user.` to see what else the class has.
+- A template is formatted like a PHP file. Format
+  `templates/demo/_contributors.html.twig` to have its lines indented by the
+  elements and blocks around them and its tags spaced the way Twig's coding
+  standards ask for.
 - Form fields and validation mappings name the properties of the class they
   map. In `src/Form/RegistrationType.php` or `config/validator/User.yaml`, go
   to the definition of `email`, find the references of `$displayName` in

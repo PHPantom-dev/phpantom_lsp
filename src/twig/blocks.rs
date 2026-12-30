@@ -15,7 +15,9 @@
 use std::ops::Range;
 
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
-use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{
+    for_each_twig_block, is_identifier_byte, skip_whitespace, string_end, tag_at, trim_end, word_at,
+};
 
 /// What a template does with a block name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +137,7 @@ pub(crate) fn analyse(content: &str) -> TemplateBlocks {
         let mut calls_from = body;
         let mut closes_itself = false;
         if bytes[body - 1] == b'%'
-            && let Some((tag, after)) = tag_name(content, body, end)
+            && let Some((tag, after)) = tag_at(content, body, end)
         {
             match tag {
                 "block" => {
@@ -232,51 +234,9 @@ pub(crate) fn twig_block_spans(content: &str) -> Vec<SymbolSpan> {
         .collect()
 }
 
-/// The tag a `{% … %}` block whose body spans `body..end` opens with, and
-/// where its name ends.
-fn tag_name(content: &str, body: usize, end: usize) -> Option<(&str, usize)> {
-    let bytes = content.as_bytes();
-    let mut start = body;
-    // `{%-` and `{%~` trim the whitespace around the tag.
-    if matches!(bytes.get(start), Some(b'-' | b'~')) {
-        start += 1;
-    }
-    let span = identifier_at(content, skip_whitespace(bytes, start, end), end)?;
-    Some((&content[span.clone()], span.end))
-}
-
-/// Where the body of a block that spans `body..end` ends, before a `-` or
-/// `~` that trims the whitespace after it.
-fn trim_end(bytes: &[u8], body: usize, end: usize) -> usize {
-    let mut cursor = end;
-    if cursor > body && matches!(bytes[cursor - 1], b'-' | b'~') {
-        cursor -= 1;
-    }
-    while cursor > body && bytes[cursor - 1].is_ascii_whitespace() {
-        cursor -= 1;
-    }
-    cursor
-}
-
 /// The identifier that starts at `start`, before `end`.
 fn identifier_at(content: &str, start: usize, end: usize) -> Option<Range<usize>> {
-    let bytes = content.as_bytes();
-    if !bytes
-        .get(start)
-        .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
-        || start >= end
-    {
-        return None;
-    }
-    let length = bytes[start..end]
-        .iter()
-        .take_while(|byte| is_identifier_byte(**byte))
-        .count();
-    Some(start..start + length)
-}
-
-fn is_identifier_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
+    word_at(content.as_bytes(), start, end).map(|word_end| start..word_end)
 }
 
 /// The template names an `extends` or `embed` expression between `start`
@@ -498,6 +458,16 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn the_text_of_a_verbatim_tag_holds_no_blocks() {
+        assert_eq!(
+            report(
+                "{% block a %}{% verbatim %}{% endblock %}{% block b %}{{ block('c') }}{% endverbatim %}{{ block('d') }}{% endblock %}"
+            ),
+            ["define a 0", "render d 0"]
+        );
     }
 
     #[test]

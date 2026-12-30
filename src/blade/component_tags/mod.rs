@@ -14,6 +14,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::php_type::PhpType;
+use crate::template::reindent::{is_attr_name_char, is_tag_name_char};
 use crate::text_scan::find_byte;
 
 use super::pairing::{self, Pair, Pairing, Stray, Token};
@@ -493,13 +494,6 @@ pub(crate) fn scan_component_tag_calls(
     results
 }
 
-/// The characters a component tag name is spelled with. Dots separate
-/// directories (`forms.input`), a double colon a package namespace
-/// (`pkg::calendar`), and `<x-slot:title>` names a slot the same way.
-pub(crate) fn is_tag_name_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | ':' | '_')
-}
-
 /// The end of the tag-name run starting at `from`.
 pub(crate) fn tag_name_end(bytes: &[u8], from: usize) -> usize {
     let mut j = from;
@@ -507,11 +501,4 @@ pub(crate) fn tag_name_end(bytes: &[u8], from: usize) -> usize {
         j += 1;
     }
     j
-}
-
-/// The characters an HTML attribute name is spelled with, which is a
-/// wider set than a tag name's: `wire:model.live`, `x-on:keydown`, and
-/// `@click` are all legal there.
-pub(crate) fn is_attr_name_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || matches!(ch, '-' | '.' | ':' | '_' | '@')
 }

@@ -2010,22 +2010,22 @@ fn resolve_class_fully_merges_transitive_interface_constants() {
 /// An implementing class picks up the members its interface contributes
 /// whether or not that interface was resolved (and cached) first.
 ///
-/// `Illuminate\Contracts\View\View` gets its concrete class bound as a
-/// mixin while it is being fully resolved, so a merge that skipped the
-/// full resolution when the cache was cold saw the bare contract.
-#[cfg(feature = "laravel")]
+/// The members of an interface's `@mixin` are added while it is being fully
+/// resolved, so a merge that skipped the full resolution when the cache was
+/// cold saw the bare interface.
 #[test]
 fn interface_merge_matches_with_and_without_a_warm_cache() {
-    let mut contract = make_class("Illuminate\\Contracts\\View\\View");
+    let mut contract = make_class("App\\Contracts\\View");
     contract.kind = ClassLikeKind::Interface;
+    contract.mixins = vec![atom("App\\Views\\Renderer")];
 
-    let mut concrete = make_class("Illuminate\\View\\View");
+    let mut concrete = make_class("App\\Views\\Renderer");
     concrete
         .methods
         .push(Arc::new(make_method("render", Some("string"))));
 
     let mut view = make_class("App\\Views\\Profile");
-    view.interfaces = vec![atom("Illuminate\\Contracts\\View\\View")];
+    view.interfaces = vec![atom("App\\Contracts\\View")];
 
     let contract_arc = Arc::new(contract);
     let concrete_arc = Arc::new(concrete);
@@ -2038,8 +2038,8 @@ fn interface_merge_matches_with_and_without_a_warm_cache() {
             let name = name.as_str();
             let name = name.strip_prefix('\\').unwrap_or(name);
             match name {
-                "Illuminate\\Contracts\\View\\View" => Some(Arc::clone(&contract_arc)),
-                "Illuminate\\View\\View" => Some(Arc::clone(&concrete_arc)),
+                "App\\Contracts\\View" => Some(Arc::clone(&contract_arc)),
+                "App\\Views\\Renderer" => Some(Arc::clone(&concrete_arc)),
                 "App\\Views\\Profile" => Some(Arc::clone(&view_arc)),
                 _ => None,
             }
@@ -2065,7 +2065,7 @@ fn interface_merge_matches_with_and_without_a_warm_cache() {
     );
     assert!(
         from_cold.methods.iter().any(|m| m.name == "render"),
-        "the contract's bound concrete should come through either way"
+        "the interface's mixin should come through either way"
     );
 }
 

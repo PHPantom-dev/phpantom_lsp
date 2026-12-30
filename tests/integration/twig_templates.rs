@@ -4,8 +4,8 @@
 use crate::common::message_text;
 
 use crate::common::{
-    completion_response, initialize_with_options, open_document, position_in, response_labels,
-    uri_for,
+    apply_edits, completion_response, initialize_with_options, open_document, position_in,
+    response_labels, uri_for,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -213,6 +213,38 @@ async fn only_missing_names_of_a_template_extension_are_reported() {
         reported,
         vec!["Unknown template 'missing.html'".to_string()]
     );
+}
+
+/// The templates of a project that names them `.html` are formatted as
+/// templates, and any other `.html` file is left to the editor.
+#[tokio::test]
+async fn only_the_html_files_that_are_templates_are_formatted() {
+    let (backend, dir) = workspace(&[]).await;
+    for (path, expected) in [
+        (
+            "theme/default/list.html",
+            Some("{% block content %}\n    <p>{{ x }}</p>\n{% endblock %}\n"),
+        ),
+        ("docs/page.html", None),
+    ] {
+        let uri = uri_for(&dir, path);
+        let text = "{% block content %}\n<p>{{x}}</p>\n{% endblock %}\n";
+        open_document(&backend, &uri, "html", text).await;
+        let edits = backend
+            .formatting(DocumentFormattingParams {
+                text_document: TextDocumentIdentifier { uri },
+                options: FormattingOptions {
+                    tab_size: 4,
+                    insert_spaces: true,
+                    ..FormattingOptions::default()
+                },
+                work_done_progress_params: WorkDoneProgressParams::default(),
+            })
+            .await
+            .unwrap();
+        let formatted = edits.map(|edits| apply_edits(text, &edits));
+        assert_eq!(formatted.as_deref(), expected, "{path}");
+    }
 }
 
 /// Route names are Symfony's, so outside Symfony a template's `path()` is

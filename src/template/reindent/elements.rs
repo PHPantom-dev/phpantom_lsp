@@ -1,6 +1,6 @@
 //! How the reindenter classifies HTML elements: the ones without a
-//! closing tag, the ones whose children stay at their level, the ones
-//! that flow with text, and the ones whose body is kept or shifted whole.
+//! closing tag, the ones that flow with text, and the ones whose body is
+//! kept or shifted whole.
 
 use super::RegionKind;
 
@@ -10,11 +10,8 @@ pub(super) const VOID_ELEMENTS: &[&str] = &[
     "track", "wbr",
 ];
 
-/// Elements whose children are not indented.
-pub(super) const UNINDENTED_ELEMENTS: &[&str] = &["html"];
-
 /// Elements that flow with text, so one followed by text on its line is
-/// prose and opens nothing.
+/// prose and indents nothing.
 pub(super) const INLINE_ELEMENTS: &[&str] = &[
     "a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q",
     "rp", "rt", "ruby", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var",
@@ -27,6 +24,22 @@ pub(crate) const PRESERVED_ELEMENTS: &[&str] = &["pre", "textarea"];
 /// Elements whose body is another language, shifted as a block rather
 /// than reindented line by line.
 pub(crate) const OPAQUE_ELEMENTS: &[&str] = &["script", "style"];
+
+/// The elements that the opening tag of `name` ends when they are open
+/// right around it, because HTML lets their closing tags be left out.
+pub(super) fn implied_ends(name: &str) -> &'static [&'static str] {
+    match name {
+        "li" => &["li"],
+        "p" => &["p"],
+        "dt" | "dd" => &["dt", "dd"],
+        "option" => &["option"],
+        "optgroup" => &["option", "optgroup"],
+        "td" | "th" => &["td", "th"],
+        "tr" => &["td", "th", "tr"],
+        "tbody" | "tfoot" => &["td", "th", "tr", "thead", "tbody"],
+        _ => &[],
+    }
+}
 
 pub(super) fn element_region_kind(name: &str) -> Option<RegionKind> {
     if PRESERVED_ELEMENTS.contains(&name) {

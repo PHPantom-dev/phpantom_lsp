@@ -697,7 +697,7 @@ async fn a_close_template_name_is_offered() {
 }
 
 /// A Twig template or a YAML file belongs to another extension: PHPantom
-/// answers there for the names it reads, and leaves formatting,
+/// answers there for the names it reads and formats the template, and leaves
 /// highlighting, outline, folding, and the rest to that extension.
 #[tokio::test]
 async fn resource_documents_answer_only_for_the_names_they_hold() {
@@ -714,7 +714,9 @@ async fn resource_documents_answer_only_for_the_names_they_hold() {
         definition_lines(&backend, &page, position_in(PAGE_TWIG, "extends 'base", 10)).await;
     assert_eq!(found, vec![(uri_for(&dir, "templates/base.html.twig"), 0)]);
 
-    for (uri, content) in [(&page, PAGE_TWIG), (&services, SERVICES_YAML)] {
+    for (uri, content, is_formatted) in
+        [(&page, PAGE_TWIG, true), (&services, SERVICES_YAML, false)]
+    {
         let document = TextDocumentIdentifier { uri: uri.clone() };
         let at = TextDocumentPositionParams {
             text_document: document.clone(),
@@ -745,7 +747,7 @@ async fn resource_documents_answer_only_for_the_names_they_hold() {
             })
             .await
             .unwrap();
-        assert!(formatting.is_none(), "formatting in {uri:?}");
+        assert_eq!(formatting.is_some(), is_formatted, "formatting in {uri:?}");
 
         let range_formatting = backend
             .range_formatting(DocumentRangeFormattingParams {
@@ -756,7 +758,11 @@ async fn resource_documents_answer_only_for_the_names_they_hold() {
             })
             .await
             .unwrap();
-        assert!(range_formatting.is_none(), "range formatting in {uri:?}");
+        assert_eq!(
+            range_formatting.is_some(),
+            is_formatted,
+            "range formatting in {uri:?}"
+        );
 
         let folding = backend
             .folding_range(FoldingRangeParams {

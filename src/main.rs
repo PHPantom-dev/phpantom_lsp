@@ -130,13 +130,13 @@ enum Command {
         project: ProjectArgs,
     },
 
-    /// Format PHP files and Blade templates across the project.
+    /// Format PHP files and Blade and Twig templates across the project.
     ///
     /// Runs the same formatter the editor runs on save: a Laravel Pint,
     /// php-cs-fixer, or PHP_CodeSniffer the project depends on, and the
-    /// built-in formatter otherwise. Blade templates are reindented by
-    /// the built-in reindenter unless the project formats them with Pint
-    /// or blade-formatter.
+    /// built-in formatter otherwise. Blade and Twig templates have
+    /// built-in formatters of their own, used unless the project formats
+    /// Blade with Pint or blade-formatter, or Twig with twig-cs-fixer.
     ///
     /// With --check nothing is written: the files that are not formatted
     /// are listed and the command exits non-zero, so a CI job can require
@@ -153,16 +153,16 @@ enum Command {
         #[arg(long)]
         check: bool,
 
-        /// Spaces per indentation level for Blade templates.
+        /// Spaces per indentation level for Blade and Twig templates.
         ///
-        /// Only the built-in Blade reindenter reads this; it takes the
-        /// value from the editor over LSP and has no other source for it
+        /// Only the built-in template formatters read this; they take the
+        /// value from the editor over LSP and have no other source for it
         /// on the command line. PHP files are formatted to the project's
         /// own rules either way.
         #[arg(long, value_name = "N", default_value_t = 4)]
         indent_size: usize,
 
-        /// Indent Blade templates with tabs instead of spaces.
+        /// Indent Blade and Twig templates with tabs instead of spaces.
         #[arg(long, conflicts_with = "indent_size")]
         use_tabs: bool,
 

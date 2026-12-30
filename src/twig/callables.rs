@@ -25,7 +25,10 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::twig::sites::TwigCallableTarget;
-use crate::twig::syntax::{for_each_twig_block, skip_whitespace, string_end};
+use crate::twig::syntax::{
+    for_each_twig_block, is_identifier_byte, is_identifier_start, skip_whitespace, string_end,
+    tag_at, word_at,
+};
 
 /// The class Twig's own filters and functions are declared by.  Until it is
 /// read, a name nothing declares may be one of Twig's.
@@ -304,51 +307,6 @@ impl Backend {
 
 // ─── Templates ──────────────────────────────────────────────────────────────
 
-pub(super) fn is_identifier_start(byte: u8) -> bool {
-    byte.is_ascii_alphabetic() || byte == b'_'
-}
-
-pub(super) fn is_identifier_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
-}
-
-/// The identifier that starts at `start`, and where it ends.
-pub(super) fn word_at(bytes: &[u8], start: usize, end: usize) -> Option<usize> {
-    if start >= end || !is_identifier_start(bytes[start]) {
-        return None;
-    }
-    Some(
-        start
-            + bytes[start..end]
-                .iter()
-                .take_while(|byte| is_identifier_byte(**byte))
-                .count(),
-    )
-}
-
-/// The tag a `{% … %}` block whose body spans `body..end` opens with, and
-/// where its name ends.
-pub(crate) fn tag_at(content: &str, body: usize, end: usize) -> Option<(&str, usize)> {
-    let bytes = content.as_bytes();
-    let mut start = body;
-    // `{%-` and `{%~` trim the whitespace around the tag.
-    if matches!(bytes.get(start), Some(b'-' | b'~')) {
-        start += 1;
-    }
-    let start = skip_whitespace(bytes, start, end);
-    let name_end = word_at(bytes, start, end)?;
-    Some((&content[start..name_end], name_end))
-}
-
-/// The tags whose body is written out as it stands rather than read.
-pub(crate) fn opens_raw_text(tag: &str) -> Option<&'static str> {
-    match tag {
-        "verbatim" => Some("endverbatim"),
-        "raw" => Some("endraw"),
-        _ => None,
-    }
-}
-
 /// The names a template's macros go by: the ones it defines with
 /// `{% macro %}` and the ones it imports with `{% from … import %}`, under
 /// the name the import gives them.
@@ -399,33 +357,20 @@ pub(crate) fn twig_callable_spans(content: &str) -> Vec<SymbolSpan> {
     let bytes = content.as_bytes();
     let macros = macro_names(content);
     let mut spans = Vec::new();
-    let mut raw_until: Option<&'static str> = None;
     for_each_twig_block(content, |body, end| {
         let tag = (bytes[body - 1] == b'%')
             .then(|| tag_at(content, body, end))
             .flatten();
-        if let Some(close) = raw_until {
-            if tag.is_some_and(|(tag, _)| tag == close) {
-                raw_until = None;
-            }
-            return;
-        }
         let (start, filter_first) = match tag {
-            Some((tag, after)) => {
-                if let Some(close) = opens_raw_text(tag) {
-                    raw_until = Some(close);
-                    return;
-                }
-                match tag {
-                    // A macro's name and arguments, the names an import
-                    // brings in, the names a guard tests for, and a cache
-                    // tag's `ttl()` and `tags()` are the tag's own syntax.
-                    "macro" | "from" | "import" | "guard" | "cache" => return,
-                    // `{% apply upper|escape %}` applies `upper` too.
-                    "apply" | "filter" => (after, true),
-                    _ => (after, false),
-                }
-            }
+            Some((tag, after)) => match tag {
+                // A macro's name and arguments, the names an import brings
+                // in, the names a guard tests for, and a cache tag's
+                // `ttl()` and `tags()` are the tag's own syntax.
+                "macro" | "from" | "import" | "guard" | "cache" => return,
+                // `{% apply upper|escape %}` applies `upper` too.
+                "apply" | "filter" => (after, true),
+                _ => (after, false),
+            },
             None => (body, false),
         };
         scan_expression(content, start, end, filter_first, &macros, &mut spans);

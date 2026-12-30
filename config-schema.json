@@ -308,6 +308,10 @@
           "type": "string",
           "description": "Command or path to run phpcbf. Unset: auto-detect from composer.json require-dev. Empty string: disable phpcbf. Any other value: use as the command."
         },
+        "twig-cs-fixer": {
+          "type": "string",
+          "description": "Command or path to run twig-cs-fixer on Twig templates. Unset: auto-detect from composer.json require-dev or a .twig-cs-fixer.php or .twig-cs-fixer.dist.php in the workspace root. Empty string: disable twig-cs-fixer. Any other value: use as the command."
+        },
         "timeout": {
           "type": "integer",
           "description": "Maximum runtime in milliseconds per external formatting tool before it is killed. Applied per tool, not for the combined pipeline.",
@@ -379,7 +383,7 @@
     },
     "mago": {
       "type": "object",
-      "description": "Mago proxy settings. Mago is only activated when mago.toml exists at the workspace root. PHPantom can run mago lint and mago analyze on each file save and surface their findings as LSP diagnostics.",
+      "description": "Mago proxy settings. Mago is only activated when its config (mago.toml, or the YAML, JSON or mago.dist.* variant) exists at the workspace root. PHPantom can run mago lint and mago analyze on each file save and surface their findings as LSP diagnostics.",
       "properties": {
         "command": {
           "type": "string",

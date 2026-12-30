@@ -4,6 +4,7 @@ use super::{ComponentBinding, ComponentParameter, ComponentResolver, ComponentTa
 
 use crate::blade::component_tags::{self, TagKind};
 use crate::template::attribute_names::camel_case_attr_name;
+use crate::template::reindent::is_tag_name_char;
 
 /// A `<x-…>` / `<flux:…>` / `<livewire:…>` tag opening (or its closing counterpart)
 /// found at the current scan position.
@@ -334,7 +335,7 @@ pub(super) fn component_tag_at(rem: &[char]) -> Option<ComponentTag> {
         }
         let name_start = after_angle + prefix.len();
         let mut end = name_start;
-        while end < rem.len() && component_tags::is_tag_name_char(rem[end]) {
+        while end < rem.len() && is_tag_name_char(rem[end]) {
             end += 1;
         }
         if end == name_start {

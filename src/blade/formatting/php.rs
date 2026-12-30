@@ -53,9 +53,9 @@ use mago_formatter::settings::FormatSettings;
 use mago_php_version::PHPVersion;
 
 use crate::atom::bytes_to_str;
-use crate::blade::component_tags::is_attr_name_char;
 use crate::blade::directives::{DirectiveHead, directive_head};
 use crate::blade::signature::{echo_delimiters, is_echo_start, matching_paren};
+use crate::template::reindent::is_attr_name_char;
 use crate::text_scan::{find, find_byte};
 
 use super::reindent::{
@@ -393,7 +393,8 @@ impl Scanner<'_> {
     fn attribute(&mut self, at: usize, component: bool) -> usize {
         let (name, value) = attribute_head(self.bytes, at, self.bytes.len());
         match value {
-            AttributeValue::None(end) | AttributeValue::Unquoted(end) => end,
+            AttributeValue::None(end) => end,
+            AttributeValue::Unquoted(value) => value.end,
             AttributeValue::Quoted(quote_at) => {
                 let name = &self.src[name];
                 self.attribute_value(quote_at, !is_javascript_attribute(name, component))

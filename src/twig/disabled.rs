@@ -7,13 +7,17 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use mago_syntax::cst::*;
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
+use crate::config::FormattingConfig;
+use crate::formatting::FormattingStrategy;
 use crate::symbol_map::extraction::ExtractionCtx;
 use crate::symbol_map::{ReceiverClass, StringKeyKind, SymbolSpan};
+use crate::template::TemplateFormatOptions;
 
 /// What a file's symbol map records for Twig: nothing.
 #[derive(Debug, Clone, Default)]
@@ -36,6 +40,10 @@ impl TwigCallables {
 }
 
 pub(crate) fn is_twig_uri(_uri: &str) -> bool {
+    false
+}
+
+pub(crate) fn is_twig_path(_path: &Path) -> bool {
     false
 }
 
@@ -85,6 +93,26 @@ pub(crate) fn record_twig_render_context(
     _template_start: usize,
     _ctx: &mut ExtractionCtx<'_>,
 ) {
+}
+
+pub(crate) fn discover_twig_templates(
+    _backend: &Backend,
+    _workspace_root: &Path,
+    _path_filters: &[PathBuf],
+) -> Vec<PathBuf> {
+    Vec::new()
+}
+
+pub(crate) fn format_twig_content(
+    _strategy: &FormattingStrategy,
+    _content: &str,
+    _file_path: &Path,
+    _workspace_root: Option<&Path>,
+    _config: &FormattingConfig,
+    _options: &TemplateFormatOptions,
+    _cancelled: &AtomicBool,
+) -> Result<Option<String>, String> {
+    Ok(None)
 }
 
 impl Backend {
@@ -223,6 +251,17 @@ impl Backend {
         _name: &str,
     ) -> String {
         String::new()
+    }
+
+    pub(crate) fn format_twig_content(
+        &self,
+        _strategy: &FormattingStrategy,
+        _file_path: &Path,
+        _content: &str,
+        _options: &TemplateFormatOptions,
+        _cancelled: &AtomicBool,
+    ) -> Result<Option<String>, String> {
+        Ok(None)
     }
 
     pub(crate) fn twig_attribute_hover(
