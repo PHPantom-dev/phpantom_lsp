@@ -1031,17 +1031,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1243-a-function-declared-inside-a-method-body-completes-as-a-class-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1243. A function declared inside a method body completes as a class member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1693,17 +1682,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1243-a-function-declared-inside-a-method-body-completes-as-a-class-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1243. A function declared inside a method body completes as a class member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1793,24 +1771,6 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1243-a-function-declared-inside-a-method-body-completes-as-a-class-member">B1243. A function declared inside a method body completes as a class member<a class="headerlink" href="#b1243-a-function-declared-inside-a-method-body-completes-as-a-class-member" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Child extends Base {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public function run(): void {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        function han|   // offers Base::handle(); should offer nothing</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        function __|    // offers __construct() and the other magic methods; the same</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    }</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>try_method_override_completion</code> (<code>src/completion/handler/member_access.rs</code>)
-only checks that the cursor is somewhere inside a class and follows the
-<code>function</code> keyword. <code>try_class_root_member_completion</code>, in the same file,
-already requires the class body's own brace depth, through
-<code>is_class_body_member_start</code>. That check rejects a position where modifiers or
-<code>function</code> are already typed, so its brace scan has to be shared rather than
-called as is. The <code>const</code> and property branches go through the same entry
-point and need the same check. An anonymous class inside a method must keep
-its completions.</p>
 <h3 id="b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds">B1245. <code>analyze --resolutions</code> takes minutes on code that <code>analyze</code> checks in seconds<a class="headerlink" href="#b1245-analyze-resolutions-takes-minutes-on-code-that-analyze-checks-in-seconds" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <p>On <code>phpstan-src</code>, <code>analyze</code> finishes in seconds while <code>analyze --resolutions</code>
