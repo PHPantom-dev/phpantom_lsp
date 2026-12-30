@@ -9,7 +9,8 @@ use crate::class_lookup::find_class_at_offset;
 use crate::signature_render::detect_class_indent;
 use crate::text_position::{offset_to_position, position_to_offset};
 use crate::text_scan::{
-    is_ident_byte, keyword_ends_at, scan_ident_backward, skip_block_comment, skip_line_comment,
+    find, is_ident_byte, keyword_ends_at, scan_ident_backward, skip_block_comment,
+    skip_line_comment,
 };
 use crate::types::ClassInfo;
 
@@ -161,8 +162,9 @@ fn in_const_initializer(bytes: &[u8], from: usize, pos: usize) -> bool {
     in_value
 }
 
-/// Whether the cursor sits at the start of a new member declaration in the
-/// class-like body whose opening brace is at `body_start`.
+/// Offset where the member declaration around the cursor starts, when the
+/// cursor is directly in the class-like body whose opening brace is at
+/// `body_start`.  It is the cursor itself when nothing has been typed yet.
 ///
 /// Scans forward from the brace with a PHP-aware lexer so that comments,
 /// docblocks, attributes, strings, and heredocs before the cursor are
@@ -170,21 +172,12 @@ fn in_const_initializer(bytes: &[u8], from: usize, pos: usize) -> bool {
 /// this: `// closes with }` and `/** @var int */` both end on bytes that
 /// look like ordinary code from behind.
 ///
-/// The cursor qualifies when, at the class body's own brace depth, the
-/// only thing between the last `{`/`}`/`;` boundary and the cursor is
-/// skippable trivia plus an optional `$` and identifier characters.
-/// Nested braces (method bodies, property hooks, trait-use adaptation
-/// blocks) therefore fall out for free, as does any position inside a
-/// comment or string literal.
-///
-/// A leading `$` before the partial is accepted too (`$on|` for a
-/// property override); the caller distinguishes it via
-/// [`class_body_partial_starts_with_dollar`].
-pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, cursor: usize) -> bool {
-    let bytes = content.as_bytes();
-    let cursor = cursor.min(bytes.len());
+/// Returns `None` inside nested braces (method bodies, property hooks,
+/// trait-use adaptation blocks), a comment that runs past the cursor, a
+/// string literal, or inline HTML.
+fn class_body_member_start(bytes: &[u8], body_start: usize, cursor: usize) -> Option<usize> {
     if body_start >= cursor || bytes.get(body_start) != Some(&b'{') {
-        return false;
+        return None;
     }
 
     // Offset of the first significant byte of the member being typed, or
@@ -197,7 +190,7 @@ pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, curso
         let b = bytes[i];
         match b {
             b'/' if bytes.get(i + 1) == Some(&b'/') => {
-                i = skip_line_comment(bytes, i);
+                i = skip_line_comment_or_to_close_tag(bytes, i);
                 continue;
             }
             b'#' if bytes.get(i + 1) == Some(&b'[') => {
@@ -205,27 +198,33 @@ pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, curso
                 // leave the member-start position intact.
                 let end = skip_attribute(bytes, i);
                 if end > cursor {
-                    return false;
+                    return None;
                 }
                 i = end;
                 continue;
             }
             b'#' => {
-                i = skip_line_comment(bytes, i);
+                i = skip_line_comment_or_to_close_tag(bytes, i);
                 continue;
             }
             b'/' if bytes.get(i + 1) == Some(&b'*') => {
                 let end = skip_block_comment(bytes, i);
                 if end > cursor {
-                    return false;
+                    return None;
                 }
                 i = end;
+                continue;
+            }
+            b'?' if bytes.get(i + 1) == Some(&b'>') => {
+                // A method body can leave PHP for a template, whose
+                // apostrophes and braces are not code.
+                i = find(bytes, i + 2, cursor, b"<?")? + 2;
                 continue;
             }
             b'\'' | b'"' => {
                 let end = crate::text_scan::skip_string_forward(bytes, i);
                 if end > cursor {
-                    return false;
+                    return None;
                 }
                 if pending_start.is_none() {
                     pending_start = Some(i);
@@ -236,7 +235,7 @@ pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, curso
             b'<' if bytes[i..].starts_with(b"<<<") => {
                 let end = skip_heredoc(bytes, i);
                 if end > cursor {
-                    return false;
+                    return None;
                 }
                 if pending_start.is_none() {
                     pending_start = Some(i);
@@ -252,7 +251,7 @@ pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, curso
                 if depth == 0 {
                     // The body's closing brace: the cursor is past the
                     // end of this class.
-                    return false;
+                    return None;
                 }
                 depth -= 1;
                 if depth == 0 {
@@ -267,17 +266,43 @@ pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, curso
         i += 1;
     }
 
-    if depth != 0 {
+    (depth == 0).then(|| pending_start.unwrap_or(cursor))
+}
+
+/// Whether the cursor sits at the start of a new member declaration in the
+/// class-like body whose opening brace is at `body_start`: nothing of the
+/// member has been typed but an optional `$` and identifier characters.
+///
+/// A leading `$` before the partial is accepted too (`$on|` for a
+/// property override); the caller distinguishes it via
+/// [`class_body_partial_starts_with_dollar`].
+pub(crate) fn is_class_body_member_start(content: &str, body_start: usize, cursor: usize) -> bool {
+    let bytes = content.as_bytes();
+    let cursor = cursor.min(bytes.len());
+    let Some(start) = class_body_member_start(bytes, body_start, cursor) else {
         return false;
-    }
-    let Some(start) = pending_start else {
-        return true;
     };
-    let mut k = start;
-    if bytes[k] == b'$' {
-        k += 1;
-    }
-    bytes[k..cursor].iter().all(|&b| is_ident_byte(b))
+    let typed = &bytes[start..cursor];
+    typed
+        .strip_prefix(b"$")
+        .unwrap_or(typed)
+        .iter()
+        .all(|&b| is_ident_byte(b))
+}
+
+/// Whether the cursor is directly in the class-like body whose opening
+/// brace is at `body_start`, with any part of a member declaration typed
+/// before it, rather than in a method body or other nested block.
+pub(crate) fn is_directly_in_class_body(content: &str, body_start: usize, cursor: usize) -> bool {
+    let bytes = content.as_bytes();
+    class_body_member_start(bytes, body_start, cursor.min(bytes.len())).is_some()
+}
+
+/// Offset just past the line comment at `i`, which ends at the line break or
+/// at a `?>` before it.
+fn skip_line_comment_or_to_close_tag(bytes: &[u8], i: usize) -> usize {
+    let end = skip_line_comment(bytes, i);
+    find(bytes, i, end, b"?>").unwrap_or(end)
 }
 
 /// Whether the partial identifier at `cursor` is preceded by `$`.

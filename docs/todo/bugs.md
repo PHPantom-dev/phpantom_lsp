@@ -77,29 +77,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1243. A function declared inside a method body completes as a class member
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Child extends Base {
-    public function run(): void {
-        function han|   // offers Base::handle(); should offer nothing
-        function __|    // offers __construct() and the other magic methods; the same
-    }
-}
-```
-
-`try_method_override_completion` (`src/completion/handler/member_access.rs`)
-only checks that the cursor is somewhere inside a class and follows the
-`function` keyword. `try_class_root_member_completion`, in the same file,
-already requires the class body's own brace depth, through
-`is_class_body_member_start`. That check rejects a position where modifiers or
-`function` are already typed, so its brace scan has to be shared rather than
-called as is. The `const` and property branches go through the same entry
-point and need the same check. An anonymous class inside a method must keep
-its completions.
-
 ### B1245. `analyze --resolutions` takes minutes on code that `analyze` checks in seconds
 
 **Impact: Low · Complexity: Low**

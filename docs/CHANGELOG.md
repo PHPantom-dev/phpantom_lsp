@@ -877,6 +877,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unsaved edits are not replaced by the file on disk.** Looking up a class, function or constant could read an open file from disk and put that version over the one being edited, so a class renamed in the editor was unknown under its new name until the next keystroke. Such a lookup now reads the open file from the editor, also when it was opened through a symbolic link. A name that another file declares too is found there once the open file gives it up, and one whose own file is only half typed, below an unclosed comment for example, stays known. Closing a package's file without saving brings back the classes it has on disk. Contributed by @whallysson.
 - **Override completion leaves out `final` members.** A `final` constant is no longer offered in a class body, and a `final` method or constant no longer offers the version it overrides from further up the hierarchy.
 - **Completing a method name after `abstract function` writes an abstract method.** The declaration now ends in `;` instead of getting a body, and inherited methods that already have a body, which PHP does not allow to be made abstract, are no longer offered there.
+- **A function declared inside a method body is not completed as a class member.** Naming a nested function, or a `static` variable, no longer offers the methods and properties the class could override.
 
 #### Code actions
 

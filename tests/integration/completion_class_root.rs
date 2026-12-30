@@ -1184,3 +1184,111 @@ async fn final_members_hide_the_declarations_they_override() {
     assert!(!names.contains(&"lock"), "got: {names:?}");
     assert!(!names.contains(&"LOCKED"), "got: {names:?}");
 }
+
+/// A function or `static` variable declared inside a method body is not a
+/// member of the class around it.
+#[tokio::test]
+async fn declarations_inside_a_method_body_offer_no_members() {
+    for declaration in [
+        "function han",
+        "function __",
+        "const HAN",
+        "static $han",
+        "if (true) { function han",
+    ] {
+        let text = format!(
+            concat!(
+                "<?php\n",
+                "class Base {{\n",
+                "    public const HANDLED = 1;\n",
+                "    public static int $handled = 0;\n",
+                "    public function handle(): void {{}}\n",
+                "}}\n",
+                "class Child extends Base {{\n",
+                "    public function run(): void {{\n",
+                "{}\n",
+                "    }}\n",
+                "}}\n",
+            ),
+            declaration
+        );
+        let items =
+            completion_items(&text, "file:///nested.php", 8, declaration.len() as u32).await;
+        assert!(
+            items.is_empty(),
+            "`{declaration}` in a method body, got: {:?}",
+            items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[tokio::test]
+async fn typed_modifiers_in_an_anonymous_class_inside_a_method_offer_members() {
+    for (declaration, expected) in [
+        ("public function han", "handle"),
+        ("public function __c", "__construct"),
+        ("public const HAN", "HANDLED"),
+        ("public static $han", "handled"),
+    ] {
+        let text = format!(
+            concat!(
+                "<?php\n",
+                "class Base {{\n",
+                "    public const HANDLED = 1;\n",
+                "    public static int $handled = 0;\n",
+                "    public function handle(): void {{}}\n",
+                "}}\n",
+                "class Factory {{\n",
+                "    public function make(): object {{\n",
+                "        return new class extends Base {{\n",
+                "{}\n",
+                "        }};\n",
+                "    }}\n",
+                "}}\n",
+            ),
+            declaration
+        );
+        let items =
+            completion_items(&text, "file:///anon_mod.php", 9, declaration.len() as u32).await;
+        assert!(
+            items
+                .iter()
+                .any(|i| i.filter_text.as_deref() == Some(expected)),
+            "`{declaration}` in an anonymous class, got: {:?}",
+            items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
+        );
+    }
+}
+
+/// Apostrophes and braces in the HTML a method prints are not PHP, so they
+/// must not hide the member position after it.
+#[tokio::test]
+async fn members_complete_after_a_method_that_prints_html() {
+    for declaration in ["han", "public function han"] {
+        let text = format!(
+            concat!(
+                "<?php\n",
+                "class Base {{\n",
+                "    public function handle(): void {{}}\n",
+                "}}\n",
+                "class Widget extends Base {{\n",
+                "    public function render(): void {{\n",
+                "        // leave PHP ?>\n",
+                "        <p>Don't {{ panic</p>\n",
+                "        <?php\n",
+                "    }}\n",
+                "{}\n",
+                "}}\n",
+            ),
+            declaration
+        );
+        let items = completion_items(&text, "file:///html.php", 10, declaration.len() as u32).await;
+        assert!(
+            items
+                .iter()
+                .any(|i| i.filter_text.as_deref() == Some("handle")),
+            "`{declaration}` after inline HTML, got: {:?}",
+            items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()
+        );
+    }
+}

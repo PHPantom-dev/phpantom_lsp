@@ -35,8 +35,8 @@ pub(crate) use position::{
     DeclaredModifiers, class_body_partial_starts_with_dollar, declared_modifiers,
     enclosing_class_at_position, extract_method_name_partial, indent_for_position,
     is_after_const_keyword, is_after_function_keyword, is_class_body_member_start,
-    is_member_declaration_name_position_at_offset, is_property_declaration_name_position,
-    line_start_position,
+    is_directly_in_class_body, is_member_declaration_name_position_at_offset,
+    is_property_declaration_name_position, line_start_position,
 };
 
 const METHOD_OVERRIDE_ATTR_MIN: PhpVersion = PhpVersion::new(8, 3);

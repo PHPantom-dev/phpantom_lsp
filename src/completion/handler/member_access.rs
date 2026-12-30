@@ -322,7 +322,8 @@ impl Backend {
             collect_overridable_constants, collect_overridable_methods,
             collect_overridable_properties, declared_modifiers, enclosing_class_at_position,
             extract_method_name_partial, indent_for_position, is_after_const_keyword,
-            is_after_function_keyword, is_property_declaration_name_position, line_start_position,
+            is_after_function_keyword, is_directly_in_class_body,
+            is_property_declaration_name_position, line_start_position,
         };
 
         let class = enclosing_class_at_position(&ctx.classes, content, position)?;
@@ -330,6 +331,12 @@ impl Backend {
             class.kind,
             crate::types::ClassLikeKind::Class | crate::types::ClassLikeKind::Trait
         ) {
+            return None;
+        }
+        // A function, constant or static variable declared inside a method
+        // body is not a member.
+        let cursor_offset = position_to_offset(content, position) as usize;
+        if !is_directly_in_class_body(content, class.start_offset as usize, cursor_offset) {
             return None;
         }
 

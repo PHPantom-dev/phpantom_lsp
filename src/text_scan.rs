@@ -40,7 +40,6 @@ pub(crate) fn escape_literal_value(value: &str, quote: char) -> String {
     text
 }
 
-#[cfg(any(feature = "laravel", feature = "tempest"))]
 /// The first occurrence of `needle` in `bytes[from..limit]`, as an offset
 /// into `bytes`.  `None` when the window is empty or out of range.
 pub(crate) fn find(bytes: &[u8], from: usize, limit: usize, needle: &[u8]) -> Option<usize> {
