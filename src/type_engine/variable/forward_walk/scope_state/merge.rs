@@ -92,10 +92,12 @@ impl ScopeState {
     }
 
     /// Whether a local `used` accepts holds what it held in `before` inside
-    /// an array, or a type that contains itself, which it did not hold then.
+    /// an array, where `may_nest` says the loop can put it there, or a type
+    /// that contains itself, which it did not hold then.
     pub(crate) fn nests_values_of(
         &self,
         before: &ScopeState,
+        may_nest: impl Fn(&Atom) -> bool,
         used: impl Fn(&Atom) -> bool,
     ) -> bool {
         before
@@ -104,8 +106,8 @@ impl ScopeState {
                 let mut types = now.into_iter().flatten();
                 let held = before.map(|types| ResolvedType::types_joined(types));
                 let nests = |ty: &PhpType| match &held {
-                    Some(held) => ty.nests_value_of(held),
-                    None => ty.contains_recursion(),
+                    Some(held) if may_nest(key) => ty.nests_value_of(held),
+                    _ => ty.contains_recursion(),
                 };
                 if types.any(|rt| nests(&rt.type_string)) && used(key) {
                     ControlFlow::Break(())

@@ -21,29 +21,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1252. Lists nested one per loop cost twice as much per level
-
-**Impact: Low · Complexity: High**
-
-Past about eight levels, each further loop that fills a list of its own and
-adds it to the list of the loop around it doubles the work, since the types
-themselves keep growing until they fold into a recursive one. Instructions
-executed by an optimized build (callgrind, so other load on the machine does
-not matter), analysing one file with a function of nested
-`while (rand(0, $x)) { $l1 = []; … $l0[] = $l1; }` loops:
-
-| Levels | Instructions |
-| ---: | ---: |
-| 8 | 0.11 G |
-| 9 | 0.18 G |
-| 10 | 0.27 G |
-| 11 | 0.57 G |
-| 12 | 1.01 G |
-
-A nested loop goes on from where its last walk left it, which joins these large
-types more often than starting over on every pass did. Real code nested this
-deep is rare: the six-deep `while` and `switch` nest in WordPress'
-`wp-includes/ID3/module.audio-video.matroska.php` does not run into this.
+No outstanding items.
 
 ## Type comparison
 

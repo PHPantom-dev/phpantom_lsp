@@ -560,13 +560,15 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
             // what an array counts in its entries once a run has written them.
             // A value nested in itself on every run is folded into a type
             // that contains itself first.
-            if assignments.self_dependent.contains(var_name) {
-                if let Some(folded) = super::loops::fold_recursion(
-                    seed_scope.get(var_name),
-                    entry_scope.get(var_name),
-                    &combined,
-                    crate::php_type::Folding::Entry,
-                ) {
+            if assignments.self_dependent.holds(var_name) {
+                if assignments.self_dependent.may_nest(var_name)
+                    && let Some(folded) = super::loops::fold_recursion(
+                        seed_scope.get(var_name),
+                        entry_scope.get(var_name),
+                        &combined,
+                        crate::php_type::Folding::Entry,
+                    )
+                {
                     combined = folded;
                 }
                 if let Some(widened) =

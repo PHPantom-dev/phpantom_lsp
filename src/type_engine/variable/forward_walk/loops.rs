@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::atom::Atom;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
@@ -142,6 +142,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     let entered = scope.clone();
     let pre_loop = walk.pre_loop_scope.clone();
     let max_passes = walk.max_passes;
+    let self_dependent = walk.self_dependent;
     let start = known.start_from(&walk, &uses);
     let mut after_body = None;
     let mut entry = None;
@@ -173,7 +174,15 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     ];
     let start = answer
         .settled
-        .then(|| LoopStart::new(pre_loop.clone(), answer.joined.clone(), max_passes, &uses))
+        .then(|| {
+            LoopStart::new(
+                pre_loop.clone(),
+                answer.joined.clone(),
+                max_passes,
+                &uses,
+                self_dependent,
+            )
+        })
         .flatten();
     let settled = SettledLoop {
         pre_loop,
@@ -209,6 +218,7 @@ fn step_loop_body<'b>(
     }
     let pre_loop = walk.pre_loop_scope.clone();
     let max_passes = walk.max_passes;
+    let self_dependent = walk.self_dependent;
     let most_walks = walk.assignment_depth;
     let start = known.start_from(&walk, uses);
     let (walks, descended) = match &start {
@@ -223,7 +233,7 @@ fn step_loop_body<'b>(
         descended,
     });
     let answer = settle_loop_body(body_stmts, scope, walk, resumed, seed);
-    let next = LoopStart::new(pre_loop, answer.joined, max_passes, uses);
+    let next = LoopStart::new(pre_loop, answer.joined, max_passes, uses, self_dependent);
     remember_loop(key, |known| {
         known.nests_a_value = next.is_none();
         known.start = next
@@ -322,8 +332,13 @@ impl LoopStart {
         joined: ScopeState,
         max_passes: Option<u32>,
         uses: &UsedVariables,
+        self_dependent: &SelfDependent,
     ) -> Option<Self> {
-        let nests = joined.nests_values_of(&pre_loop, |key| pre_loop.may_use(uses, key));
+        let nests = joined.nests_values_of(
+            &pre_loop,
+            |key| self_dependent.may_nest(key.as_str()),
+            |key| pre_loop.may_use(uses, key),
+        );
         (!nests).then_some(LoopStart {
             pre_loop,
             joined,
@@ -427,7 +442,7 @@ impl LoopAnswer {
         pre_loop_scope: &ScopeState,
         entry: &ScopeState,
         scope: &mut ScopeState,
-        self_dependent: &HashSet<String>,
+        self_dependent: &SelfDependent,
     ) {
         fold_exit_locals(pre_loop_scope, entry, scope, self_dependent);
         self.folded_from.push(entry.clone());
@@ -674,7 +689,7 @@ fn settle_loop_body<'b>(
     // can make, and no more: the last walk then starts from every entry the
     // body can have, with nothing widened, and a walk past it would start
     // from a pass the loop never makes.
-    let no_widening = HashSet::new();
+    let no_widening = SelfDependent::default();
     let widens = if bounded {
         &no_widening
     } else {
@@ -1049,7 +1064,7 @@ pub(crate) struct LoopWalk<'a> {
     pub(crate) max_passes: Option<u32>,
     /// The variables the body computes from their own previous value; see
     /// [`LoopAssignments::self_dependent`].
-    pub(crate) self_dependent: &'a HashSet<String>,
+    pub(crate) self_dependent: &'a SelfDependent,
     /// Whether the loop's own exit edges belong in the answer — false when
     /// the caller is asking about a position inside the body.
     pub(crate) fold_exit_edges: bool,
@@ -1190,7 +1205,7 @@ fn widen_grown_locals(
     pre_loop_scope: &ScopeState,
     previous: &ScopeState,
     entry: &mut ScopeState,
-    self_dependent: &HashSet<String>,
+    self_dependent: &SelfDependent,
     arrays: bool,
 ) -> Vec<Atom> {
     if self_dependent.is_empty() {
@@ -1213,13 +1228,16 @@ fn widen_grown_locals(
         .locals
         .diff::<()>(&previous.locals, |name, now, before| {
             if let (Some(now), Some(before)) = (now, before)
-                && is_self_dependent(name.as_str(), self_dependent)
+                && self_dependent.holds(name.as_str())
             {
                 let entered = pre_loop_scope
                     .locals
                     .get(name)
                     .map_or(&[][..], Vec::as_slice);
-                let folded = fold_recursion(entered, before, now, Folding::Entry);
+                let folded = self_dependent
+                    .may_nest(name.as_str())
+                    .then(|| fold_recursion(entered, before, now, Folding::Entry))
+                    .flatten();
                 match widen_grown_holding(
                     before,
                     folded.as_deref().unwrap_or(now),
@@ -1315,7 +1333,7 @@ fn widen_unsettled_exit(
     scope: &mut ScopeState,
     first_entry: &ScopeState,
     walked: &ScopeState,
-    self_dependent: &HashSet<String>,
+    self_dependent: &SelfDependent,
 ) {
     if scope.unreachable || self_dependent.is_empty() {
         return;
@@ -1326,7 +1344,7 @@ fn widen_unsettled_exit(
         .locals
         .diff::<()>(&first_entry.locals, |name, now, before| {
             if let (Some(now), Some(before)) = (now, before)
-                && is_self_dependent(name.as_str(), self_dependent)
+                && self_dependent.holds(name.as_str())
                 && let Some(types) = widen_grown(before, now, false)
             {
                 grown.locals.insert(*name, types);
@@ -1427,12 +1445,12 @@ fn fold_exit_locals(
     pre_loop_scope: &ScopeState,
     entry: &ScopeState,
     scope: &mut ScopeState,
-    self_dependent: &HashSet<String>,
+    self_dependent: &SelfDependent,
 ) {
     let mut folded = Vec::new();
     let _ = scope.locals.diff::<()>(&entry.locals, |name, now, before| {
         if let (Some(now), Some(before)) = (now, before)
-            && is_self_dependent(name.as_str(), self_dependent)
+            && self_dependent.may_nest(name.as_str())
         {
             let entered = pre_loop_scope
                 .locals
@@ -1447,15 +1465,6 @@ fn fold_exit_locals(
     for (name, types) in folded {
         scope.locals.insert(name, types);
     }
-}
-
-/// Whether the scope key `name` holds a self-dependent value: it is one of
-/// `self_dependent`, or an offset of one (`$counts[$k]`, `$this->rows[0]`).
-fn is_self_dependent(name: &str, self_dependent: &HashSet<String>) -> bool {
-    self_dependent.contains(name)
-        || name
-            .find('[')
-            .is_some_and(|bracket| self_dependent.contains(&name[..bracket]))
 }
 
 /// `now`, the types a loop-carried value holds at one entry of the loop
@@ -1826,7 +1835,7 @@ fn widened_loop_entry_scope(
     pre_loop_scope: &ScopeState,
     walked: &ScopeState,
     previous: Option<(&ScopeState, bool)>,
-    self_dependent: &HashSet<String>,
+    self_dependent: &SelfDependent,
     seed: &mut dyn FnMut(&mut ScopeState, LoopSeedPoint),
     confirm: &ConfirmPairings<'_>,
 ) -> (ScopeState, ScopeState) {
@@ -2080,6 +2089,39 @@ function read(): void {
         assert!(six <= three * 3, "{three} walks 3 deep, {six} walks 6 deep");
     }
 
+    /// Each loop adds the list it fills to the list of the loop around it.
+    /// No list ever holds itself, so the type is as deep as the loops are,
+    /// and the loops settle along with each other however many there are.
+    #[test]
+    fn lists_nested_one_per_loop_are_told_apart_at_any_depth() {
+        let walks = |depth: usize| {
+            let mut body = String::new();
+            for level in (1..=depth).rev() {
+                let outer = level - 1;
+                body = format!(
+                    "while (rand(0, 1)) {{ $l{level} = []; {body} $l{outer}[] = $l{level}; }}"
+                );
+            }
+            let before = TEST_BODY_WALKS.with(std::cell::Cell::get);
+            let (messages, _) = diagnose(&format!(
+                "<?php\nfunction takesInt(int $value): void {{}}\n\
+                 function read(): void {{ $l0 = []; {body}\ntakesInt($l0); }}"
+            ));
+            let found = messages
+                .iter()
+                .find(|message| message.starts_with("3:"))
+                .unwrap_or_else(|| panic!("nothing on line 3: {messages:?}"));
+            assert_eq!(found.matches("list<").count(), depth, "{found}");
+            assert!(!found.contains("__recursive"), "{found}");
+            TEST_BODY_WALKS.with(std::cell::Cell::get) - before
+        };
+        let (six, twelve) = (walks(6), walks(12));
+        assert!(
+            twelve <= six * 3,
+            "{six} walks 6 deep, {twelve} walks 12 deep"
+        );
+    }
+
     /// The loop writes `$last` and leaves `$seen` as it found it.  Entered
     /// with more in `$seen`, it starts with that rather than with what
     /// `$seen` held before, which would read as two paths disagreeing about
@@ -2096,8 +2138,14 @@ function read(): void {
         let before = entered_with("float");
         let mut joined = before.clone();
         joined.set("$last", typed("int|string"));
-        let settled = LoopStart::new(before, joined.clone(), None, &UsedVariables::of("$last"))
-            .expect("nothing nests itself");
+        let settled = LoopStart::new(
+            before,
+            joined.clone(),
+            None,
+            &UsedVariables::of("$last"),
+            &SelfDependent::default(),
+        )
+        .expect("nothing nests itself");
 
         let now = entered_with("float|bool");
         let entry = settled.entry_from(&now, &UsedVariables::of("$last"));

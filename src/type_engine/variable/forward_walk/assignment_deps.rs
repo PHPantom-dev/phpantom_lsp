@@ -25,7 +25,50 @@ pub(crate) struct LoopAssignments {
     /// The variables whose new value is computed from their own previous
     /// one, directly (`$i = $i + 1`) or through others (`$a = $b + 1; $b =
     /// $a;`).  Only these can keep changing from one pass to the next.
-    pub(crate) self_dependent: HashSet<String>,
+    pub(crate) self_dependent: SelfDependent,
+}
+
+/// The variables of a loop whose new value is computed from their own
+/// previous one.
+#[derive(Default)]
+pub(crate) struct SelfDependent {
+    names: HashSet<String>,
+    /// Those that may hold their previous value inside the new one
+    /// (`$node = ['next' => $node]`), so that they get one level deeper on
+    /// every pass.  One that only keeps its entries (`$rows[] = $row`)
+    /// gets as deep as what is written into it and no deeper.
+    nesting: HashSet<String>,
+}
+
+impl SelfDependent {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Whether the scope key `key` holds a self-dependent value: it is a
+    /// self-dependent variable, or an offset of one (`$counts[$k]`,
+    /// `$this->rows[0]`).
+    pub(crate) fn holds(&self, key: &str) -> bool {
+        self.names.contains(key)
+            || key
+                .find('[')
+                .is_some_and(|bracket| self.names.contains(&key[..bracket]))
+    }
+
+    /// Whether the scope key `key` holds a value the loop may nest in
+    /// itself.
+    pub(crate) fn may_nest(&self, key: &str) -> bool {
+        // `$this->rows` is part of `$this`, and `self::$rows` is written as
+        // `$rows`: see `NestingDeps`.
+        let variable = key.find('$').map(|start| {
+            let end = key.as_bytes()[start + 1..]
+                .iter()
+                .position(|b| !crate::text_scan::is_ident_byte(*b))
+                .map_or(key.len(), |len| start + 1 + len);
+            &key[start..end]
+        });
+        self.holds(key) && variable.is_none_or(|variable| self.nesting.contains(variable))
+    }
 }
 
 /// The [`LoopAssignments`] of a loop body, from a cheap AST walk (no type
@@ -43,13 +86,14 @@ pub(crate) fn loop_assignments<'a>(
     header: Option<&Foreach<'_>>,
     entry: &ScopeState,
 ) -> LoopAssignments {
+    let updates: Vec<&Expression<'_>> = updates.collect();
     // Build dependency map: assigned_var → set of RHS variables
     let mut deps: HashMap<String, HashSet<String>> = HashMap::new();
 
     for stmt in statements {
         collect_assignment_deps(stmt, &mut deps);
     }
-    for update in updates {
+    for update in &updates {
         collect_nested_expr_assignment_deps(update, &mut deps);
     }
     // A header that only binds variables gives them their value afresh on
@@ -61,16 +105,33 @@ pub(crate) fn loop_assignments<'a>(
     }
 
     let groups = reference_groups(entry);
+    let (depth, names) = settle_deps(deps, &groups);
+    let nesting = if names.is_empty() {
+        HashSet::new()
+    } else {
+        let nesting = NestingDeps::of(statements, &updates, header);
+        settle_deps(nesting.deps, &groups).1
+    };
+    LoopAssignments {
+        depth,
+        self_dependent: SelfDependent { names, nesting },
+    }
+}
+
+/// How many walks the longest chain in `deps` takes to settle, and the
+/// variables that depend on themselves, with the variables of each of
+/// `groups` taken for one.
+fn settle_deps(
+    deps: HashMap<String, HashSet<String>>,
+    groups: &[Vec<String>],
+) -> (u32, HashSet<String>) {
     if groups.is_empty() {
         let self_dependent = deps
             .keys()
             .filter(|var| reaches_itself(var, &deps))
             .cloned()
             .collect();
-        return LoopAssignments {
-            depth: dependency_depth(&deps),
-            self_dependent,
-        };
+        return (dependency_depth(&deps), self_dependent);
     }
 
     // Name every group by one of its members, work out which names reach
@@ -97,9 +158,186 @@ pub(crate) fn loop_assignments<'a>(
             }
         }
     }
-    LoopAssignments {
-        depth: dependency_depth(&merged),
-        self_dependent,
+    (dependency_depth(&merged), self_dependent)
+}
+
+/// Which variables' values may end up inside which others.
+///
+/// Unlike the dependencies [`LoopAssignments::depth`] is counted from, these
+/// leave out that a write to an entry keeps the rest of the array, and err
+/// towards a dependency too many: every variable a value mentions counts, and
+/// so does what a call may write to its arguments.  A property is part of the
+/// variable it is read from, and a static one goes by its own name.
+#[derive(Default)]
+struct NestingDeps {
+    deps: HashMap<String, HashSet<String>>,
+}
+
+impl NestingDeps {
+    fn of(
+        statements: &[&Statement<'_>],
+        updates: &[&Expression<'_>],
+        header: Option<&Foreach<'_>>,
+    ) -> Self {
+        let mut found = NestingDeps::default();
+        if let Some(foreach) = header {
+            found.add_header(foreach);
+        }
+        for stmt in statements {
+            found.add_all(Node::Statement(stmt));
+        }
+        for update in updates {
+            found.add_all(Node::Expression(update));
+        }
+        found
+    }
+
+    /// The writes anywhere under `root`.  A closure counts as part of the
+    /// code around it, since it may write what it captures by reference.
+    fn add_all(&mut self, root: Node<'_, '_>) {
+        crate::parser::walk_nodes(root, |node| {
+            match node {
+                Node::Foreach(foreach) => self.add_header(foreach),
+                Node::Expression(Expression::Assignment(assign)) => {
+                    self.add_write(assign.lhs, assign.rhs);
+                }
+                Node::Expression(Expression::Call(call)) => self.add_call(call),
+                Node::Expression(Expression::Instantiation(new)) => {
+                    if let Some(args) = &new.argument_list {
+                        self.add_arguments(None, args);
+                    }
+                }
+                _ => {}
+            }
+            true
+        });
+    }
+
+    fn add_header(&mut self, foreach: &Foreach<'_>) {
+        match &foreach.target {
+            ForeachTarget::Value(value) => self.add_write(value.value, foreach.expression),
+            ForeachTarget::KeyValue(pair) => {
+                self.add_write(pair.key, foreach.expression);
+                self.add_write(pair.value, foreach.expression);
+            }
+        }
+    }
+
+    /// `target = value`, either of which may bind a reference, through which
+    /// each side then writes the other.
+    fn add_write(&mut self, target: &Expression<'_>, value: &Expression<'_>) {
+        let written = variables_in(target);
+        let read = variables_in(value);
+        if takes_reference(target) || takes_reference(value) {
+            for name in &read {
+                self.add(name, &written);
+            }
+        }
+        for name in &written {
+            self.add(name, &read);
+        }
+    }
+
+    fn add_call(&mut self, call: &Call<'_>) {
+        if let Call::Function(function) = call
+            && let Expression::Identifier(ident) = function.function
+            && ["array_push", "array_unshift"].iter().any(|known| {
+                crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
+                    .eq_ignore_ascii_case(known)
+            })
+            && let Some(Argument::Positional(target)) = function.argument_list.arguments.first()
+        {
+            // These add entries, as `$array[] = $value` does.
+            let mut pushed = HashSet::new();
+            for argument in function.argument_list.arguments.iter().skip(1) {
+                pushed.extend(variables_in(argument.value()));
+            }
+            for name in variables_in(target.value) {
+                self.add(&name, &pushed);
+            }
+            return;
+        }
+        let receiver = match call {
+            Call::Method(method) => Some(method.object),
+            Call::NullSafeMethod(method) => Some(method.object),
+            Call::Function(_) | Call::StaticMethod(_) => None,
+        };
+        self.add_arguments(receiver, call.get_argument_list());
+    }
+
+    /// A call may write any variable it is given, with what any other of them
+    /// holds.
+    fn add_arguments(
+        &mut self,
+        receiver: Option<&Expression<'_>>,
+        arguments: &mago_syntax::cst::argument::ArgumentList<'_>,
+    ) {
+        let mut given = HashSet::new();
+        let mut writable = HashSet::new();
+        for value in arguments.arguments.iter().map(Argument::value) {
+            let variables = variables_in(value);
+            if is_writable(value) {
+                writable.extend(variables.iter().cloned());
+            }
+            given.extend(variables);
+        }
+        // The receiver of a chained call is another call, which says for
+        // itself what it writes.
+        if let Some(receiver) = receiver.filter(|receiver| is_writable(receiver)) {
+            let variables = variables_in(receiver);
+            writable.extend(variables.iter().cloned());
+            given.extend(variables);
+        }
+        for name in &writable {
+            self.add(name, &given);
+        }
+    }
+
+    fn add(&mut self, name: &str, reads: &HashSet<String>) {
+        self.deps
+            .entry(name.to_string())
+            .or_default()
+            .extend(reads.iter().cloned());
+    }
+}
+
+/// Every variable `expr` mentions, however deep.
+fn variables_in(expr: &Expression<'_>) -> HashSet<String> {
+    let mut variables = HashSet::new();
+    crate::parser::walk_nodes(Node::Expression(expr), |node| {
+        if let Node::DirectVariable(variable) = node {
+            variables.insert(bytes_to_str(variable.name).to_string());
+        }
+        true
+    });
+    variables
+}
+
+/// Whether `expr` binds a reference to a variable, itself or in an element
+/// (`&$a`, `[&$a]`).
+fn takes_reference(expr: &Expression<'_>) -> bool {
+    use mago_syntax::cst::unary::UnaryPrefixOperator;
+
+    let mut found = false;
+    crate::parser::walk_nodes(Node::Expression(expr), |node| {
+        found |= matches!(
+            node,
+            Node::UnaryPrefix(unary) if matches!(unary.operator, UnaryPrefixOperator::Reference(_))
+        );
+        !found
+    });
+    found
+}
+
+/// Whether `expr` names something a call can write by reference.
+fn is_writable(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::Parenthesized(inner) => is_writable(inner.expression),
+        Expression::Variable(_)
+        | Expression::Access(_)
+        | Expression::ArrayAccess(_)
+        | Expression::ArrayAppend(_) => true,
+        _ => false,
     }
 }
 
@@ -680,4 +918,58 @@ pub(crate) fn scope_has_changes(before: &ScopeState, after: &ScopeState) -> bool
             }
         });
     changed.is_break()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether `$a` may nest itself in a loop with `body`.
+    fn may_nest(body: &str) -> bool {
+        let php = format!("<?php {body}");
+        crate::parser::with_parsed_program(&php, "test", |program, _| {
+            let statements: Vec<&Statement<'_>> = program.statements.iter().collect();
+            let found = loop_assignments(&statements, std::iter::empty(), None, &ScopeState::new());
+            assert!(found.self_dependent.holds("$a"), "{body}");
+            assert_eq!(
+                found.self_dependent.may_nest("$a"),
+                found.self_dependent.may_nest("$a['key']"),
+                "{body}"
+            );
+            found.self_dependent.may_nest("$a")
+        })
+    }
+
+    #[test]
+    fn an_array_that_only_keeps_its_entries_does_not_nest_itself() {
+        for body in [
+            "$a[] = $b;",
+            "$b = []; $b[] = 1; $a[] = $b;",
+            "$a['key'][$k] = ['value' => $b];",
+            "array_push($a, $b);",
+            "foreach ($b as $c) { $a[] = [$c]; }",
+            "$a += [$b];",
+        ] {
+            assert!(!may_nest(body), "{body}");
+        }
+    }
+
+    #[test]
+    fn an_array_that_can_reach_its_own_entries_may_nest_itself() {
+        for body in [
+            "$a = ['next' => $a];",
+            "$a[] = $a;",
+            "$a[] = $b; $b = $a;",
+            "$a[] = $b; $b = match (true) { default => [$a] };",
+            "$a[] = $b; $b = (fn() => [$a])();",
+            "$a[] = 1; foreach ($a as &$b) { $b = [$b]; }",
+            "$a[] = 1; $b = &$a[0]; $b = [$c]; $c = $b;",
+            "foreach ($a as $c) { $a[] = [$c]; }",
+            "$a[] = 1; wrap($a);",
+            "$a[] = $b; fill($b, $a);",
+            "array_push($a, $a);",
+        ] {
+            assert!(may_nest(body), "{body}");
+        }
+    }
 }
