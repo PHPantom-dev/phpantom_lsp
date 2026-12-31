@@ -173,19 +173,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1255. A variable naming a called method is missing from the symbol map
-
-**Impact: Medium · Complexity: Low**
-
-In `$this->$method()`, `$this->{$method}()`, `static::$method()` and their
-`(...)` forms, the symbol map records no span for `$method`. Hover,
-go-to-definition and find references do nothing there, and renaming the
-variable from its assignment leaves the call with the old name, which breaks
-the code. Property access (`$this->$name`) is right: it extracts the
-selector's `Variable` and `Expression` forms.
-
-`extract_method_call`, `extract_static_method_call` and
-`extract_partial_application_expr` in
-`src/symbol_map/extraction/expressions/calls.rs` only handle an `Identifier`
-selector. They should share the other arms with
-`src/symbol_map/extraction/expressions/member_access.rs`.
+No outstanding items.

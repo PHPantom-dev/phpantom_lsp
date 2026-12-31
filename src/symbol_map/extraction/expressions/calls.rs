@@ -524,6 +524,8 @@ fn extract_method_call<'a>(
                 usage: PropertyUse::Read,
             },
         });
+    } else {
+        extract_dynamic_selector(method, ctx, scope_start);
     }
     extract_from_arguments(&argument_list.arguments, ctx, scope_start);
 }
@@ -663,6 +665,8 @@ fn extract_static_method_call<'a>(
             &static_call.argument_list,
             ctx,
         );
+    } else {
+        extract_dynamic_selector(&static_call.method, ctx, scope_start);
     }
     extract_from_arguments(&static_call.argument_list.arguments, ctx, scope_start);
 }
@@ -737,6 +741,8 @@ pub(super) fn extract_partial_application_expr<'a>(
                         usage: PropertyUse::Read,
                     },
                 });
+            } else {
+                extract_dynamic_selector(&method_pa.method, ctx, scope_start);
             }
         }
         PartialApplication::StaticMethod(static_pa) => {
@@ -758,6 +764,8 @@ pub(super) fn extract_partial_application_expr<'a>(
                         usage: PropertyUse::Read,
                     },
                 });
+            } else {
+                extract_dynamic_selector(&static_pa.method, ctx, scope_start);
             }
         }
     }

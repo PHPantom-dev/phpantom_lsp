@@ -39,6 +39,9 @@ pub(super) fn extract_access_expr<'a>(
                         usage: PropertyUse::Read,
                     },
                 });
+            } else {
+                // The variable in `Foo::$$name` holds the property's name.
+                extract_variable_symbol_spans(&spa.property, ctx, scope_start);
             }
         }
         Access::ClassConstant(cca) => {
@@ -63,6 +66,8 @@ pub(super) fn extract_access_expr<'a>(
                         usage: PropertyUse::Read,
                     },
                 });
+            } else if let ClassLikeConstantSelector::Expression(selector) = &cca.constant {
+                extract_from_expression(selector.expression, ctx, scope_start);
             }
         }
     }
@@ -112,12 +117,6 @@ fn extract_property_access<'a>(
                 },
             });
         }
-        ClassLikeMemberSelector::Variable(var) => {
-            extract_variable_symbol_spans(var, ctx, scope_start)
-        }
-        ClassLikeMemberSelector::Expression(selector) => {
-            extract_from_expression(selector.expression, ctx, scope_start)
-        }
-        ClassLikeMemberSelector::Missing(_) => {}
+        _ => extract_dynamic_selector(property, ctx, scope_start),
     }
 }

@@ -61,6 +61,24 @@ pub(super) fn extract_variable_symbol_spans<'a>(
     }
 }
 
+/// Extract what a computed member name reads: `$name` in `$obj->$name()`,
+/// or the expression in `$obj->{$name}`.  A name written out reads nothing.
+fn extract_dynamic_selector<'a>(
+    selector: &'a ClassLikeMemberSelector<'a>,
+    ctx: &mut ExtractionCtx<'a>,
+    scope_start: u32,
+) {
+    match selector {
+        ClassLikeMemberSelector::Variable(var) => {
+            extract_variable_symbol_spans(var, ctx, scope_start)
+        }
+        ClassLikeMemberSelector::Expression(selector) => {
+            extract_from_expression(selector.expression, ctx, scope_start)
+        }
+        ClassLikeMemberSelector::Identifier(_) | ClassLikeMemberSelector::Missing(_) => {}
+    }
+}
+
 /// Extract the inside of a `${…}` variable.
 ///
 /// Outside a string this is a variable-variable, whose body is a real

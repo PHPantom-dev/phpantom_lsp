@@ -1221,6 +1221,52 @@ function f($obj, $field) {
     );
 }
 
+#[tokio::test]
+async fn rename_variable_naming_a_called_method() {
+    let source = "<?php
+class Runner {
+    public function run(string $§method, ?Runner $other): void {
+        $this->$method();
+        $this->{$method}($method);
+        $this->{'on' . $method}()->$method()->run('a', null);
+        $other?->$method();
+        static::$method();
+        static::{$method}();
+        $this->$method(...);
+        $this->{$method}(...);
+        static::$method(...);
+        static::{$method}(...);
+    }
+}
+";
+    let result = rename_at_cursor(source, "$name").await;
+    assert_eq!(
+        result,
+        source
+            .replace("$§method", "$name")
+            .replace("$method", "$name")
+    );
+}
+
+#[tokio::test]
+async fn rename_variable_naming_a_static_property_or_class_constant() {
+    let source = "<?php
+function f(string $§key) {
+    return [Foo::$$key, Foo::${$key}, Foo::{$key}, Foo::$key];
+}
+";
+    let result = rename_at_cursor(source, "$name").await;
+    // `Foo::$key` is the static property called `key`, not the parameter.
+    assert_eq!(
+        result,
+        "<?php
+function f(string $name) {
+    return [Foo::$$name, Foo::${$name}, Foo::{$name}, Foo::$key];
+}
+"
+    );
+}
+
 const GLOBAL_COUNT: &str = "<?php
 $count = 10;
 function bump() {

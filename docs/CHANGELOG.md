@@ -979,6 +979,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Members of an anonymous class are renamed together with their uses.** Find References and rename now include `$this->total()`, `self::total()` and `@see self::total()` inside the anonymous class that has the method, and calls there of a method it inherits. They no longer count as uses of a class written around it or earlier in the file.
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
 - **Calling an object is a reference to its `__invoke()`.** Find References and the call hierarchy of an `__invoke()` method now include the places that call the object, such as `$action(1)`, `($this->action)(1)` and `$action(...)`, not only `$action->__invoke(1)`. Contributed by @whallysson.
+- **A variable that names a member is renamed with its other uses.** Hover, go to definition, Find References and rename now include `$method` in `$this->$method()`, `$this->{$method}()` and `static::$method(...)`, and `$name` in `Foo::{$name}` and `Foo::$$name`. Renaming the variable left those behind, which broke the code.
 
 #### Indexing and configuration
 
