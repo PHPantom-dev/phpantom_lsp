@@ -1128,23 +1128,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1255. A variable naming a called method is missing from the symbol map
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1880,23 +1863,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1255. A variable naming a called method is missing from the symbol map
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2045,19 +2011,7 @@ has the same problem. The keyword table is in <code>src/php_type/keywords.rs</co
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map">B1255. A variable naming a called method is missing from the symbol map<a class="headerlink" href="#b1255-a-variable-naming-a-called-method-is-missing-from-the-symbol-map" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<p>In <code>$this-&gt;$method()</code>, <code>$this-&gt;{$method}()</code>, <code>static::$method()</code> and their
-<code>(...)</code> forms, the symbol map records no span for <code>$method</code>. Hover,
-go-to-definition and find references do nothing there, and renaming the
-variable from its assignment leaves the call with the old name, which breaks
-the code. Property access (<code>$this-&gt;$name</code>) is right: it extracts the
-selector's <code>Variable</code> and <code>Expression</code> forms.</p>
-<p><code>extract_method_call</code>, <code>extract_static_method_call</code> and
-<code>extract_partial_application_expr</code> in
-<code>src/symbol_map/extraction/expressions/calls.rs</code> only handle an <code>Identifier</code>
-selector. They should share the other arms with
-<code>src/symbol_map/extraction/expressions/member_access.rs</code>.</p>
+<p>No outstanding items.</p>
 
 
 
