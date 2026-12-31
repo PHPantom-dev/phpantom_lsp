@@ -928,23 +928,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Generics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1263. A subclass's template is captured by an inherited method's own template of the same name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -986,28 +969,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1253. Find references misses calls made through a contract's concrete class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1258. A container key held in a variable is read as a class name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1262. Commands are not re-indexed when their base class changes
       </span>
     </span>
   </a>
@@ -1629,23 +1590,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Generics">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1263. A subclass's template is captured by an inherited method's own template of the same name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1687,28 +1631,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B1253. Find references misses calls made through a contract's concrete class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1258. A container key held in a variable is read as a class name
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1262. Commands are not re-indexed when their base class changes
       </span>
     </span>
   </a>
@@ -1853,36 +1775,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="generics">Generics<a class="headerlink" href="#generics" title="Permanent link">&para;</a></h2>
-<h3 id="b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name">B1263. A subclass's template is captured by an inherited method's own template of the same name<a class="headerlink" href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template T */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">class Base {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    /**</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">     * @template U of object</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">     * @param T $value</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">     * @return array{U, T}</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">     */</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    public function pair(string $class, $value) {}</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">/**</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x"> * @template U</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x"> * @extends Base&lt;U&gt;</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x"> */</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">class Child extends Base {}</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="x">/** @param Child&lt;int&gt; $child */</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="x">function test(Child $child): void {</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="x">    $child-&gt;pair(Order::class, 5); // reported: argument 2 expects Order</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="x">}</span>
-</code></pre></div>
-<p>The call should return <code>array{Order, int}</code> and gives <code>array{Order, Order}</code>.
-Inheriting the method binds the parent's <code>T</code> to the child's <code>U</code>, written as
-the bare name, and the signature then holds two different templates both
-called <code>U</code>. Whatever binds the method's <code>U</code> binds the child's with it. The two
-have to stay apart once they share a signature, by the scope that declares
-them or by renaming the method's own template when the substitution would
-capture it (<code>apply_substitution_to_method</code> in <code>src/inheritance/generics.rs</code>).</p>
+<p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
@@ -1900,28 +1793,6 @@ The member scope in <code>references/member_scope.rs</code>, and the class desce
 it reads from the reference index, follow only the mixins a class declares.
 A class that implements the contract must stay out of the scope, since it
 does not get the concrete's members.</p>
-<h3 id="b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name">B1258. A container key held in a variable is read as a class name<a class="headerlink" href="#b1258-a-container-key-held-in-a-variable-is-read-as-a-class-name" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$key = 'redis';</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">app($key)-&gt;connection(); // resolves to the PHP extension's Redis class</span>
-</code></pre></div>
-<p><code>app('redis')</code> looks among the container's keys first, but only for a string
-written in the call (<code>laravel_helper_call</code> in <code>src/laravel/rhs_calls.rs</code>,
-<code>laravel_helper_call_class</code> in <code>src/laravel/return_types.rs</code>, and
-<code>container_make_class</code> in
-<code>src/type_engine/call_resolution/return_types/call_arms.rs</code>). A variable
-holding the same literal falls through to the <code>class-string</code> branch of the
-declared return type. The key should be read from the argument's
-resolved literal type.</p>
-<h3 id="b1262-commands-are-not-re-indexed-when-their-base-class-changes">B1262. Commands are not re-indexed when their base class changes<a class="headerlink" href="#b1262-commands-are-not-re-indexed-when-their-base-class-changes" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p>A command whose parent is the project's own class (<code>class Prune extends NightlyTask</code>) is indexed only if that parent leads to Laravel's or Symfony's
-<code>Command</code>. The answer is stored with the child's file. Adding <code>extends Command</code> to <code>NightlyTask</code> later leaves <code>Artisan::call('tasks:prune')</code> reported
-as unknown until the child is edited or the server restarts, and removing it
-leaves the command known. <code>refresh_laravel_command_index</code> in
-<code>src/laravel/backend/commands.rs</code> re-scans only the edited file. An edit that
-changes a class's parent should also re-scan the files of the classes that
-extend it.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
