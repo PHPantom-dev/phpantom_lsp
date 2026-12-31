@@ -717,7 +717,7 @@ fn date_return(args: &CallArgs<'_>) -> Option<PhpType> {
 /// `whole_seconds` is true for `date()`, whose `u` and `v` are always zero,
 /// and false for a `DateTimeInterface`, which keeps its microseconds.
 pub(crate) fn date_formatted(format: &PhpType, whole_seconds: bool) -> Option<PhpType> {
-    let formats = literal_strings(format)?;
+    let formats = format.string_literal_values()?;
     let mut results: Vec<PhpType> = Vec::new();
     for format in &formats {
         let ty = date_format_type(format, whole_seconds);
@@ -956,14 +956,6 @@ fn is_class_name_string(ty: &PhpType) -> bool {
 
 fn literal_int(ty: &PhpType) -> Option<i64> {
     super::const_fold::literal_int_value(ty)
-}
-
-/// Every string `ty` may be, when it is a literal or a union of them.
-fn literal_strings(ty: &PhpType) -> Option<Vec<String>> {
-    ty.union_members()
-        .into_iter()
-        .map(|member| Some(member.as_literal()?.string_content()?.into_owned()))
-        .collect()
 }
 
 /// Whether the bitmask expression `text` provably sets `bit`.

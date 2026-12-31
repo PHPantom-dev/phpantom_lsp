@@ -115,26 +115,15 @@ pub(crate) fn create_query_type(dql: Option<Option<PhpType>>, model: &dyn Entity
     let dqls = match dql {
         // The default is an empty query, which is no DQL.
         None => vec![String::new()],
-        Some(ty) => ty.as_ref().and_then(string_literals).unwrap_or_default(),
+        Some(ty) => ty
+            .as_ref()
+            .and_then(PhpType::string_literal_values)
+            .unwrap_or_default(),
     };
     if dqls.is_empty() {
         return query_of(PhpType::mixed(), PhpType::mixed());
     }
     PhpType::union(dqls.iter().map(|dql| query_type(dql, model)).collect())
-}
-
-/// The string literals `ty` is one of, or `None` when it admits any other
-/// value.
-fn string_literals(ty: &PhpType) -> Option<Vec<String>> {
-    ty.union_members()
-        .into_iter()
-        .map(|member| {
-            member
-                .as_literal()?
-                .string_content()
-                .map(|s| s.into_owned())
-        })
-        .collect()
 }
 
 // ─── Reading the DQL ────────────────────────────────────────────────────────

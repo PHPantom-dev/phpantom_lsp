@@ -428,6 +428,15 @@ impl PhpType {
         }
     }
 
+    /// Every string this type may be, when it is a string literal or a
+    /// union of them, and `None` when it admits any other value.
+    pub(crate) fn string_literal_values(&self) -> Option<Vec<String>> {
+        self.union_members()
+            .into_iter()
+            .map(|member| Some(member.as_literal()?.string_content()?.into_owned()))
+            .collect()
+    }
+
     /// Whether this type is a literal string value (e.g. `'hello'`, `"world"`).
     pub fn is_string_literal(&self) -> bool {
         matches!(self.as_literal(), Some(LiteralValue::String(_)))

@@ -71,7 +71,7 @@ pub(crate) use references::EloquentMagicMember;
 pub(crate) use relation_callbacks::{eager_callback_arguments, infer_relation_callback_params};
 #[cfg(feature = "laravel")]
 pub(crate) use return_types::{
-    laravel_helper_call_class, replace_support_carbon_return, resolve_auth_user_at_call,
+    laravel_helper_call_classes, replace_support_carbon_return, resolve_auth_user_at_call,
     resolve_request_accessor_at_call, resolve_validated_shape_at_call,
 };
 #[cfg(feature = "laravel")]

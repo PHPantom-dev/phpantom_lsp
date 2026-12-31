@@ -168,7 +168,8 @@ pub(crate) mod where_property;
 
 pub(crate) use accessors::has_attribute_setter;
 pub(crate) use aliases::{
-    LaravelAliasSlot, container_make_key_param, container_string_class, new_alias_slot,
+    LaravelAliasSlot, container_key_type_classes, container_make_key_param, container_string_class,
+    new_alias_slot,
 };
 pub(crate) use assets::{AssetWorld, resolve_asset_definitions};
 pub(crate) use auth::{

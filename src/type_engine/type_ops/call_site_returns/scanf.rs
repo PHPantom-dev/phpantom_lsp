@@ -8,7 +8,7 @@
 
 use crate::php_type::{PhpType, ShapeEntry};
 
-use super::{CallArgs, literal_strings};
+use super::CallArgs;
 
 /// `stream` is true for `fscanf()`, which also returns `false` at the end of
 /// the file.
@@ -18,7 +18,9 @@ pub(super) fn return_type(args: &CallArgs<'_>, stream: bool) -> Option<PhpType> 
     if args.args.len() > 2 {
         return None;
     }
-    let formats = literal_strings(&args.resolve(&args.text("$format")?)?)?;
+    let formats = args
+        .resolve(&args.text("$format")?)?
+        .string_literal_values()?;
     let mut results: Vec<PhpType> = Vec::new();
     for format in &formats {
         let shape = PhpType::array_shape(

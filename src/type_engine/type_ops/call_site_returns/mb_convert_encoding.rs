@@ -5,7 +5,7 @@
 
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 
-use super::{CallArgs, literal_strings};
+use super::CallArgs;
 
 pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
     let subject = args.resolve(&args.text("$string")?)?;
@@ -54,7 +54,7 @@ fn may_fail(args: &CallArgs<'_>) -> bool {
         return true;
     };
     from.union_members().into_iter().any(|member| {
-        if let Some(names) = literal_strings(member) {
+        if let Some(names) = member.string_literal_values() {
             return names
                 .iter()
                 .any(|name| name.contains(',') || name.trim().eq_ignore_ascii_case("auto"));

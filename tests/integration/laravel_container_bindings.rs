@@ -818,3 +818,71 @@ class AppServiceProvider
         );
     }
 }
+
+/// A key held in a variable or a constant is looked up as the same string
+/// written in the call is.
+#[tokio::test]
+async fn a_key_held_in_a_variable_or_constant_resolves_to_its_binding() {
+    for receiver in [
+        "app($key)",
+        "resolve($key)",
+        "app(abstract: $key)",
+        "app(self::KEY)",
+        "app()->make($key)",
+        "app()->makeWith($key, [])",
+        "app()->make(parameters: [], abstract: $key)",
+        "\\App::make($key)",
+    ] {
+        let consumer = format!(
+            "<?php\nnamespace {{\n    class Clock {{}}\n    class App extends \\Illuminate\\Support\\Facades\\App {{}}\n}}\n\
+             namespace App {{\n    class Consumer\n    {{\n        private const KEY = 'clock';\n        public function run(): void\n        {{\n            \
+             $key = 'clock';\n            $x = {receiver};\n            $x;\n            {receiver}->now();\n        }}\n    }}\n}}\n"
+        );
+        let facade = [(
+            "vendor/illuminate/Support/Facades/App.php",
+            "<?php\nnamespace Illuminate\\Support\\Facades;\nclass App {}\n",
+        )];
+        let assigned = hover_over_x_with_extra_files(&facade, &consumer).await;
+        assert!(
+            assigned.contains("App\\Support") && assigned.contains("Clock"),
+            "expected {receiver} to be App\\Support\\Clock, got: {assigned}"
+        );
+        let chained = hover_over_key(&facade, &consumer, "now()").await;
+        assert!(
+            chained.contains("string"),
+            "expected {receiver}->now() to reach App\\Support\\Clock::now(), got: {chained}"
+        );
+    }
+}
+
+/// A variable that may hold either of two keys gives either class.
+#[tokio::test]
+async fn a_variable_holding_one_of_two_keys_gives_both_classes() {
+    for call in ["app($key)", "app()->make($key)"] {
+        let consumer = consumer_class(call).replace(
+            "$x = ",
+            "$key = rand(0, 1) ? 'clock' : 'sentry';\n        $x = ",
+        );
+        let text = hover_over_x(&consumer).await;
+        assert!(
+            text.contains("Clock") && text.contains("HubAdapter"),
+            "expected {call} to be either class, got: {text}"
+        );
+    }
+}
+
+/// A variable holding a class name is that class, as `::class` in the call is.
+#[tokio::test]
+async fn a_variable_holding_a_class_name_keeps_that_class() {
+    for call in ["app($key)", "app()->make($key)"] {
+        let consumer = consumer_class(call).replace(
+            "$x = ",
+            "$key = \\App\\Support\\Clock::class;\n        $x = ",
+        );
+        let text = hover_over_x(&consumer).await;
+        assert!(
+            text.contains("Clock"),
+            "expected {call} to be the named class, got: {text}"
+        );
+    }
+}

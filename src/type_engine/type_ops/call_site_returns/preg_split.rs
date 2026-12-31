@@ -10,7 +10,7 @@
 
 use crate::php_type::{PhpType, ShapeEntry};
 
-use super::{CallArgs, literal_int, literal_strings, split_bitwise_or};
+use super::{CallArgs, literal_int, split_bitwise_or};
 
 const PREG_SPLIT_NO_EMPTY: i64 = 1;
 const PREG_SPLIT_DELIM_CAPTURE: i64 = 2;
@@ -36,8 +36,8 @@ pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
     };
 
     if let (Some(patterns), Some(subjects), Some(limits), Some(flags)) = (
-        literal_strings(&pattern),
-        literal_strings(&subject),
+        pattern.string_literal_values(),
+        subject.string_literal_values(),
         limits.as_ref(),
         flags.as_ref(),
     ) && let Some(folded) = fold(&patterns, &subjects, limits, flags)

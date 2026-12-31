@@ -10,7 +10,7 @@
 
 use crate::php_type::{PhpType, ShapeEntry};
 
-use super::{CallArgs, literal_strings};
+use super::CallArgs;
 
 /// `PHP_URL_*`, as defined by `ext/standard/url.h`, in the order PHP adds the
 /// components to the array it returns.
@@ -42,7 +42,7 @@ struct Parsed<'a> {
 const MAX_URLS: usize = 16;
 
 pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
-    let urls = literal_strings(&args.resolve(&args.text("$url")?)?)?;
+    let urls = args.resolve(&args.text("$url")?)?.string_literal_values()?;
     if urls.is_empty() || urls.len() > MAX_URLS {
         return None;
     }

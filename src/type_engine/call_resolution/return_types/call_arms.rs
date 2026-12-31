@@ -7,7 +7,7 @@ use super::literals::resolve_hint_keywords;
 use super::*;
 use crate::class_lookup::{Fqn, is_self_or_static};
 use crate::inheritance::AccessedMember;
-use crate::laravel::laravel_helper_call_class;
+use crate::laravel::laravel_helper_call_classes;
 use crate::laravel::{ProjectionMethod, collection_property_return};
 use crate::type_engine::call_resolution::{
     CallScope, HandedArg, erase_unbound_class_templates, facade_concrete_owner,
@@ -113,7 +113,7 @@ impl Backend {
         }
 
         // `$app->make('cache')`: what Laravel's container has bound to the key.
-        if let Some(class) = container_make_class(
+        if let Some(classes) = container_make_classes(
             lhs_resolved
                 .iter()
                 .filter_map(|resolved| resolved.class_info.as_deref()),
@@ -121,7 +121,7 @@ impl Backend {
             text_args,
             ctx,
         ) {
-            return vec![class];
+            return classes;
         }
 
         // `$block->getData('view_model')` in a Magento template.
@@ -669,13 +669,13 @@ impl Backend {
             crate::type_engine::resolver::resolve_static_owner_classes(class, ctx)
         };
         // `App::make('cache')`: what Laravel's container has bound to the key.
-        if let Some(class) = container_make_class(
+        if let Some(classes) = container_make_classes(
             all_owners.iter().map(AsRef::as_ref),
             method_name,
             text_args,
             ctx,
         ) {
-            return vec![class];
+            return classes;
         }
 
         // When there are multiple possible classes, resolve the method
@@ -1014,8 +1014,8 @@ impl Backend {
         mut return_type_hint_out: Option<&mut Option<PhpType>>,
     ) -> Vec<Arc<ClassInfo>> {
         let written = |name: &str| ctx.written_names().resolve_class(name);
-        if let Some(cls) = laravel_helper_call_class(func_name, text_args, ctx) {
-            return vec![cls];
+        if let Some(classes) = laravel_helper_call_classes(func_name, text_args, ctx) {
+            return classes;
         }
         if let Some(classes) = Self::return_types_of_call_user_func(
             func_name,
@@ -1717,21 +1717,30 @@ pub(crate) fn method_run_by_call<'n>(
         })
 }
 
-/// The class a call with a literal first argument gets from Laravel's
-/// container, for the first of `owners` that is one.
-fn container_make_class<'o>(
+/// The classes a call gets from Laravel's container for the key its first
+/// argument holds, for the first of `owners` that is one.
+fn container_make_classes<'o>(
     mut owners: impl Iterator<Item = &'o ClassInfo>,
     method_name: &str,
     text_args: &str,
     ctx: &ResolutionCtx<'_>,
-) -> Option<Arc<ClassInfo>> {
+) -> Option<Vec<Arc<ClassInfo>>> {
     let param = crate::laravel::container_make_key_param(method_name)?;
     let backend = ctx.file.backend?;
     let args = split_top_level_commas(text_args);
-    let key = crate::text_scan::unquote_php_string(crate::call_args::first_param_text_arg(
-        &args, param,
-    )?)?;
-    owners.find_map(|owner| backend.container_make_class(owner, key, ctx.file.class_loader))
+    let argument = crate::call_args::first_param_text_arg(&args, param)?;
+    match crate::util::unescape_php_string_literal(argument) {
+        Some(key) => owners
+            .find_map(|owner| backend.container_make_class(owner, &key, ctx.file.class_loader))
+            .map(|class| vec![class]),
+        None => owners.find_map(|owner| {
+            backend.container_make_classes_for_type(
+                owner,
+                || Backend::resolve_arg_text_to_type(argument, ctx),
+                ctx.file.class_loader,
+            )
+        }),
+    }
 }
 
 /// The class declaring the private method a `Class::method()` call written in

@@ -41,6 +41,7 @@ use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of};
 use crate::names::OwnedResolvedNames;
 use crate::parser::{find_node, walk_nodes};
+use crate::php_type::PhpType;
 use crate::types::{ClassInfo, FacadeAccessor};
 use crate::util::strip_fqn_prefix;
 
@@ -71,6 +72,41 @@ pub(crate) fn container_string_class(
         Some(fqn) => class_loader(Fqn::new(&fqn)),
         None => class_loader(Fqn::new(key)),
     }
+}
+
+/// The classes the container builds for a key held in a variable, a constant
+/// or any other expression of type `key`: one for each string the key may be.
+///
+/// `None` unless the type names every string the key may be and one of them
+/// is a registered key.  Without a registered key it is a class name, which
+/// the declared return type reads.
+pub(crate) fn container_key_type_classes(
+    key: &PhpType,
+    backend: Option<&Backend>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Vec<Arc<ClassInfo>>> {
+    let backend = backend?;
+    let keys = key.string_literal_values()?;
+    if !keys
+        .iter()
+        .any(|key| backend.container_named_key_fqn(key).is_some())
+    {
+        return None;
+    }
+    let mut classes = Vec::new();
+    for key in &keys {
+        if let Some(class) = container_string_class(key, Some(backend), class_loader) {
+            ClassInfo::push_unique_arc(&mut classes, class);
+        }
+    }
+    (!classes.is_empty()).then_some(classes)
+}
+
+/// Whether `owner` is a class whose `make()` family asks the container.
+fn is_container(owner: &ClassInfo, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    CONTAINER_FQNS
+        .iter()
+        .any(|container| is_subtype_of(owner, container, class_loader))
 }
 
 /// The parameter that takes the key, when `method_name` is one of the
@@ -289,13 +325,25 @@ impl Backend {
         class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<Arc<ClassInfo>> {
         let fqn = self.container_named_key_fqn(key)?;
-        if !CONTAINER_FQNS
-            .iter()
-            .any(|container| is_subtype_of(owner, container, class_loader))
-        {
+        if !is_container(owner, class_loader) {
             return None;
         }
         class_loader(Fqn::new(&fqn))
+    }
+
+    /// [`container_make_class`](Self::container_make_class) for a key that is
+    /// not written in the call.  `key_type` is only asked for its type once
+    /// `owner` is known to be a container, since `get()` is a common name.
+    pub(crate) fn container_make_classes_for_type(
+        &self,
+        owner: &ClassInfo,
+        key_type: impl FnOnce() -> Option<PhpType>,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<Vec<Arc<ClassInfo>>> {
+        if !is_container(owner, class_loader) {
+            return None;
+        }
+        container_key_type_classes(&key_type()?, Some(self), class_loader)
     }
 
     /// What a container binding key stands for: the class it resolves to, and

@@ -322,11 +322,11 @@ pub(crate) fn narrow_conditionable_value_binding(
 
 // ─── Call resolution ────────────────────────────────────────────────────────
 
-pub(crate) fn laravel_helper_call_class(
+pub(crate) fn laravel_helper_call_classes(
     _func_name: &str,
     _text_args: &str,
     _ctx: &ResolutionCtx<'_>,
-) -> Option<Arc<ClassInfo>> {
+) -> Option<Vec<Arc<ClassInfo>>> {
     None
 }
 
@@ -919,6 +919,15 @@ impl Backend {
         _key: &str,
         _class_loader: &ResolvedClassLoader<'_>,
     ) -> Option<Arc<ClassInfo>> {
+        None
+    }
+
+    pub(crate) fn container_make_classes_for_type(
+        &self,
+        _owner: &ClassInfo,
+        _key_type: impl FnOnce() -> Option<PhpType>,
+        _class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<Vec<Arc<ClassInfo>>> {
         None
     }
 

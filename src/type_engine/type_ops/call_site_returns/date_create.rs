@@ -15,7 +15,7 @@
 
 use crate::php_type::PhpType;
 
-use super::{CallArgs, date_grammar, literal_strings, without_false};
+use super::{CallArgs, date_grammar, without_false};
 
 /// How many format and datetime pairs a call may try before it is left to
 /// the declared type.
@@ -53,9 +53,9 @@ pub(crate) fn created(
     format: Option<&PhpType>,
     datetime: &PhpType,
 ) -> Option<PhpType> {
-    let datetimes = literal_strings(datetime)?;
+    let datetimes = datetime.string_literal_values()?;
     let formats = match format {
-        Some(format) => Some(literal_strings(format)?),
+        Some(format) => Some(format.string_literal_values()?),
         None => None,
     };
     let pairs = datetimes.len() * formats.as_ref().map_or(1, Vec::len);
@@ -223,7 +223,7 @@ fn recognise(datetime: &str) -> Option<Spelling> {
 /// `false` for the empty string and every string PHP rejects.
 pub(super) fn strtotime(datetime: &PhpType, has_base: bool) -> Option<PhpType> {
     let mut results: Vec<PhpType> = Vec::new();
-    for datetime in literal_strings(datetime)? {
+    for datetime in datetime.string_literal_values()? {
         let ty = if datetime.is_empty() {
             PhpType::false_()
         } else {

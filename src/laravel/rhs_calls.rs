@@ -32,7 +32,7 @@ pub(crate) fn laravel_helper_call(
     let normalized_func = name.trim_start_matches('\\');
 
     // ── Laravel container string binding ────────────────
-    // `$var = app('blade.compiler')` / `$var = resolve('cache')` bind a
+    // `$var = app('blade.compiler')` / `$var = resolve($key)` bind a
     // plain string to a concrete class via the framework's container
     // alias table. Mirrors the direct-call-subject interception in
     // call_resolution.rs so the binding survives being assigned to a
@@ -43,16 +43,24 @@ pub(crate) fn laravel_helper_call(
         } else {
             "name"
         };
-        if let Some(key) = crate::call_args::first_param_arg(argument_list, param)
-            && let Some((key, _, _)) =
-                crate::parser::resolved_string_literal(key.value(), ctx.file.content)
-            && let Some(cls) = crate::laravel::virtual_members::container_string_class(
-                key,
-                ctx.file.backend,
-                ctx.file.class_loader,
-            )
-        {
-            return Some(ResolvedType::from_classes(vec![cls]));
+        if let Some(key) = crate::call_args::first_param_arg(argument_list, param) {
+            let classes =
+                match crate::parser::resolved_string_literal(key.value(), ctx.file.content) {
+                    Some((key, _, _)) => crate::laravel::virtual_members::container_string_class(
+                        key,
+                        ctx.file.backend,
+                        ctx.file.class_loader,
+                    )
+                    .map(|class| vec![class]),
+                    None => crate::laravel::virtual_members::container_key_type_classes(
+                        &ResolvedType::types_joined(&resolve_rhs_expression(key.value(), ctx)),
+                        ctx.file.backend,
+                        ctx.file.class_loader,
+                    ),
+                };
+            if let Some(classes) = classes {
+                return Some(ResolvedType::from_classes(classes));
+            }
         }
     }
 
@@ -361,12 +369,22 @@ pub(crate) fn try_resolve_container_make_type(
 ) -> Option<Vec<ResolvedType>> {
     let param = crate::laravel::virtual_members::container_make_key_param(method_name)?;
     let argument = crate::call_args::first_param_arg(argument_list, param)?.value();
-    let (key, _, _) = crate::parser::resolved_string_literal(argument, ctx.file.content)?;
-    let class = ctx
-        .file
-        .backend?
-        .container_make_class(owner, key, ctx.file.class_loader)?;
-    Some(ResolvedType::from_classes(vec![class]))
+    let backend = ctx.file.backend?;
+    let classes = match crate::parser::resolved_string_literal(argument, ctx.file.content) {
+        Some((key, _, _)) => {
+            vec![backend.container_make_class(owner, key, ctx.file.class_loader)?]
+        }
+        None => backend.container_make_classes_for_type(
+            owner,
+            || {
+                Some(ResolvedType::types_joined(&resolve_rhs_expression(
+                    argument, ctx,
+                )))
+            },
+            ctx.file.class_loader,
+        )?,
+    };
+    Some(ResolvedType::from_classes(classes))
 }
 
 /// Narrow `$this->argument('user')` / `$this->option('queue')` on an Artisan

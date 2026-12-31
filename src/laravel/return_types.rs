@@ -16,32 +16,42 @@ use crate::type_engine::resolver::ResolutionCtx;
 use crate::type_engine::subject_expr::SubjectExpr;
 use crate::types::{AccessKind, ClassInfo, ResolvedType};
 
-/// The class a Laravel helper function call returns when it is more
+/// The classes a Laravel helper function call returns when they are more
 /// specific than the declared return type: a container string binding,
 /// the configured date class, the concrete view, or the response a
 /// `response()` call with content builds.
-pub(crate) fn laravel_helper_call_class(
+pub(crate) fn laravel_helper_call_classes(
     func_name: &str,
     text_args: &str,
     ctx: &ResolutionCtx<'_>,
-) -> Option<Arc<ClassInfo>> {
+) -> Option<Vec<Arc<ClassInfo>>> {
     // ── Laravel container string binding ────────────────
-    // `app('blade.compiler')` / `resolve('cache')` bind a plain string to a
+    // `app('blade.compiler')` / `resolve($key)` bind a plain string to a
     // concrete class.  The class-string form (`app(User::class)`) is
-    // handled by the conditional return type; only a literal string
-    // binding is intercepted here, resolved via the framework's own alias
-    // table.
+    // handled by the conditional return type; only a string binding is
+    // intercepted here, resolved via the framework's own alias table.
     let normalized_func = func_name.trim_start_matches('\\');
     if matches!(normalized_func, "app" | "resolve")
         && let Some(binding) = Backend::extract_first_arg_text(text_args)
-        && let Some(name) = crate::util::unescape_php_string_literal(binding.trim())
-        && let Some(cls) = crate::laravel::virtual_members::container_string_class(
-            &name,
-            ctx.file.backend,
-            ctx.file.class_loader,
-        )
     {
-        return Some(cls);
+        let classes = match crate::util::unescape_php_string_literal(binding.trim()) {
+            Some(name) => crate::laravel::virtual_members::container_string_class(
+                &name,
+                ctx.file.backend,
+                ctx.file.class_loader,
+            )
+            .map(|class| vec![class]),
+            None => Backend::resolve_arg_text_to_type(&binding, ctx).and_then(|key| {
+                crate::laravel::virtual_members::container_key_type_classes(
+                    &key,
+                    ctx.file.backend,
+                    ctx.file.class_loader,
+                )
+            }),
+        };
+        if classes.is_some() {
+            return classes;
+        }
     }
 
     // ── now() / today() → configured Laravel date class ──
@@ -62,7 +72,7 @@ pub(crate) fn laravel_helper_call_class(
     ) && let Some(cls) = (ctx.file.class_loader)(Fqn::new(
         crate::laravel::virtual_members::CONFIGURED_DATE_CLASS_FQN,
     )) {
-        return Some(cls);
+        return Some(vec![cls]);
     }
 
     // ── view('name') → concrete Illuminate\View\View ─────
@@ -74,7 +84,7 @@ pub(crate) fn laravel_helper_call_class(
     ) && let Some(cls) =
         (ctx.file.class_loader)(Fqn::new(crate::laravel::virtual_members::VIEW_FQN))
     {
-        return Some(cls);
+        return Some(vec![cls]);
     }
 
     // ── response($content) → Illuminate\Http\Response ────
@@ -82,7 +92,7 @@ pub(crate) fn laravel_helper_call_class(
         && let Some(cls) =
             (ctx.file.class_loader)(Fqn::new(crate::laravel::virtual_members::RESPONSE_FQN))
     {
-        return Some(cls);
+        return Some(vec![cls]);
     }
     None
 }

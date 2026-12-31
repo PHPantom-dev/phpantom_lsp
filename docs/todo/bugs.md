@@ -68,24 +68,6 @@ it reads from the reference index, follow only the mixins a class declares.
 A class that implements the contract must stay out of the scope, since it
 does not get the concrete's members.
 
-### B1258. A container key held in a variable is read as a class name
-
-**Impact: Low · Complexity: Low**
-
-```php
-$key = 'redis';
-app($key)->connection(); // resolves to the PHP extension's Redis class
-```
-
-`app('redis')` looks among the container's keys first, but only for a string
-written in the call (`laravel_helper_call` in `src/laravel/rhs_calls.rs`,
-`laravel_helper_call_class` in `src/laravel/return_types.rs`, and
-`container_make_class` in
-`src/type_engine/call_resolution/return_types/call_arms.rs`). A variable
-holding the same literal falls through to the `class-string` branch of the
-declared return type. The key should be read from the argument's
-resolved literal type.
-
 ## Blade
 
 No outstanding items.

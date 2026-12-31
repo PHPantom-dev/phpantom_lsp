@@ -779,7 +779,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Laravel
 
-- **Container keys spelled like a global class.** `app('redis')` is now the class Laravel binds to `redis` rather than the `Redis` class of the PHP extension, so its methods are no longer reported as unknown. `$app->make('redis')`, `makeWith()`, `get()` and `App::make()` return the bound class as well. Contributed by @saeedhosseiinii.
+- **Container keys spelled like a global class.** `app('redis')` is now the class Laravel binds to `redis` rather than the `Redis` class of the PHP extension, so its methods are no longer reported as unknown. `$app->make('redis')`, `makeWith()`, `get()` and `App::make()` return the bound class as well, and the key may be held in a variable or a constant. Contributed by @saeedhosseiinii.
 - **Commands that extend a base class of the project.** A command whose parent is the project's own class, such as `class Prune extends NightlyTask`, is now known by what that class extends in the end, whatever it is named. Before, only a parent named `…Command` counted, and `Artisan::call('tasks:prune')` was reported as unknown. Contributed by @saeedhosseiinii.
 - **`$this->option(key: 'name')` in an Artisan command.** `argument()` and `option()` now take their type from the command's `$signature` when the name is passed as a named argument too. Contributed by @saeedhosseiinii.
 - **A config value read with `env('KEY', null)`.** For `'url' => env('APP_URL', null)`, `config('app.url')` is no longer typed as always `null`, which reported every use of it as a mismatch. It reads as `mixed`, as it does for `env('APP_URL')`. Contributed by @saeedhosseiinii.

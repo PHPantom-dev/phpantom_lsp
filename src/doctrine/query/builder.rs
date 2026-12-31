@@ -6,7 +6,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::ClassInfo;
 
-use super::{ENTITY_MANAGER, EntityModel, query_of, query_type, string_literals};
+use super::{ENTITY_MANAGER, EntityModel, query_of, query_type};
 
 /// The `TKey` and `TResult` of a query a builder in `state` builds.
 pub(crate) fn builder_query_type(state: &QueryBuilderState, model: &dyn EntityModel) -> PhpType {
@@ -80,7 +80,7 @@ impl BuilderArg {
         {
             return BuilderArg::Strings(vec![class.to_string()]);
         }
-        match string_literals(ty) {
+        match ty.string_literal_values() {
             Some(strings) if strings.len() == 1 => BuilderArg::Strings(strings),
             _ => BuilderArg::Unknown,
         }
