@@ -86,20 +86,6 @@ holding the same literal falls through to the `class-string` branch of the
 declared return type. The key should be read from the argument's
 resolved literal type.
 
-### B1262. Commands are not re-indexed when their base class changes
-
-**Impact: Low · Complexity: Medium**
-
-A command whose parent is the project's own class (`class Prune extends
-NightlyTask`) is indexed only if that parent leads to Laravel's or Symfony's
-`Command`. The answer is stored with the child's file. Adding `extends
-Command` to `NightlyTask` later leaves `Artisan::call('tasks:prune')` reported
-as unknown until the child is edited or the server restarts, and removing it
-leaves the command known. `refresh_laravel_command_index` in
-`src/laravel/backend/commands.rs` re-scans only the edited file. An edit that
-changes a class's parent should also re-scan the files of the classes that
-extend it.
-
 ## Blade
 
 No outstanding items.

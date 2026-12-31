@@ -1,10 +1,50 @@
 //! The Artisan command index: every class declaring a console command,
 //! found by name convention, directory, or a `$signature` declaration.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+
 use crate::Backend;
 use crate::class_lookup::Fqn;
 use crate::laravel::virtual_members::file_contributions::refresh_file;
 use crate::laravel::virtual_members::{CommandEntry, is_command_class, scan_command_file};
+
+/// The classes the command scan had to load to tell whether a file declares
+/// a command, with the answer each gave.
+///
+/// `class Prune extends NightlyTask` is a command only while `NightlyTask`
+/// leads to one, which an edit to another file can change.  Files whose scan
+/// found no command are kept too, since they may gain one.
+#[derive(Default)]
+pub(crate) struct CommandBases {
+    /// The parents asked about, by the URI of the file that extends them.
+    by_uri: HashMap<String, Vec<CommandBase>>,
+    /// The [`subtype_generation`](crate::symbol_index::SymbolIndex::subtype_generation)
+    /// the answers were last checked at.
+    checked_at: u64,
+}
+
+/// A parent class, and whether it was a console command when asked.
+struct CommandBase {
+    fqn: String,
+    is_command: bool,
+}
+
+impl CommandBases {
+    /// Whether the scan of `uri` had to ask about a parent class.
+    pub(crate) fn has_uri(&self, uri: &str) -> bool {
+        self.by_uri.contains_key(uri)
+    }
+
+    fn set_file(&mut self, uri: &str, bases: Vec<CommandBase>) {
+        if bases.is_empty() {
+            self.by_uri.remove(uri);
+        } else {
+            self.by_uri.insert(uri.to_string(), bases);
+        }
+    }
+}
 
 impl Backend {
     /// Scan project and vendor Artisan command classes and build the
@@ -58,6 +98,12 @@ impl Backend {
         }
 
         let mut index = crate::laravel::virtual_members::LaravelCommandIndex::default();
+        // Read before the scan, so a class that changes during it is asked
+        // about again.
+        let mut bases = CommandBases {
+            checked_at: self.symbols.subtype_generation.load(Ordering::Acquire),
+            ..CommandBases::default()
+        };
         for uri in &candidate_uris {
             let Some(content) = self.get_file_content(uri) else {
                 continue;
@@ -65,14 +111,16 @@ impl Backend {
             if !may_declare_command(content.as_bytes()) {
                 continue;
             }
-            let entries = self.scan_laravel_command_file(&content, uri);
+            let (entries, asked) = self.scan_laravel_command_file(&content, uri);
             index.files.set_file(uri.clone(), entries);
+            bases.set_file(uri, asked);
         }
         index.rebuild();
 
         let has_commands = !index.is_empty();
         let count = index.all_names().len();
         self.laravel.commands.replace(index, has_commands);
+        *self.laravel.command_bases.lock() = bases;
 
         tracing::info!(
             "PHPantom: scanned {} Laravel command candidates, indexed {} commands",
@@ -95,18 +143,63 @@ impl Backend {
         let looks_like_command_file = uri.ends_with("Command.php")
             || crate::laravel::virtual_members::is_command_directory_uri(uri)
             || (!uri.contains("/vendor/") && uri.ends_with(".php"));
+        self.rescan_laravel_command_file(uri, looks_like_command_file);
+    }
 
-        let touched = refresh_file(
-            self.laravel.commands.index(),
-            uri,
-            looks_like_command_file,
-            || {
-                self.get_file_content(uri)
-                    .filter(|content| may_declare_command(content.as_bytes()))
-                    .map(|content| self.scan_laravel_command_file(&content, uri))
-                    .unwrap_or_default()
-            },
-        );
+    /// Re-scan the files whose commands depend on a class that has become,
+    /// or stopped being, a console command since they were scanned.
+    ///
+    /// Call it without an index locked: it loads classes.
+    pub(crate) fn refresh_laravel_command_bases(&self) {
+        let generation = self.symbols.subtype_generation.load(Ordering::Acquire);
+        let mut answers: HashMap<String, bool> = {
+            let mut bases = self.laravel.command_bases.lock();
+            if bases.checked_at == generation {
+                return;
+            }
+            bases.checked_at = generation;
+            bases
+                .by_uri
+                .values()
+                .flatten()
+                .map(|base| (base.fqn.clone(), false))
+                .collect()
+        };
+        for (fqn, is_command) in &mut answers {
+            *is_command = self.is_laravel_command_class(fqn);
+        }
+        let stale: Vec<String> = self
+            .laravel
+            .command_bases
+            .lock()
+            .by_uri
+            .iter()
+            .filter(|(_, asked)| {
+                asked.iter().any(|base| {
+                    answers
+                        .get(&base.fqn)
+                        .is_some_and(|is_command| *is_command != base.is_command)
+                })
+            })
+            .map(|(uri, _)| uri.clone())
+            .collect();
+        for uri in &stale {
+            self.rescan_laravel_command_file(uri, true);
+        }
+    }
+
+    /// Replace what `uri` contributes to the command index, when it is a
+    /// `candidate` or contributed before.
+    fn rescan_laravel_command_file(&self, uri: &str, candidate: bool) {
+        let touched = refresh_file(self.laravel.commands.index(), uri, candidate, || {
+            let (entries, asked) = self
+                .get_file_content(uri)
+                .filter(|content| may_declare_command(content.as_bytes()))
+                .map(|content| self.scan_laravel_command_file(&content, uri))
+                .unwrap_or_default();
+            self.laravel.command_bases.lock().set_file(uri, asked);
+            entries
+        });
         if touched {
             let has_commands = !self.laravel.commands.read().is_empty();
             self.laravel.commands.set_has_any(has_commands);
@@ -114,10 +207,27 @@ impl Backend {
     }
 
     /// The commands `content` declares, following a class's parents to
-    /// Laravel's or Symfony's base command where its own file does not say.
-    fn scan_laravel_command_file(&self, content: &str, uri: &str) -> Vec<CommandEntry> {
-        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
-        scan_command_file(content, uri, &|fqn| is_command_class(fqn, &class_loader))
+    /// Laravel's or Symfony's base command where its own file does not say,
+    /// and the parents that were followed.
+    fn scan_laravel_command_file(
+        &self,
+        content: &str,
+        uri: &str,
+    ) -> (Vec<CommandEntry>, Vec<CommandBase>) {
+        let asked = RefCell::new(Vec::new());
+        let entries = scan_command_file(content, uri, &|fqn| {
+            let is_command = self.is_laravel_command_class(fqn);
+            asked.borrow_mut().push(CommandBase {
+                fqn: fqn.to_string(),
+                is_command,
+            });
+            is_command
+        });
+        (entries, asked.into_inner())
+    }
+
+    fn is_laravel_command_class(&self, fqn: &str) -> bool {
+        is_command_class(fqn, &|name: Fqn<'_>| self.find_or_load_class(&name))
     }
 }
 

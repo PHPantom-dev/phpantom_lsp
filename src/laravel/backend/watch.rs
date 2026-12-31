@@ -198,6 +198,8 @@ impl Backend {
             }
             || laravel.provider_scans.read().scan_for(uri).is_some()
             || contributes(&laravel.storage_drivers, uri)
+            || contributes(laravel.commands.index(), uri)
+            || laravel.command_bases.lock().has_uri(uri)
             || contributes(&laravel.morph_map, uri)
             || contributes(&laravel.gates, uri)
             || contributes(&laravel.events, uri)
@@ -219,6 +221,7 @@ impl Backend {
             self.refresh_laravel_before_parse(uri, &content);
             self.refresh_laravel_after_parse(uri, &content);
         }
+        self.refresh_laravel_command_bases();
     }
 
     /// Forget the translation catalogue when a watched batch changed a

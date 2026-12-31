@@ -10,7 +10,7 @@ use crate::common::message_text;
 use crate::common::{
     LARAVEL_SRC_COMPOSER, complete_labels_at_opened, create_initialized_psr4_workspace,
     create_psr4_workspace, goto_definition_at, hover_response, messages_with_code, open_php_str,
-    position_after,
+    position_after, workspace_path, workspace_uri, write_file,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -602,6 +602,159 @@ class Runner {
         messages_with_code(&diags, "invalid_laravel_command"),
         ["Unknown command 'letters:sign'"]
     );
+}
+
+const PRUNE_CONSUMER: &str = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('tasks:prune');
+    }
+}
+";
+
+const PRUNE: &str = "<?php\nnamespace App\\Actions;\nuse App\\Tasks\\NightlyTask;\nclass Prune extends NightlyTask\n{\n    protected $signature = 'tasks:prune';\n}\n";
+const PLAIN_TASK: &str = "<?php\nnamespace App\\Tasks;\nabstract class Task {}\n";
+const COMMAND_TASK: &str = "<?php\nnamespace App\\Tasks;\nuse Illuminate\\Console\\Command;\nabstract class Task extends Command {}\n";
+const NIGHTLY_TASK: &str =
+    "<?php\nnamespace App\\Tasks;\nabstract class NightlyTask extends Task {}\n";
+
+fn unknown_commands(backend: &phpantom_lsp::Backend, uri: &Uri) -> Vec<String> {
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), PRUNE_CONSUMER, &mut diags);
+    messages_with_code(&diags, "invalid_laravel_command")
+}
+
+/// Write or delete `rel` on disk and report it as the client's watcher does.
+async fn change_on_disk(backend: &phpantom_lsp::Backend, rel: &str, content: Option<&str>) {
+    let path = workspace_path(backend, rel);
+    let kind = match content {
+        Some(content) => {
+            let existed = path.exists();
+            write_file(&path, content);
+            if existed {
+                FileChangeType::Changed
+            } else {
+                FileChangeType::Created
+            }
+        }
+        None => {
+            std::fs::remove_file(&path).unwrap();
+            FileChangeType::Deleted
+        }
+    };
+    backend
+        .did_change_watched_files(DidChangeWatchedFilesParams {
+            changes: vec![FileEvent {
+                uri: Uri::from_file_path(&path).unwrap(),
+                kind,
+            }],
+        })
+        .await;
+}
+
+/// Editing a base class two levels up decides whether the class below it is
+/// a command, without an edit to that class's own file.
+#[tokio::test]
+async fn editing_a_base_class_updates_the_commands_below_it() {
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Tasks/Task.php", PLAIN_TASK),
+            ("src/Tasks/NightlyTask.php", NIGHTLY_TASK),
+            ("src/Actions/Prune.php", PRUNE),
+            ("src/Runner.php", PRUNE_CONSUMER),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let unknown = ["Unknown command 'tasks:prune'"];
+    assert_eq!(unknown_commands(&backend, &uri), unknown);
+
+    let task = workspace_uri(&backend, "src/Tasks/Task.php");
+    open_php_str(&backend, task.as_str(), PLAIN_TASK).await;
+    for (version, text, expected) in [
+        (2, COMMAND_TASK, &[][..]),
+        (3, PLAIN_TASK, &unknown[..]),
+        (4, COMMAND_TASK, &[][..]),
+    ] {
+        backend
+            .did_change(DidChangeTextDocumentParams {
+                text_document: VersionedTextDocumentIdentifier {
+                    text_document_identifier: TextDocumentIdentifier { uri: task.clone() },
+                    version,
+                },
+                content_changes: vec![
+                    TextDocumentContentChangeEvent::TextDocumentContentChangeWholeDocument(
+                        TextDocumentContentChangeWholeDocument {
+                            text: text.to_string(),
+                        },
+                    ),
+                ],
+            })
+            .await;
+        assert_eq!(unknown_commands(&backend, &uri), expected, "edit {version}");
+    }
+}
+
+/// The same follows a base class created, changed, or deleted on disk.
+#[tokio::test]
+async fn a_base_class_changed_on_disk_updates_the_commands_below_it() {
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Tasks/NightlyTask.php", NIGHTLY_TASK),
+            ("src/Actions/Prune.php", PRUNE),
+            ("src/Runner.php", PRUNE_CONSUMER),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let unknown = ["Unknown command 'tasks:prune'"];
+    assert_eq!(unknown_commands(&backend, &uri), unknown);
+
+    for (content, expected) in [
+        (Some(COMMAND_TASK), &[][..]),
+        (Some(PLAIN_TASK), &unknown[..]),
+        (Some(COMMAND_TASK), &[][..]),
+        (None, &unknown[..]),
+    ] {
+        change_on_disk(&backend, "src/Tasks/Task.php", content).await;
+        assert_eq!(unknown_commands(&backend, &uri), expected, "{content:?}");
+    }
+}
+
+/// A command file created, changed, or deleted on disk is followed too.
+#[tokio::test]
+async fn a_command_changed_on_disk_is_re_indexed() {
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Tasks/Task.php", COMMAND_TASK),
+            ("src/Tasks/NightlyTask.php", NIGHTLY_TASK),
+            ("src/Runner.php", PRUNE_CONSUMER),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let unknown = ["Unknown command 'tasks:prune'"];
+    let renamed = PRUNE.replace("tasks:prune", "tasks:trim");
+    assert_eq!(unknown_commands(&backend, &uri), unknown);
+
+    for (content, expected) in [
+        (Some(PRUNE), &[][..]),
+        (Some(renamed.as_str()), &unknown[..]),
+        (Some(PRUNE), &[][..]),
+        (None, &unknown[..]),
+    ] {
+        change_on_disk(&backend, "src/Actions/Prune.php", content).await;
+        assert_eq!(unknown_commands(&backend, &uri), expected, "{content:?}");
+    }
 }
 
 /// Regression: a `#[Signature]` command registered via withCommands() from an

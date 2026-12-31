@@ -39,6 +39,9 @@ impl Backend {
         // Keep the Artisan command index coherent with edits to command
         // files.  Cheap no-op for files that are not (and were not) commands.
         self.refresh_laravel_command_index(uri);
+        // An edit can also make a class that commands extend a command, or
+        // stop it being one.  Cheap no-op while no class changed.
+        self.refresh_laravel_command_bases();
 
         // Keep the Eloquent morph map coherent with edits to the provider that
         // registers it.  Cheap no-op for files without a `morphMap(` call.
@@ -67,7 +70,8 @@ impl Backend {
     }
 
     /// Drop the string keys read while the files of `changes` were being
-    /// indexed again after a change on disk.
+    /// indexed again after a change on disk, and re-read the commands those
+    /// files declare.
     ///
     /// Between the purge of a file and its new parse no index knows what it
     /// declares, so a table built in that time lacks it.
@@ -89,6 +93,9 @@ impl Backend {
                 self.forget_deleted_blade_source(&uri);
             } else if is_laravel && let Some(content) = self.get_file_content(&uri) {
                 self.refresh_laravel_before_parse(&uri, &content);
+                // A command can be declared in any file, so one that is new
+                // to the index is read as well.
+                self.refresh_laravel_command_index(&uri);
             } else {
                 self.refresh_blade_discovery(&uri);
             }

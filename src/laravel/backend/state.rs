@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 use super::{LaravelStringKeyBuildLocks, LaravelStringKeyCache};
 use crate::backend::GatedIndex;
@@ -81,6 +81,9 @@ pub(crate) struct LaravelState {
     /// `Artisan::call('app:sync')` and friends.  Empty for non-Laravel
     /// projects.  See [`crate::laravel::virtual_members::commands`].
     pub(crate) commands: GatedIndex<laravel::LaravelCommandIndex>,
+    /// The parent classes that decided whether a file's classes are
+    /// commands, asked about again when a class changes.
+    pub(crate) command_bases: Mutex<super::commands::CommandBases>,
     /// Eloquent morph map (`Relation::morphMap()` /
     /// `Relation::enforceMorphMap()`) recovered from service-provider source,
     /// keyed by morph alias.  Built during `initialized` for Laravel projects
@@ -193,6 +196,7 @@ impl LaravelState {
             macros: GatedIndex::default(),
             pivots: GatedIndex::stale(laravel::LaravelPivotIndex::default()),
             commands: GatedIndex::default(),
+            command_bases: Mutex::default(),
             morph_map: RwLock::default(),
             gates: RwLock::default(),
             events: RwLock::default(),
