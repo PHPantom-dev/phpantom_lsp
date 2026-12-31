@@ -332,7 +332,10 @@ impl PhpType {
 
         // ── Union supertype: at least one member must accept self ────
         if let TypeKind::Union(members) = supertype.kind() {
-            return Some(members.iter().any(|m| self.is_subtype_of(m)));
+            return Some(
+                members.iter().any(|m| self.is_subtype_of(m))
+                    || int_range_is_covered_by(self, members),
+            );
         }
 
         // ── Intersection supertype: all members required ────────────
@@ -1385,6 +1388,44 @@ pub(crate) fn int_range_is_subrange(
     let sup_lo = parse_range_bound(sup_min);
     let sup_hi = parse_range_bound(sup_max);
     sup_lo <= sub_lo && sub_hi <= sup_hi
+}
+
+/// Whether `range` is an integer range whose every value is held by one of
+/// `members`, even when no single member holds them all: `int<0, 3>` fits
+/// `0|1|2|3`.
+fn int_range_is_covered_by(range: &PhpType, members: &[PhpType]) -> bool {
+    let TypeKind::IntRange(min, max) = range.kind() else {
+        return false;
+    };
+    let last = parse_range_bound(max);
+    let mut next = parse_range_bound(min);
+    // Each round moves past at least one member, so this ends after at most
+    // `members.len()` rounds.
+    loop {
+        let reached = members
+            .iter()
+            .filter_map(|member| {
+                let (lo, hi) = match member.kind() {
+                    TypeKind::Literal(literal) if matches!(**literal, LiteralValue::Int(_)) => {
+                        let value = literal.parse_i64()?;
+                        (value, value)
+                    }
+                    TypeKind::IntRange(lo, hi) => (parse_range_bound(lo), parse_range_bound(hi)),
+                    TypeKind::Named(name) => {
+                        let (lo, hi) = refined_int_to_range(&fold(name))?;
+                        (parse_range_bound(lo), parse_range_bound(hi))
+                    }
+                    _ => return None,
+                };
+                (lo <= next && next <= hi).then_some(hi)
+            })
+            .max();
+        match reached {
+            Some(hi) if hi >= last => return true,
+            Some(hi) => next = hi + 1,
+            None => return false,
+        }
+    }
 }
 
 pub(crate) fn int_literal_is_within_range(value: i64, min: &str, max: &str) -> bool {

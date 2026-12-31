@@ -254,6 +254,8 @@ fn non_negative_bitwise_interval(
         }
         BitwiseOp::Or | BitwiseOp::Xor | BitwiseOp::LeftShift => return None,
     };
+    // `$x & PHP_INT_MAX` only clears the sign bit, so it is `int<0, max>`.
+    let max = max.filter(|&max| max != i64::MAX);
     Some(IntInterval { min: Some(0), max })
 }
 

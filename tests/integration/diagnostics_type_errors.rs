@@ -20257,3 +20257,30 @@ function generic(Base $b, $u): void {
         ]
     );
 }
+
+/// A masked or shifted value fits any parameter that takes every value the
+/// mask leaves, whether it is written as a range or as the values themselves.
+#[test]
+fn a_masked_int_fits_the_values_the_mask_leaves() {
+    let php = r#"<?php
+/** @param int<0, max> $size */
+function show(int $size): void {}
+/** @param 0|1|2|3 $level */
+function level(int $level): void {}
+/** @param int<0, max> $bits */
+function test(int $any, int $bits): void {
+    show($any & 0x3fff);
+    show($bits >> 14);
+    level($any & 3);
+    show($any >> 14);
+    level($any & 7);
+}
+"#;
+    assert_eq!(
+        messages_with_code(&collect(php), "type_mismatch_argument"),
+        [
+            "Argument 1 ($size) expects int<0, max>, got int",
+            "Argument 1 ($level) expects 0|1|2|3, got int<0, 7>",
+        ]
+    );
+}
