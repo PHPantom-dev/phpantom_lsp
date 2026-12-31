@@ -27,7 +27,7 @@ pub(crate) enum ByRefCallKind<'a> {
     /// method of such a receiver (e.g. `$loader->load($var)`,
     /// `$this->loader->load($var)`) or a callable value (`$fn($var)`).
     /// Identified by the byte offset just after its `(`, which is where
-    /// the symbol map records the call site.
+    /// the symbol map records the call site or partial application.
     CallAt(u32),
 }
 

@@ -1405,6 +1405,39 @@ function boot(string $file) {
     }
 
     #[test]
+    fn an_argument_bound_in_a_partial_application_is_read() {
+        assert_all_read("", "$a = 'a';\nreturn str_replace($a, ?, 'abc');");
+        assert_all_read("", "$a = 'a';\nreturn str_replace(subject: $a, ...);");
+        assert_all_read("$o", "$a = 'a';\nreturn $o->run($a, ?);");
+        assert_all_read("$f", "$a = 'a';\nreturn $f($a, ?);");
+        assert!(
+            collect(
+                "<?php\nclass A {\nfunction f() {\n$x = 1;\n$y = 2;\nreturn [$this->a($x, ?), static::b($y, ?)];\n}\n}\n"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_partial_application_reads_only_what_it_binds() {
+        assert_eq!(
+            unused_in(
+                "",
+                "$a = 1;\n$b = 1;\n$f = trim($b, ?);\n$a = 2;\necho $f(''), $a;"
+            ),
+            vec![never_used(1, "$a")]
+        );
+    }
+
+    #[test]
+    fn a_reference_bound_in_a_partial_application_stays_shared() {
+        assert_all_read(
+            "",
+            "$f = preg_match('/a/', ?, $m);\n$m = ['x'];\n$f('a');\n$m = [];\n$f('b');",
+        );
+    }
+
+    #[test]
     fn no_diagnostic_for_releasing_a_value() {
         assert_all_read("", "$lock = lock();\n$lock->run();\n$lock = null;\nrest();");
         assert_all_read("", "$a = [1];\necho $a[0];\nunset($a);");

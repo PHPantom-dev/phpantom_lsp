@@ -92,7 +92,45 @@ pub(crate) fn bind_args_to_params<'b>(
     bound
 }
 
-/// For each argument in `argument_list` (by call position), resolve the
+/// An argument as written in a call or in a partial application, where it
+/// may be a placeholder that passes nothing yet.
+pub(crate) trait CallArgument {
+    /// The name a `name:` label gives the parameter.
+    fn label(&self) -> Option<&str>;
+    /// The expression passed, `None` for a placeholder.
+    fn passed(&self) -> Option<&Expression<'_>>;
+}
+
+impl CallArgument for Argument<'_> {
+    fn label(&self) -> Option<&str> {
+        match self {
+            Argument::Positional(_) => None,
+            Argument::Named(named) => Some(bytes_to_str(named.name.value)),
+        }
+    }
+
+    fn passed(&self) -> Option<&Expression<'_>> {
+        Some(self.value())
+    }
+}
+
+impl CallArgument for PartialArgument<'_> {
+    fn label(&self) -> Option<&str> {
+        match self {
+            PartialArgument::Named(named) => Some(bytes_to_str(named.name.value)),
+            PartialArgument::NamedPlaceholder(named) => Some(bytes_to_str(named.name.value)),
+            PartialArgument::Positional(_)
+            | PartialArgument::Placeholder(_)
+            | PartialArgument::VariadicPlaceholder(_) => None,
+        }
+    }
+
+    fn passed(&self) -> Option<&Expression<'_>> {
+        self.value()
+    }
+}
+
+/// For each argument in `arguments` (by call position), resolve the
 /// declared parameter index in `params` that it binds to under PHP's
 /// binding rules.
 ///
@@ -104,22 +142,24 @@ pub(crate) fn bind_args_to_params<'b>(
 /// through this first, since a named argument can appear anywhere in the
 /// call and reorder or skip parameters ahead of it.
 ///
-/// Returns a vector parallel to `argument_list.arguments`: entry `i` holds
+/// A placeholder of a partial application takes up its position like any
+/// other argument.
+///
+/// Returns a vector parallel to `arguments`: entry `i` holds
 /// the declared parameter index bound to call-position `i`, or `None` when
 /// the argument matches no declared parameter (an unknown named argument,
 /// or a positional overflow with no variadic parameter).
 pub(crate) fn resolve_declared_arg_indices(
     params: &[ParameterInfo],
-    argument_list: &ArgumentList<'_>,
+    arguments: &[impl CallArgument],
 ) -> Vec<Option<usize>> {
     let variadic_idx = params.iter().position(|p| p.is_variadic);
     let mut next_positional = 0usize;
 
-    argument_list
-        .arguments
+    arguments
         .iter()
-        .map(|arg| match arg {
-            Argument::Positional(_) => {
+        .map(|arg| match arg.label() {
+            None => {
                 let target = if next_positional < params.len() {
                     Some(next_positional)
                 } else {
@@ -128,10 +168,7 @@ pub(crate) fn resolve_declared_arg_indices(
                 next_positional += 1;
                 target
             }
-            Argument::Named(named) => {
-                let name = bytes_to_str(named.name.value);
-                params.iter().position(|p| p.bare_name() == name)
-            }
+            Some(name) => params.iter().position(|p| p.bare_name() == name),
         })
         .collect()
 }

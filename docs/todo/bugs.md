@@ -211,28 +211,3 @@ selector's `Variable` and `Expression` forms.
 `src/symbol_map/extraction/expressions/calls.rs` only handle an `Identifier`
 selector. They should share the other arms with
 `src/symbol_map/extraction/expressions/member_access.rs`.
-
-### B1256. A variable bound in a partial application is reported as unused
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$search = 'a';
-return str_replace($search, ?, 'abc'); // Unused variable $search
-```
-
-The same goes for `$this->a($x, ?)` and `static::b($x, ?)`. The scope
-collector's `PartialApplication` arm (`src/scope_collector/collector.rs`)
-walks the callee but never the bound arguments.
-
-Walking them as plain reads is not enough: `preg_match('/a/', ?, $matches)`
-binds `$matches` by reference, so it would then be reported as undefined. The
-arguments need the by-reference handling ordinary calls get, with
-placeholders keeping their positions. A callee on an inferred receiver
-(`$obj->fill(?, $out)`) is looked up through its call site
-(`ByRefCallKind::CallAt`), and the symbol map records none for a partial
-application, so that has to be added too.
-
-Until then the flow graph the unused variable check uses treats a partial
-application as reading every variable (`flow.read_all()` in the same arm).
-Drop that once the arguments are walked.

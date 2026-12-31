@@ -216,9 +216,9 @@ impl Backend {
             ByRefCallKind::CallAt(args_start) => {
                 // The callee's type comes from the same inference every
                 // other consumer of a call site uses.
-                let call = site.symbol_map.call_sites.site_at(*args_start)?;
+                let callee = site.symbol_map.call_sites.callee_at(*args_start)?;
                 let target = self.resolve_callable_target_at_offset(
-                    call.call_expression,
+                    callee,
                     site.content,
                     *args_start,
                     file_ctx,

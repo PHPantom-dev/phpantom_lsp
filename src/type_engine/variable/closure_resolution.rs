@@ -1011,7 +1011,7 @@ fn param_filled_by<'p>(
     args: &ArgumentList<'_>,
     arg_idx: usize,
 ) -> Option<&'p ParameterInfo> {
-    let declared = crate::call_args::resolve_declared_arg_indices(params, args)
+    let declared = crate::call_args::resolve_declared_arg_indices(params, args.arguments.nodes)
         .get(arg_idx)
         .copied()
         .flatten()?;

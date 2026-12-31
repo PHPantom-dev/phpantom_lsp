@@ -667,6 +667,19 @@ fn extract_static_method_call<'a>(
     extract_from_arguments(&static_call.argument_list.arguments, ctx, scope_start);
 }
 
+/// Record the callee of a partial application that binds arguments, for
+/// looking up which of them it takes by reference.
+fn record_partial_callee(
+    callee: &str,
+    argument_list: &PartialArgumentList<'_>,
+    ctx: &mut ExtractionCtx<'_>,
+) {
+    if !callee.is_empty() {
+        ctx.call_sites
+            .push_partial(argument_list.left_parenthesis.end.offset, callee);
+    }
+}
+
 // ─── First-class callable / partial application ─────────────────────────────
 // `strlen(...)`, `$obj->method(...)`, `Class::method(...)`
 
@@ -693,6 +706,10 @@ pub(super) fn extract_partial_application_expr<'a>(
             }
             _ => {
                 record_invocation(func_pa.function, ctx);
+                if !partial.is_first_class_callable() {
+                    let callee = invoked_callee_text(func_pa.function);
+                    record_partial_callee(&callee, &func_pa.argument_list, ctx);
+                }
                 extract_from_expression(func_pa.function, ctx, scope_start);
             }
         },
@@ -701,6 +718,11 @@ pub(super) fn extract_partial_application_expr<'a>(
             extract_from_expression(method_pa.object, ctx, scope_start);
             if let ClassLikeMemberSelector::Identifier(ident) = &method_pa.method {
                 let member_name = crate::atom::atom_bytes(ident.value);
+                if !partial.is_first_class_callable() {
+                    let object = expr_to_subject_text(method_pa.object);
+                    let callee = format!("{object}->{member_name}");
+                    record_partial_callee(&callee, &method_pa.argument_list, ctx);
+                }
                 ctx.spans.push(SymbolSpan {
                     start: ident.span.start.offset,
                     end: ident.span.end.offset,

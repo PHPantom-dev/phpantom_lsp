@@ -135,6 +135,15 @@ struct CallSiteRecord {
     spread_count: u32,
 }
 
+/// Where the call expression of a partial application lives in its
+/// [`CallSites`] arena.
+#[derive(Debug, Clone, Copy)]
+struct PartialRecord {
+    args_start: u32,
+    text_start: u32,
+    expression_len: u32,
+}
+
 /// A file's call sites, sorted by `args_start`.
 ///
 /// Every workspace file keeps its symbol map for the whole session, so the
@@ -145,6 +154,10 @@ struct CallSiteRecord {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CallSites {
     sites: Vec<CallSiteRecord>,
+    /// The partial applications (`$obj->fill(?, $out)`) whose callee only
+    /// type inference can name, sorted like `sites`.  Kept apart because
+    /// they call nothing yet: only [`Self::callee_at`] reads them.
+    partials: Vec<PartialRecord>,
     text: String,
     nums: Vec<u32>,
 }
@@ -233,11 +246,24 @@ impl CallSites {
         });
     }
 
+    /// Record a partial application by its callee alone: whoever looks it
+    /// up has its arguments at hand.
+    pub(crate) fn push_partial(&mut self, args_start: u32, call_expression: &str) {
+        let text_start = self.push_text(call_expression);
+        self.partials.push(PartialRecord {
+            args_start,
+            text_start,
+            expression_len: call_expression.len() as u32,
+        });
+    }
+
     /// Sort by `args_start` and release the arenas' spare capacity, once
     /// extraction has pushed every site.
     pub(crate) fn finish(&mut self) {
         self.sites.sort_by_key(|site| site.args_start);
         self.sites.shrink_to_fit();
+        self.partials.sort_by_key(|site| site.args_start);
+        self.partials.shrink_to_fit();
         self.text.shrink_to_fit();
         self.nums.shrink_to_fit();
     }
@@ -262,6 +288,20 @@ impl CallSites {
             .binary_search_by_key(&args_start, |site| site.args_start)
             .ok()?;
         Some(self.view(&self.sites[index]))
+    }
+
+    /// The call expression of the call or partial application whose
+    /// argument list opens at `args_start`.
+    pub(crate) fn callee_at(&self, args_start: u32) -> Option<&str> {
+        if let Some(site) = self.site_at(args_start) {
+            return Some(site.call_expression);
+        }
+        let index = self
+            .partials
+            .binary_search_by_key(&args_start, |partial| partial.args_start)
+            .ok()?;
+        let partial = &self.partials[index];
+        Some(self.stored_text(partial.text_start, partial.expression_len))
     }
 
     fn view(&self, site: &CallSiteRecord) -> CallSite<'_> {
@@ -300,6 +340,7 @@ impl CallSites {
     #[cfg(feature = "mem-audit")]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.sites.capacity() * size_of::<CallSiteRecord>()
+            + self.partials.capacity() * size_of::<PartialRecord>()
             + self.text.capacity()
             + self.nums.capacity() * size_of::<u32>()
     }

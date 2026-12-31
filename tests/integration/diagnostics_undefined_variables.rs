@@ -3312,3 +3312,60 @@ function test(): void {
     assert_eq!(messages.len(), 1, "got: {messages:?}");
     assert!(messages[0].contains("$c"), "got: {messages:?}");
 }
+
+/// Binding a by-reference parameter in a partial application defines the
+/// variable, with the placeholders keeping their positions.
+#[test]
+fn by_reference_argument_of_a_partial_application_defines_the_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+class Form {
+    public function fill(string $in, &$out): void {}
+    public static function load(string $in, &$out): void {}
+    public function own(): void {
+        $fill = $this->fill(?, $a);
+        $load = self::load(?, $b);
+        echo $a, $b;
+    }
+}
+function bind(string $in, &$out): void {}
+function make(): Form { return new Form(); }
+function test(Form $form): void {
+    $calls = [
+        preg_match('/a/', ?, $builtin),
+        bind(?, $function),
+        bind(out: $named, in: ?),
+        Form::load(?, $static),
+        $form->fill(?, $method),
+        make()->fill(?, $chained),
+    ];
+    $closure = function (string $in, &$out): void {};
+    $calls[] = $closure(?, $value);
+    echo $builtin, $function, $named, $static, $method, $chained, $value;
+}
+"#,
+    );
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert!(messages.is_empty(), "got: {messages:?}");
+}
+
+#[test]
+fn by_value_argument_of_a_partial_application_is_a_read() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+class Form {
+    public function fill(string $in, &$out): void {}
+}
+function test(Form $form): array {
+    return [
+        str_replace($a, ?, 'abc'),
+        $form->fill($b, ?),
+    ];
+}
+"#,
+    );
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 2, "got: {messages:?}");
+    assert!(messages[0].contains("$a"), "got: {messages:?}");
+    assert!(messages[1].contains("$b"), "got: {messages:?}");
+}

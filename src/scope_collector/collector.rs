@@ -6,7 +6,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
-use crate::call_args::resolve_declared_arg_indices;
+use crate::call_args::{CallArgument, resolve_declared_arg_indices};
 use crate::parser::unwrap_parens;
 
 use super::flow::FlowBuilder;
@@ -502,11 +502,21 @@ fn walk_member_link(link: &Expression<'_>, collector: &mut Collector<'_>) {
     match link {
         Expression::Call(Call::Method(mc)) => {
             walk_member_selector_read(&mc.method, collector);
-            walk_method_call_arguments_inner(mc.object, &mc.method, &mc.argument_list, collector);
+            walk_method_call_arguments_inner(
+                mc.object,
+                &mc.method,
+                (&mc.argument_list).into(),
+                collector,
+            );
         }
         Expression::Call(Call::NullSafeMethod(mc)) => {
             walk_member_selector_read(&mc.method, collector);
-            walk_method_call_arguments_inner(mc.object, &mc.method, &mc.argument_list, collector);
+            walk_method_call_arguments_inner(
+                mc.object,
+                &mc.method,
+                (&mc.argument_list).into(),
+                collector,
+            );
         }
         Expression::Access(Access::Property(pa)) => {
             walk_member_selector_read(&pa.property, collector);
@@ -594,14 +604,23 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             Call::Function(func_call) => {
                 record_by_name_scope_call(func_call, collector);
                 walk_expression(func_call.function, collector);
-                walk_function_call_arguments(func_call, collector);
+                walk_function_call_arguments(
+                    func_call.function,
+                    (&func_call.argument_list).into(),
+                    collector,
+                );
             }
             // Walked as a chain above.
             Call::Method(_) | Call::NullSafeMethod(_) => {}
             Call::StaticMethod(static_call) => {
                 walk_expression(static_call.class, collector);
                 walk_member_selector_read(&static_call.method, collector);
-                walk_static_method_call_arguments(static_call, collector);
+                walk_static_method_call_arguments(
+                    static_call.class,
+                    &static_call.method,
+                    (&static_call.argument_list).into(),
+                    collector,
+                );
             }
         },
         // ── Property / constant access ──
@@ -727,7 +746,7 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
         Expression::Instantiation(inst) => {
             walk_expression(inst.class, collector);
             if let Some(ref args) = inst.argument_list {
-                walk_constructor_arguments(inst, args, collector);
+                walk_constructor_arguments(inst, args.into(), collector);
             }
         }
         Expression::Throw(throw) => {
@@ -847,13 +866,13 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             }
             Construct::Exit(exit) => {
                 if let Some(ref args) = exit.arguments {
-                    walk_arguments(args, collector);
+                    walk_arguments(args.into(), collector);
                 }
                 collector.flow.terminate();
             }
             Construct::Die(die) => {
                 if let Some(ref args) = die.arguments {
-                    walk_arguments(args, collector);
+                    walk_arguments(args.into(), collector);
                 }
                 collector.flow.terminate();
             }
@@ -880,30 +899,42 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             walk_expression(pipe.callable, collector);
         }
         // ── First-class callable / partial application ──
-        Expression::PartialApplication(partial) => {
-            // The arguments bound here are not walked, so whatever they
-            // read has to count as read.
-            if !partial.is_first_class_callable() {
-                collector.flow.read_all();
+        // The arguments bound here are evaluated, or taken by reference,
+        // when the callable is made.
+        Expression::PartialApplication(partial) => match partial {
+            PartialApplication::Function(func_pa) => {
+                walk_expression(func_pa.function, collector);
+                walk_function_call_arguments(
+                    func_pa.function,
+                    (&func_pa.argument_list).into(),
+                    collector,
+                );
             }
-            match partial {
-                PartialApplication::Function(func_pa) => {
-                    walk_expression(func_pa.function, collector);
-                }
-                PartialApplication::Method(method_pa) => {
-                    walk_expression(method_pa.object, collector);
-                    walk_member_selector_read(&method_pa.method, collector);
-                }
-                PartialApplication::StaticMethod(static_pa) => {
-                    walk_expression(static_pa.class, collector);
-                    walk_member_selector_read(&static_pa.method, collector);
-                }
+            PartialApplication::Method(method_pa) => {
+                walk_expression(method_pa.object, collector);
+                walk_member_selector_read(&method_pa.method, collector);
+                walk_method_call_arguments_inner(
+                    method_pa.object,
+                    &method_pa.method,
+                    (&method_pa.argument_list).into(),
+                    collector,
+                );
             }
-        }
+            PartialApplication::StaticMethod(static_pa) => {
+                walk_expression(static_pa.class, collector);
+                walk_member_selector_read(&static_pa.method, collector);
+                walk_static_method_call_arguments(
+                    static_pa.class,
+                    &static_pa.method,
+                    (&static_pa.argument_list).into(),
+                    collector,
+                );
+            }
+        },
         // ── Anonymous class ──
         Expression::AnonymousClass(anon) => {
             if let Some(ref args) = anon.argument_list {
-                walk_partial_arguments(args, collector);
+                walk_unknown_call_arguments(args.into(), collector);
             }
             // Skip members — anonymous class body is a separate scope.
         }
@@ -1186,20 +1217,61 @@ fn walk_assignment(assignment: &Assignment<'_>, collector: &mut Collector<'_>) {
     collector.flow.apply_deferred(written);
 }
 
+/// The arguments of a call or of a partial application, whose placeholders
+/// keep their positions.
+struct CallArguments<'a, A> {
+    /// The byte offset just after the `(`.
+    start: u32,
+    args: &'a [A],
+    /// Whether these are bound in a partial application, whose closure
+    /// holds on to every reference it is given.
+    is_partial: bool,
+}
+
+impl<A> std::clone::Clone for CallArguments<'_, A> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<A> Copy for CallArguments<'_, A> {}
+
+impl<'a, 'arena> From<&'a ArgumentList<'arena>> for CallArguments<'a, Argument<'arena>> {
+    fn from(list: &'a ArgumentList<'arena>) -> Self {
+        Self {
+            start: list.left_parenthesis.end.offset,
+            args: list.arguments.nodes,
+            is_partial: false,
+        }
+    }
+}
+
+impl<'a, 'arena> From<&'a PartialArgumentList<'arena>>
+    for CallArguments<'a, PartialArgument<'arena>>
+{
+    fn from(list: &'a PartialArgumentList<'arena>) -> Self {
+        Self {
+            start: list.left_parenthesis.end.offset,
+            args: list.arguments.nodes,
+            is_partial: true,
+        }
+    }
+}
+
 /// Record the variables a call passes that its callee may keep a reference
 /// to: those at the `written` positions, or every one when the callee is
 /// not known.
 fn record_reference_arguments(
-    args: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     written: Option<&[usize]>,
     collector: &mut Collector<'_>,
 ) {
     if !collector.flow.is_enabled() {
         return;
     }
-    for (index, arg) in args.arguments.iter().enumerate() {
+    for (index, arg) in arguments.args.iter().enumerate() {
         if written.is_none_or(|written| written.contains(&index))
-            && let Some((name, offset)) = direct_variable(arg.value())
+            && let Some((name, offset)) = arg.passed().and_then(direct_variable)
         {
             collector.flow.add_reference_argument(name, offset);
         }
@@ -1207,29 +1279,18 @@ fn record_reference_arguments(
 }
 
 /// Walk the arguments of a call whose callee cannot be named.
-fn walk_unknown_call_arguments(args: &ArgumentList<'_>, collector: &mut Collector<'_>) {
-    record_reference_arguments(args, None, collector);
-    walk_arguments(args, collector);
+fn walk_unknown_call_arguments(
+    arguments: CallArguments<'_, impl CallArgument>,
+    collector: &mut Collector<'_>,
+) {
+    record_reference_arguments(arguments, None, collector);
+    walk_arguments(arguments, collector);
 }
 
 /// Walk arguments in a function/method call.
-fn walk_arguments(args: &ArgumentList<'_>, collector: &mut Collector<'_>) {
-    for arg in args.arguments.iter() {
-        walk_expression(arg.value(), collector);
-    }
-}
-
-/// Walk partial arguments in a function/method call.
-fn walk_partial_arguments(args: &PartialArgumentList<'_>, collector: &mut Collector<'_>) {
-    for arg in args.arguments.iter() {
-        if let Some(value) = arg.value() {
-            if collector.flow.is_enabled()
-                && let Some((name, offset)) = direct_variable(value)
-            {
-                collector.flow.add_reference_argument(name, offset);
-            }
-            walk_expression(value, collector);
-        }
+fn walk_arguments(arguments: CallArguments<'_, impl CallArgument>, collector: &mut Collector<'_>) {
+    for value in arguments.args.iter().filter_map(CallArgument::passed) {
+        walk_expression(value, collector);
     }
 }
 
@@ -1299,16 +1360,19 @@ const BY_REF_OUT_PARAMS: &[(&str, &[usize])] = &[
 
 /// Walk arguments for a direct function call, treating known
 /// by-reference out-parameters as writes.
-fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Collector<'_>) {
+fn walk_function_call_arguments(
+    function: &Expression<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
+    collector: &mut Collector<'_>,
+) {
     // Try to extract a function name, as written.
-    let written_name = match func_call.function {
+    let written_name = match function {
         Expression::Identifier(ident) => bytes_to_str(ident.value()),
         // A call of a value (`$fn($out)`, `($this->handler)($out)`).
         _ => {
-            let args_start = func_call.argument_list.left_parenthesis.end.offset;
             walk_call_arguments(
-                &ByRefCallKind::CallAt(args_start),
-                &func_call.argument_list,
+                &ByRefCallKind::CallAt(arguments.start),
+                arguments,
                 collector,
             );
             return;
@@ -1319,17 +1383,11 @@ fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Co
 
     // The table needs no lookup, but it only knows positions: a named
     // argument is matched against the declaration when there is one.
-    let arguments = &func_call.argument_list;
     let listed = BY_REF_OUT_PARAMS
         .iter()
         .find(|(name, _)| *name == func_name)
         .map(|(_, positions)| *positions);
-    let has_named = || {
-        arguments
-            .arguments
-            .iter()
-            .any(|arg| matches!(arg, Argument::Named(_)))
-    };
+    let has_named = || arguments.args.iter().any(|arg| arg.label().is_some());
     let written = match listed {
         Some(positions) if !has_named() => positions.to_vec(),
         _ => {
@@ -1338,13 +1396,16 @@ fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Co
                 arguments,
                 collector,
             );
-            // No listed function holds on to its arguments.
+            // No listed function holds on to its arguments itself.
             if listed.is_none() {
                 record_reference_arguments(arguments, resolved.as_deref(), collector);
             }
             resolved.unwrap_or_else(|| listed.unwrap_or_default().to_vec())
         }
     };
+    if listed.is_some() && arguments.is_partial {
+        record_reference_arguments(arguments, Some(&written), collector);
+    }
     // By-ref out-parameters are recorded as ReadWrite: the variable is
     // "used" by being passed to the function, even though the function
     // overwrites it.  This prevents false "unused variable" diagnostics
@@ -1383,11 +1444,11 @@ fn walk_member_selector_read(
 fn walk_method_call_arguments_inner(
     object: &Expression<'_>,
     method: &ClassLikeMemberSelector<'_>,
-    argument_list: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     collector: &mut Collector<'_>,
 ) {
     let ClassLikeMemberSelector::Identifier(ident) = method else {
-        walk_unknown_call_arguments(argument_list, collector);
+        walk_unknown_call_arguments(arguments, collector);
         return;
     };
     let method_name = bytes_to_str(ident.value);
@@ -1412,24 +1473,24 @@ fn walk_method_call_arguments_inner(
     };
     let kind = match class_name {
         Some(class_name) => ByRefCallKind::InstanceMethod(class_name, method_name),
-        None => ByRefCallKind::CallAt(argument_list.left_parenthesis.end.offset),
+        None => ByRefCallKind::CallAt(arguments.start),
     };
 
-    let written = resolve_written_arguments(&kind, argument_list, collector);
-    record_reference_arguments(argument_list, written.as_deref(), collector);
-    walk_arguments_writing(argument_list, &written.unwrap_or_default(), collector);
+    let written = resolve_written_arguments(&kind, arguments, collector);
+    record_reference_arguments(arguments, written.as_deref(), collector);
+    walk_arguments_writing(arguments, &written.unwrap_or_default(), collector);
 }
 
 /// Walk a call's arguments, those the callee `kind` describes takes by
 /// reference as writes.
 fn walk_call_arguments(
     kind: &ByRefCallKind<'_>,
-    argument_list: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     collector: &mut Collector<'_>,
 ) {
-    let written = resolve_written_arguments(kind, argument_list, collector);
-    record_reference_arguments(argument_list, written.as_deref(), collector);
-    walk_arguments_writing(argument_list, &written.unwrap_or_default(), collector);
+    let written = resolve_written_arguments(kind, arguments, collector);
+    record_reference_arguments(arguments, written.as_deref(), collector);
+    walk_arguments_writing(arguments, &written.unwrap_or_default(), collector);
 }
 
 /// The indices, in call order, of the arguments the call `kind` describes
@@ -1437,16 +1498,16 @@ fn walk_call_arguments(
 /// or no argument is one a by-ref parameter could define.
 fn resolve_written_arguments(
     kind: &ByRefCallKind<'_>,
-    argument_list: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     collector: &Collector<'_>,
 ) -> Option<Vec<usize>> {
     let resolver = collector.by_ref_resolver?;
     // Only an argument a by-ref parameter could define needs the callee:
     // anything else walks the same either way.
-    if !argument_list
-        .arguments
+    if !arguments
+        .args
         .iter()
-        .any(|arg| is_by_ref_write_target(arg.value()))
+        .any(|arg| arg.passed().is_some_and(is_by_ref_write_target))
     {
         return None;
     }
@@ -1455,7 +1516,7 @@ fn resolve_written_arguments(
         return Some(Vec::new());
     }
     Some(
-        resolve_declared_arg_indices(&parameters, argument_list)
+        resolve_declared_arg_indices(&parameters, arguments.args)
             .into_iter()
             .enumerate()
             .filter(|(_, param)| param.is_some_and(|param| parameters[param].is_reference))
@@ -1466,19 +1527,22 @@ fn resolve_written_arguments(
 
 /// Walk a call's arguments, those at the `written` positions as writes.
 fn walk_arguments_writing(
-    argument_list: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     written: &[usize],
     collector: &mut Collector<'_>,
 ) {
     if written.is_empty() {
-        walk_arguments(argument_list, collector);
+        walk_arguments(arguments, collector);
         return;
     }
-    for (idx, arg) in argument_list.arguments.iter().enumerate() {
+    for (idx, arg) in arguments.args.iter().enumerate() {
+        let Some(value) = arg.passed() else {
+            continue;
+        };
         if written.contains(&idx) {
-            walk_expression_as_readwrite(arg.value(), collector);
+            walk_expression_as_readwrite(value, collector);
         } else {
-            walk_expression(arg.value(), collector);
+            walk_expression(value, collector);
         }
     }
 }
@@ -1495,33 +1559,35 @@ fn is_by_ref_write_target(expr: &Expression<'_>) -> bool {
 }
 
 fn walk_static_method_call_arguments(
-    static_call: &StaticMethodCall<'_>,
+    class: &Expression<'_>,
+    method: &ClassLikeMemberSelector<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     collector: &mut Collector<'_>,
 ) {
     // Extract the class name from the AST.
-    let class_name = match static_call.class {
+    let class_name = match class {
         Expression::Identifier(ident) => bytes_to_str(ident.value()),
         Expression::Self_(_) => "self",
         Expression::Static(_) => "static",
         Expression::Parent(_) => "parent",
         _ => {
-            walk_unknown_call_arguments(&static_call.argument_list, collector);
+            walk_unknown_call_arguments(arguments, collector);
             return;
         }
     };
 
-    let method_name = match &static_call.method {
+    let method_name = match method {
         ClassLikeMemberSelector::Identifier(ident) => bytes_to_str(ident.value),
         // Variable method name (`Cls::$method()`) — can't resolve statically.
         _ => {
-            walk_unknown_call_arguments(&static_call.argument_list, collector);
+            walk_unknown_call_arguments(arguments, collector);
             return;
         }
     };
 
     walk_call_arguments(
         &ByRefCallKind::StaticMethod(class_name, method_name),
-        &static_call.argument_list,
+        arguments,
         collector,
     );
 }
@@ -1530,7 +1596,7 @@ fn walk_static_method_call_arguments(
 /// the optional resolver for by-reference parameter positions.
 fn walk_constructor_arguments(
     inst: &Instantiation<'_>,
-    args: &ArgumentList<'_>,
+    arguments: CallArguments<'_, impl CallArgument>,
     collector: &mut Collector<'_>,
 ) {
     // Extract the class name from the AST.
@@ -1540,12 +1606,16 @@ fn walk_constructor_arguments(
         Expression::Static(_) => "static",
         Expression::Parent(_) => "parent",
         _ => {
-            walk_unknown_call_arguments(args, collector);
+            walk_unknown_call_arguments(arguments, collector);
             return;
         }
     };
 
-    walk_call_arguments(&ByRefCallKind::Constructor(class_name), args, collector);
+    walk_call_arguments(
+        &ByRefCallKind::Constructor(class_name),
+        arguments,
+        collector,
+    );
 }
 
 /// Walk array elements in a read context.

@@ -314,6 +314,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **Variables bound in a partial application.** `$search` in `str_replace($search, ?, 'abc')` is no longer reported as unused, and `$matches` in `preg_match('/a/', ?, $matches)` counts as defined from there on. Binding a variable that does not exist is now reported.
 - **Values that are replaced before anything reads them.** In `$a = 1; $a = 2; echo $a;` the first value is now dimmed as unused, as is a caught exception whose variable is overwritten before it is read. A value is only reported when no path reads it, counting branches, loops, and anything in a `try` that may throw. Assigning `null` to let go of a value is not reported.
 - **Variables used as a destructuring key.** The `$key` in `[$key => $value] = $row` counts as read, so it is no longer reported as unused.
 - **A caught exception read after its `catch` block.** `catch (Exception $e) {}` followed by a read of `$e`, whether after the `try`, in its `finally`, or before it on the next pass of a retry loop, no longer reports `$e` as unused. The same goes for `compact('e')`, and for an exception caught into a `global` or a variable a closure captured by reference. Contributed by @saeedhosseiinii.

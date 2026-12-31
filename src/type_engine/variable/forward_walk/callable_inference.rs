@@ -868,10 +868,11 @@ fn declared_param_at<'p>(
     argument_list: &ArgumentList<'_>,
     arg_idx: usize,
 ) -> Option<&'p crate::types::ParameterInfo> {
-    let declared_idx = crate::call_args::resolve_declared_arg_indices(params, argument_list)
-        .get(arg_idx)
-        .copied()
-        .flatten()?;
+    let declared_idx =
+        crate::call_args::resolve_declared_arg_indices(params, argument_list.arguments.nodes)
+            .get(arg_idx)
+            .copied()
+            .flatten()?;
     params.get(declared_idx)
 }
 
