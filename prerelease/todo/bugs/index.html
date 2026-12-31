@@ -1039,23 +1039,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1260. An optional variable in a Tempest component's slot is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1077,23 +1060,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1259-pure-closure-is-reported-as-an-unknown-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1259. <code>pure-Closure</code> is reported as an unknown class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1774,23 +1740,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1260. An optional variable in a Tempest component's slot is reported as undefined
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1812,23 +1761,6 @@
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1259-pure-closure-is-reported-as-an-unknown-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1259. <code>pure-Closure</code> is reported as an unknown class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1993,28 +1925,11 @@ extend it.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined">B1260. An optional variable in a Tempest component's slot is reported as undefined<a class="headerlink" href="#b1260-an-optional-variable-in-a-tempest-components-slot-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">&lt;</span><span class="nt">p</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">p</span><span class="p">&gt;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="p">&lt;</span><span class="nt">x-card</span><span class="p">&gt;</span>{{ $title ?? 'Home' }}<span class="p">&lt;/</span><span class="nt">x-card</span><span class="p">&gt;</span> <span class="cm">&lt;!-- Undefined variable $title --&gt;</span>
-</code></pre></div>
-<p>Checking for a variable makes it optional in the body of a template, but not
-in the content of a component tag. The lowering
-(<code>src/tempest/preprocessor.rs</code>) puts that content in a closure, since a slot
-does not see the page's local variables, and
-<code>src/diagnostics/undefined_variables/mod.rs</code> treats it like any closure, whose
-own variables no caller can pass. A slot does get the data the view was
-rendered with, so the closure the lowering adds has to be told apart from one
-the template wrote.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1259-pure-closure-is-reported-as-an-unknown-class">B1259. <code>pure-Closure</code> is reported as an unknown class<a class="headerlink" href="#b1259-pure-closure-is-reported-as-an-unknown-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>@param pure-Closure(): string $f</code>, with or without a signature, reports
-"Class pure-Closure not found". <code>pure-closure</code> in lowercase is recognised.
-PHPStan compares these keywords without regard to case, so <code>Pure-Callable</code>
-has the same problem. The keyword table is in <code>src/php_type/keywords.rs</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="workspace-indexing">Workspace indexing<a class="headerlink" href="#workspace-indexing" title="Permanent link">&para;</a></h2>
