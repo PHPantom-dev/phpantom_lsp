@@ -1400,6 +1400,31 @@ async fn signature_help_inside_a_partial_application() {
     assert_eq!(active_param(&sh), 1);
 }
 
+/// A comment inside an array callable is no part of the method it names.
+#[tokio::test]
+async fn closure_from_an_array_callable_with_a_comment() {
+    for callable in ["[$foo, 'pad']", "[$foo, /* m */ 'pad' /* n */]"] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///from_callable_comment.php").unwrap();
+        let content = format!(
+            "<?php\n\
+             class Foo {{ public function pad(string $text, int $width): string {{ return $text; }} }}\n\
+             function run(Foo $foo): void {{\n\
+             $f = \\Closure::fromCallable({callable});\n\
+             $f();\n\
+             }}\n"
+        );
+        let sh = sig_help_at(&backend, &uri, &content, 4, 3)
+            .await
+            .unwrap_or_else(|| panic!("signature help for {callable}"));
+        assert_eq!(
+            param_labels(&sh),
+            ["string $text", "int $width"],
+            "{callable}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn first_class_callable_invocation_in_enum_method() {
     let backend = create_test_backend();

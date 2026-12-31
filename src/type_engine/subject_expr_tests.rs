@@ -519,6 +519,37 @@ fn parse_inline_array_literal_multiple_elements() {
     );
 }
 
+#[test]
+fn a_comment_in_an_inline_array_is_no_part_of_its_elements() {
+    assert_eq!(
+        SubjectExpr::parse("[/* one */ $a, $b, // two\n][0]"),
+        SubjectExpr::parse("[$a, $b][0]")
+    );
+}
+
+/// What follows the index is read from the entry, not dropped.
+#[test]
+fn a_member_access_on_an_inline_array_entry_keeps_its_links() {
+    let entry = SubjectExpr::parse("[$a, $b][0]");
+    assert_eq!(
+        SubjectExpr::parse("[$a, $b][0]->name"),
+        SubjectExpr::PropertyChain {
+            base: std::rc::Rc::new(entry.clone()),
+            property: "name".to_string(),
+        }
+    );
+    assert_eq!(
+        SubjectExpr::parse("[$a, $b][0]->name()"),
+        SubjectExpr::CallExpr {
+            callee: std::rc::Rc::new(SubjectExpr::MethodCall {
+                base: std::rc::Rc::new(entry),
+                method: "name".to_string(),
+            }),
+            args_text: String::new(),
+        }
+    );
+}
+
 // ── is_self_like helper ─────────────────────────────────────────────
 
 #[test]

@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use crate::text_scan::{
     ScanStep, find_matching_backward, find_matching_forward, scan_top_level_backward,
-    split_top_level_commas,
+    split_top_level_commas, trim_php_trivia,
 };
 use crate::type_engine::scope_paths::collect_paths;
 
@@ -1479,13 +1479,19 @@ fn parse_array_literal(text: &str) -> Option<SubjectExpr> {
 
 /// The element texts between the brackets of an array literal.
 fn inline_array_elements(inner: &str) -> Vec<String> {
-    split_top_level_commas(inner.trim())
+    split_top_level_commas(inner)
         .into_iter()
-        .map(|e| e.trim().to_string())
+        .map(trim_php_trivia)
+        // A comment after a trailing comma leaves an empty final element.
+        .filter(|element| !element.is_empty())
+        .map(str::to_string)
         .collect()
 }
 
 /// Parse an inline array literal with index access: `[expr1, expr2][0]`.
+///
+/// `None` when anything follows the index: `[$a][0]->name()` is a call on
+/// the entry, not the entry.
 fn parse_inline_array(subject: &str) -> Option<SubjectExpr> {
     let split_pos = find_matching_forward(subject, 0, b'[', b']')?;
     if !subject[split_pos + 1..].starts_with('[') {
@@ -1502,6 +1508,9 @@ fn parse_inline_array(subject: &str) -> Option<SubjectExpr> {
         let idx_inner = rest[1..close].trim();
         index_segments.push(classify_bracket_inner(idx_inner));
         rest = &rest[close + 1..];
+    }
+    if !rest.is_empty() {
+        return None;
     }
 
     Some(SubjectExpr::InlineArray {

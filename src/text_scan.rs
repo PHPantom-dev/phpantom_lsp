@@ -1187,6 +1187,25 @@ pub(crate) fn skip_php_trivia(bytes: &[u8], mut at: usize) -> usize {
     }
 }
 
+/// `text` without the whitespace and comments before and after its code,
+/// which is what is left of an entry split out of a list or an array
+/// literal.  A comment between two pieces of code stays.
+pub(crate) fn trim_php_trivia(text: &str) -> &str {
+    let bytes = text.as_bytes();
+    let start = skip_php_trivia(bytes, 0);
+    let mut end = start;
+    let mut at = start;
+    while at < bytes.len() {
+        at = match bytes[at] {
+            b'\'' | b'"' => skip_string_forward(bytes, at).min(bytes.len()),
+            _ => at + 1,
+        };
+        end = at;
+        at = skip_php_trivia(bytes, at);
+    }
+    &text[start..end]
+}
+
 /// Whether code follows `offset` on its line: anything but blanks and a
 /// `//` or `#` comment, which run to the end of the line.  A block comment
 /// counts, since it may run on past the line.
