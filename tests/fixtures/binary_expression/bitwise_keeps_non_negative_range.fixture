@@ -1,0 +1,41 @@
+// test: `&` and `>>` stay non-negative when an operand rules a sign bit out
+// feature: hover
+// expect_hover: $masked => int<0, 16383>
+// expect_hover: $swapped => int<0, 16383>
+// expect_hover: $both => int<0, 1000>
+// expect_hover: $open => int<0, max>
+// expect_hover: $shifted => int<0, max>
+// expect_hover: $bounded => int<0, 250>
+// expect_hover: $unknownShift => int<0, 1000>
+// expect_hover: $signCleared => int<0, max>
+// expect_hover: $negativeMask => int
+// expect_hover: $negativeShift => int
+---
+<?php
+
+/**
+ * @param int<0, max> $size
+ * @param int<5, 1000> $small
+ */
+function test(int $any, int $size, int $small): void {
+    $masked = $any & 0x3fff;
+    $swapped = 0x3fff & $any;
+    $both = $size & $small;
+    $open = $any & $size;
+    $shifted = $size >> 14;
+    $bounded = $small >> 2;
+    $unknownShift = $small >> $any;
+    $signCleared = $any & 0x7fffffffffffffff;
+    $negativeMask = $any & -2;
+    $negativeShift = $any >> 2;
+    $<>masked;
+    $swapped;
+    $both;
+    $open;
+    $shifted;
+    $bounded;
+    $unknownShift;
+    $signCleared;
+    $negativeMask;
+    $negativeShift;
+}

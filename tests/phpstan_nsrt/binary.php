@@ -174,7 +174,8 @@ class Foo
 		// ── Bitwise operators: int operands ─────────────────────────────
 
 		assertType('1', 5 & 3);
-		assertType('int', $integer & 3);
+		// PHPantom is more precise than PHPStan here: a non-negative mask bounds the result.
+		assertType('int<0, 3>', $integer & 3);
 		assertType('int', $integer & $integer);
 		assertType('7', 5 | 3);
 		assertType('int', $integer | 3);
@@ -235,7 +236,8 @@ class Foo
 		assertType('float', $float5 /= 2.4);
 		assertType('float', $float6 *= 2);
 		assertType('int', $integer5 <<= 2.2);
-		assertType('int', $integer6 &= 3);
+		// PHPantom is more precise than PHPStan here: a non-negative mask bounds the result.
+		assertType('int<0, 3>', $integer6 &= 3);
 		assertType('int', $integer7 |= 3);
 		assertType('int', $integer8 ^= 3);
 

@@ -776,6 +776,25 @@ fn float_literal_is_not_subtype_of_int_range() {
     assert!(!PhpType::literal_float("1.0").is_subtype_of(&PhpType::int_range("0", "max")));
 }
 
+#[test]
+fn int_range_is_subtype_of_a_union_covering_it() {
+    let range = PhpType::int_range("0", "3");
+    for covering in [
+        "0|1|2|3",
+        "3|1|0|2|null",
+        "int<0, 1>|int<2, 5>",
+        "0|positive-int",
+    ] {
+        assert!(range.is_subtype_of(&PhpType::parse(covering)), "{covering}");
+    }
+    for short in ["0|1|3", "1|2|3", "0|1|2", "0|1|2|'3'", "string|null"] {
+        assert!(!range.is_subtype_of(&PhpType::parse(short)), "{short}");
+    }
+    let open = PhpType::int_range("0", "max");
+    assert!(open.is_subtype_of(&PhpType::parse("0|int<1, max>")));
+    assert!(!open.is_subtype_of(&PhpType::parse("0|int<1, 9>")));
+}
+
 // ── Integer literal <: named refined-int ─────────────────────
 
 #[test]
