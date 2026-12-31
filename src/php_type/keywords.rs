@@ -222,11 +222,15 @@ fn is_keyword_type_lower(lower: &str) -> bool {
 /// namespace and then enforces a type no value can ever satisfy, so callers
 /// degrade it to `mixed` instead.
 ///
-/// Pseudo-types are spelled in lowercase only. A hyphenated name with an
-/// uppercase letter is a template name (`@template T-all`, which PHPStan
-/// accepts), and only the declaring scope knows that, so it is kept.
+/// The spellings [`unmodelled_refinement_base`] knows count in any casing.
+/// Any other hyphenated name with an uppercase letter is a template name
+/// (`@template T-all`, which PHPStan accepts), and only the declaring scope
+/// knows that, so it is kept.
 pub(crate) fn is_unmodelled_pseudo_type(name: &str) -> bool {
-    name.contains('-') && !name.bytes().any(|b| b.is_ascii_uppercase()) && !is_keyword_type(name)
+    name.contains('-')
+        && !is_keyword_type(name)
+        && (!name.bytes().any(|b| b.is_ascii_uppercase())
+            || unmodelled_refinement_base(name).is_some())
 }
 
 /// Whether the type text `text` names a hyphenated pseudo-type that no
@@ -282,10 +286,14 @@ pub(crate) fn names_unknown_pseudo_type(text: &str) -> bool {
 /// value satisfying the refinement satisfies that, so widening keeps all the
 /// accuracy available without enforcing a constraint we cannot check.
 ///
-/// Matched in lowercase only, like the other PHPDoc-only pseudo-types: these
-/// have no native spelling and any other casing is a class reference.
+/// Matched in any casing, as PHPStan does (`pure-Closure`): a class name
+/// cannot contain `-`, so no spelling of these is a class reference.
 pub(crate) fn unmodelled_refinement_base(name: &str) -> Option<&'static str> {
-    Some(match name {
+    with_ascii_lowercase(name, unmodelled_refinement_base_lower)
+}
+
+fn unmodelled_refinement_base_lower(lower: &str) -> Option<&'static str> {
+    Some(match lower {
         "literal-int" => "int",
         "literal-float" => "float",
         "decimal-int-string" => "numeric-string",

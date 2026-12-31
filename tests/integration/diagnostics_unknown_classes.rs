@@ -1378,6 +1378,30 @@ function takesPseudoTypes($callback, $value) { return 1; }
         );
     }
 
+    /// PHPStan reads its hyphenated pseudo-types in any casing, and
+    /// `pure-Closure` is how Psalm's documentation spells that one.
+    #[test]
+    fn no_unknown_class_for_a_capitalised_pseudo_type_spelling() {
+        let backend = Backend::new_test_with_stubs(std::collections::HashMap::new());
+
+        let content = r#"<?php
+namespace App;
+
+/**
+ * @param pure-Closure(): string $a
+ * @param pure-Closure $b
+ * @param Pure-Callable $c
+ * @param Pure-Missing $d
+ */
+function takesPseudoTypes($a, $b, $c, $d): void {}
+"#;
+
+        let diags = collect(&backend, content);
+        let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+        assert_eq!(messages.len(), 1, "got {messages:?}");
+        assert!(messages[0].contains("Pure-Missing"), "got {messages:?}");
+    }
+
     /// PHP has no `resource`, `integer`, or `number` type declaration: it
     /// reads each as a class name, and so does PHPantom, rather than
     /// accepting a docblock-only pseudo-type where a native type is

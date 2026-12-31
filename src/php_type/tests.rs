@@ -3998,6 +3998,27 @@ fn unmodelled_refinements_widen_to_the_type_they_refine() {
 }
 
 #[test]
+fn hyphenated_pseudo_types_are_read_in_any_casing() {
+    for (spelling, expected) in [
+        ("pure-Closure", r"\Closure"),
+        ("pure-Closure(int): string", r"\Closure(int): string"),
+        ("Static-Closure", r"\Closure"),
+        ("Pure-Callable", "callable"),
+        ("Pure-Callable(): int", "callable(): int"),
+        ("Literal-Int", "int"),
+        ("Decimal-Int-String", "numeric-string"),
+    ] {
+        assert_eq!(PhpType::parse(spelling).to_string(), expected, "{spelling}");
+    }
+    assert_eq!(
+        PhpType::parse("Empty-Scalar"),
+        PhpType::parse("empty-scalar")
+    );
+    // Not a known spelling, so it may be a template name.
+    assert_eq!(PhpType::parse("T-all").to_string(), "T-all");
+}
+
+#[test]
 fn named_array_key_reads_as_its_bound() {
     assert_eq!(
         PhpType::parse("array<K of 'a'|'b', list<K>>").to_string(),

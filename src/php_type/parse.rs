@@ -764,8 +764,8 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
         cst::Type::Posited(p) => literal_number_type(format!("+{}", p.operand)),
 
         cst::Type::EmptyScalar(k) | cst::Type::NonEmptyScalar(k) => {
-            let name = bytes_to_str(k.value);
-            pseudo_type_expansion(name).unwrap_or_else(|| PhpType::named(atom(name)))
+            let name = bytes_to_str(k.value).to_ascii_lowercase();
+            pseudo_type_expansion(&name).unwrap_or_else(|| PhpType::named(atom(&name)))
         }
 
         // -- Keyword types → Named -------------------------------------------
@@ -832,8 +832,7 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
 /// `enum-string` is the class-string of an enum, and the two scalar halves
 /// split `scalar` by truthiness the way PHPStan does: `empty-scalar` lists
 /// the falsy scalars, `non-empty-scalar` keeps every `float` (PHPStan does
-/// not exclude `0.0`).  Matched in lowercase only, like the other
-/// PHPDoc-only pseudo-types.
+/// not exclude `0.0`).  `name` is expected in lowercase.
 fn pseudo_type_expansion(name: &str) -> Option<PhpType> {
     Some(match name {
         // Fully qualified: a bare `UnitEnum` would be resolved against the

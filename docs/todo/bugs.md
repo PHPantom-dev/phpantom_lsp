@@ -163,14 +163,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1259. `pure-Closure` is reported as an unknown class
-
-**Impact: Low · Complexity: Low**
-
-`@param pure-Closure(): string $f`, with or without a signature, reports
-"Class pure-Closure not found". `pure-closure` in lowercase is recognised.
-PHPStan compares these keywords without regard to case, so `Pure-Callable`
-has the same problem. The keyword table is in `src/php_type/keywords.rs`.
+No outstanding items.
 
 ## Code actions
 
