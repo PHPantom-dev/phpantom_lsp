@@ -398,8 +398,9 @@ impl Backend {
 
     /// Collect Phase 1 (fast) diagnostics: syntax errors, unused
     /// imports/variables, namespace/class-name mismatches, and
-    /// docblock/native type-hint contradictions.  These are cheap — no type
-    /// resolution.
+    /// docblock/native type-hint contradictions.  These are cheap: no type
+    /// resolution, except for the callee of a call that decides whether a
+    /// value is unused.
     pub fn collect_fast_diagnostics(
         &self,
         uri_str: &str,

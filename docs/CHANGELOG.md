@@ -314,6 +314,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Narrowing and control flow
 
+- **Values that are replaced before anything reads them.** In `$a = 1; $a = 2; echo $a;` the first value is now dimmed as unused, as is a caught exception whose variable is overwritten before it is read. A value is only reported when no path reads it, counting branches, loops, and anything in a `try` that may throw. Assigning `null` to let go of a value is not reported.
+- **Variables used as a destructuring key.** The `$key` in `[$key => $value] = $row` counts as read, so it is no longer reported as unused.
 - **A caught exception read after its `catch` block.** `catch (Exception $e) {}` followed by a read of `$e`, whether after the `try`, in its `finally`, or before it on the next pass of a retry loop, no longer reports `$e` as unused. The same goes for `compact('e')`, and for an exception caught into a `global` or a variable a closure captured by reference. Contributed by @saeedhosseiinii.
 - **A narrowed property inside nested calls.** After `if (in_array(null, $this->parts, true)) { return; }`, `array_map($callback, array_values($this->parts))` now sees the array without `null`. A property passed to a call inside another call was read as it is declared. Contributed by @saeedhosseiinii.
 - **`instanceof \Closure` on a documented closure signature.** For `@param string|\Closure(): string $value`, the branch where `$value instanceof \Closure` is false now leaves `string`, as it does for `string|\Closure`. Contributed by @saeedhosseiinii.

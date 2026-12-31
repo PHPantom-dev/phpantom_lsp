@@ -5,29 +5,31 @@
 //! no way to omit it).
 //!
 //! Flag variables that are assigned (or declared as parameters) but
-//! never read in the same scope.  This catches dead code, typos in
+//! never read in the same scope, and values that are always replaced
+//! before anything reads them.  This catches dead code, typos in
 //! variable names, and forgotten refactoring leftovers.
 //!
 //! Severity: `Hint` with `DiagnosticTag::Unnecessary` so editors
 //! render unused variables as dimmed/faded text.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mago_syntax::cst::*;
 use tower_lsp_server::gen_lsp_types::*;
 
-use super::helpers::{SUPERGLOBALS, make_tagged_diagnostic};
+use super::helpers::{FileDiagnosticContext, SUPERGLOBALS, make_tagged_diagnostic};
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::diagnostics::undefined_variables::{
-    collect_compact_vars, collect_import_offsets, has_get_defined_vars,
+    ByRefSite, collect_compact_vars, collect_import_offsets, has_get_defined_vars,
 };
 use crate::parser::with_parsed_program;
 use crate::scope_collector::{
-    AccessKind, FrameKind, ScopeBody, ScopeMap, collect_function_scope_with_kind,
-    collect_function_scope_with_resolver,
+    AccessKind, AccessRole, ByRefCallKind, Frame, FrameKind, ReferenceArgument, ScopeBody,
+    ScopeMap, VarAccess, VarFlow, collect_function_flow,
 };
 use crate::template::source_map::TemplateSourceMap;
 use crate::text_position::LineIndex;
@@ -59,6 +61,7 @@ impl Backend {
                 content,
                 generated: template_map.map(|map| (map, LineIndex::new(content))),
                 php_version,
+                pass: OnceCell::new(),
                 diagnostics: Vec::new(),
             };
 
@@ -82,6 +85,9 @@ struct DiagnosticCtx<'a> {
     /// PHP, to tell the writes the lowering generated from the author's.
     generated: Option<(Arc<TemplateSourceMap>, LineIndex<'a>)>,
     php_version: PhpVersion,
+    /// What callees are looked up from, gathered only when a finding hangs
+    /// on whether a call takes its argument by reference.
+    pass: OnceCell<FileDiagnosticContext>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -94,6 +100,25 @@ impl DiagnosticCtx<'_> {
         self.generated
             .as_ref()
             .is_some_and(|(map, lines)| map.is_generated(lines.position(offset as usize)))
+    }
+
+    /// Dim the variable `name` at `offset`.
+    fn report(&mut self, name: &str, offset: u32, message: String) {
+        let start = offset as usize;
+        if let Some(range) = self.backend.offset_range_to_lsp_range(
+            self.uri,
+            self.content,
+            start,
+            start + name.len(),
+        ) {
+            self.diagnostics.push(make_tagged_diagnostic(
+                range,
+                DiagnosticSeverity::Hint,
+                UNUSED_VARIABLE_CODE,
+                message,
+                Some(DiagnosticTag::Unnecessary),
+            ));
+        }
     }
 }
 
@@ -114,53 +139,65 @@ impl<'ast, 'arena, 'a> mago_syntax::walker::Walker<'ast, 'arena, DiagnosticCtx<'
     crate::ast_walk::iterative_binary_walk!(DiagnosticCtx<'a>);
 
     fn walk_in_function(&self, func: &'ast Function<'arena>, ctx: &mut DiagnosticCtx<'a>) {
-        let body_start = func.body.left_brace.start.offset;
-        let body_end = func.body.right_brace.end.offset;
-        let body = ScopeBody::Statements(func.body.statements.as_slice());
-        let compact_vars = collect_compact_vars(body);
-        let has_get_defined = has_get_defined_vars(body);
-        let imports = collect_import_offsets(body);
-        let scope = collect_function_scope_with_resolver(
+        check_body(
             &func.parameter_list,
-            func.body.statements.as_slice(),
-            body_start,
-            body_end,
+            &func.body,
+            FrameKind::Function,
             None,
+            ctx,
         );
-        check_scope(&scope, ctx, None, &compact_vars, has_get_defined, &imports);
     }
 
     fn walk_in_method(&self, method: &'ast Method<'arena>, ctx: &mut DiagnosticCtx<'a>) {
         let MethodBody::Concrete(block) = &method.body else {
             return;
         };
-        let body_start = block.left_brace.start.offset;
-        let body_end = block.right_brace.end.offset;
-
         // Collect promoted parameter names so we can exclude them.
         let promoted_params = collect_promoted_params(&method.parameter_list);
-
-        let body = ScopeBody::Statements(block.statements.as_slice());
-        let compact_vars = collect_compact_vars(body);
-        let has_get_defined = has_get_defined_vars(body);
-        let imports = collect_import_offsets(body);
-        let scope = collect_function_scope_with_kind(
+        check_body(
             &method.parameter_list,
-            block.statements.as_slice(),
-            body_start,
-            body_end,
+            block,
             FrameKind::Method,
-        );
-
-        check_scope(
-            &scope,
-            ctx,
             Some(&promoted_params),
-            &compact_vars,
-            has_get_defined,
-            &imports,
+            ctx,
         );
     }
+}
+
+/// Check the body of one function or method.
+fn check_body(
+    params: &FunctionLikeParameterList<'_>,
+    block: &Block<'_>,
+    kind: FrameKind,
+    promoted_params: Option<&HashSet<String>>,
+    ctx: &mut DiagnosticCtx<'_>,
+) {
+    let body = ScopeBody::Statements(block.statements.as_slice());
+    let compact_vars = collect_compact_vars(body);
+    let has_get_defined = has_get_defined_vars(body);
+    let imports = collect_import_offsets(body);
+    let (scope, flow) = collect_function_flow(params, block, kind, None, None);
+    let unread = unread_writes(&scope, &flow, || {
+        resolve_reference_arguments(params, block, kind, ctx)
+    });
+    check_scope(
+        &scope,
+        ctx,
+        promoted_params,
+        &compact_vars,
+        has_get_defined,
+        &imports,
+        &unread,
+    );
+    check_replaced_values(
+        &scope,
+        &flow,
+        ctx,
+        promoted_params,
+        &compact_vars,
+        &imports,
+        &unread,
+    );
 }
 
 /// Collect names of promoted constructor parameters (those with a
@@ -178,6 +215,150 @@ fn collect_promoted_params(params: &FunctionLikeParameterList<'_>) -> HashSet<St
 
 // ─── Scope analysis ────────────────────────────────────────────────────────
 
+/// The indices in `scope.accesses` of the writes no path reads the value
+/// of.
+///
+/// A variable that is another name for something else is left out: a write
+/// to it can be read under that other name.  `resolve_arguments` finds out
+/// which arguments the calls in the body really take by reference.
+fn unread_writes(
+    scope: &ScopeMap,
+    flow: &VarFlow,
+    resolve_arguments: impl Fn() -> Vec<ReferenceArgument>,
+) -> Vec<usize> {
+    let resolved = OnceCell::new();
+    let mut unread = flow.dead_writes(&scope.accesses);
+    unread.retain(|&index| {
+        let write = &scope.accesses[index];
+        let Some(owner) = owner_frame(scope, write) else {
+            return false;
+        };
+        let shares_value = scope.is_reference_bound(&write.name, owner)
+            || scope.accesses.iter().any(|a| {
+                a.name == write.name
+                    && match a.role {
+                        // `use (&$x)`: the closure reads it when it is called.
+                        AccessRole::ClosureUse => a.kind == AccessKind::ReadWrite,
+                        // The next call of the function reads it.
+                        AccessRole::StaticDeclaration => true,
+                        _ => false,
+                    }
+                    && scope.frame_owns(owner, a.offset)
+            });
+        // `$stmt->bind_param('s', $name)` reads what `$name` holds when the
+        // statement runs, so a callee may see what is written after the call.
+        let held_by_callee = |arguments: &[ReferenceArgument]| {
+            arguments.iter().any(|argument| {
+                argument.name == write.name
+                    && scope.frame_owns(owner, argument.offset)
+                    && (argument.offset < write.offset
+                        || scope
+                            .loops
+                            .iter()
+                            .any(|l| l.start <= write.offset && argument.offset < l.end))
+            })
+        };
+        !shares_value
+            && (write.role == AccessRole::CatchBinding
+                || !held_by_callee(&flow.reference_arguments)
+                || !held_by_callee(resolved.get_or_init(&resolve_arguments)))
+    });
+    unread
+}
+
+/// The variable scope a write belongs to.  A parameter is declared ahead of
+/// its scope's body, so it has none.
+fn owner_frame<'a>(scope: &'a ScopeMap, write: &VarAccess) -> Option<&'a Frame> {
+    if write.role == AccessRole::Parameter {
+        return None;
+    }
+    scope.enclosing_frame_for_range(write.offset, write.offset)
+}
+
+/// Every variable the body passes to a parameter that takes it by
+/// reference, or to a call that cannot be resolved.
+fn resolve_reference_arguments(
+    params: &FunctionLikeParameterList<'_>,
+    block: &Block<'_>,
+    kind: FrameKind,
+    ctx: &DiagnosticCtx<'_>,
+) -> Vec<ReferenceArgument> {
+    let pass = ctx
+        .pass
+        .get_or_init(|| FileDiagnosticContext::gather(ctx.backend, ctx.uri));
+    let at = block.left_brace.start.offset;
+    let site = ByRefSite {
+        file_ctx: &pass.file,
+        at,
+        content: ctx.content,
+        symbol_map: &pass.symbol_map,
+    };
+    let resolver = |call_kind: &ByRefCallKind<'_>, enclosing_class_name: Option<&str>| {
+        ctx.backend
+            .resolve_call_parameters(call_kind, enclosing_class_name, &site)
+    };
+    let class_name = crate::class_lookup::find_class_at_offset(&pass.file.classes, at)
+        .map(|class| class.name.to_string());
+    let (_, flow) = collect_function_flow(params, block, kind, Some(&resolver), class_name);
+    flow.reference_arguments
+}
+
+/// Report the values that are always replaced, or never looked at again,
+/// although the variable itself is read elsewhere.
+fn check_replaced_values(
+    scope: &ScopeMap,
+    flow: &VarFlow,
+    ctx: &mut DiagnosticCtx<'_>,
+    promoted_params: Option<&HashSet<String>>,
+    compact_vars: &HashSet<String>,
+    import_offsets: &[u32],
+    unread: &[usize],
+) {
+    for &index in unread {
+        let write = &scope.accesses[index];
+        let name = write.name.as_str();
+        if write.role != AccessRole::Expression
+            || name == "$this"
+            || name.starts_with("$_")
+            || SUPERGLOBALS.contains(&name)
+            || compact_vars.contains(name)
+            || promoted_params.is_some_and(|promoted| promoted.contains(name))
+            || ctx.is_generated(write.offset)
+        {
+            continue;
+        }
+        let Some(owner) = owner_frame(scope, write) else {
+            continue;
+        };
+        // A variable nothing reads at all is `check_scope`'s to report.
+        if !has_reads_in_scope(name, owner, scope)
+            || import_offsets
+                .iter()
+                .any(|&offset| frame_owns_import(offset, owner, &scope.frames))
+        {
+            continue;
+        }
+        // `$lock = null;` lets go of what the variable held, which runs its
+        // destructor or frees its memory.
+        if flow.stores_null(index)
+            && (owner.parameters.iter().any(|param| param == name)
+                || scope.accesses.iter().any(|a| {
+                    a.name == name
+                        && a.kind != AccessKind::Read
+                        && a.offset < write.offset
+                        && scope.frame_owns(owner, a.offset)
+                }))
+        {
+            continue;
+        }
+        ctx.report(
+            name,
+            write.offset,
+            format!("Value assigned to {name} is never used"),
+        );
+    }
+}
+
 /// Check a single scope for unused variables.
 ///
 /// `promoted_params` is `Some` when checking a method — it lists
@@ -185,7 +366,7 @@ fn collect_promoted_params(params: &FunctionLikeParameterList<'_>) -> HashSet<St
 ///
 /// `import_offsets` holds the start offset of every `include`/`require` in
 /// the body; a frame containing one is left alone entirely (see
-/// [`frame_owns_import`]).
+/// [`frame_owns_import`]).  `unread` is what [`unread_writes`] found.
 fn check_scope(
     scope: &ScopeMap,
     ctx: &mut DiagnosticCtx<'_>,
@@ -193,6 +374,7 @@ fn check_scope(
     compact_vars: &HashSet<String>,
     has_get_defined_vars: bool,
     import_offsets: &[u32],
+    unread: &[usize],
 ) {
     if scope.frames.is_empty() {
         return;
@@ -244,14 +426,7 @@ fn check_scope(
             // Before PHP 8.0, catch variables are mandatory syntax —
             // there is no way to omit them, so flagging them is noise.
             if ctx.php_version >= PhpVersion::new(8, 0) {
-                check_catch_frame(
-                    frame,
-                    scope,
-                    ctx,
-                    &always_skip,
-                    compact_vars,
-                    import_offsets,
-                );
+                check_catch_frame(frame, scope, ctx, &always_skip, compact_vars, unread);
             }
             continue;
         }
@@ -357,27 +532,11 @@ fn check_scope(
                 continue;
             }
 
-            // Determine the offset for the diagnostic.
-            let var_len = var_name.len();
-            let range = match ctx.backend.offset_range_to_lsp_range(
-                ctx.uri,
-                ctx.content,
-                write_offset as usize,
-                write_offset as usize + var_len,
-            ) {
-                Some(r) => r,
-                None => continue,
-            };
-
-            let message = format!("Unused variable {}", var_name);
-
-            ctx.diagnostics.push(make_tagged_diagnostic(
-                range,
-                DiagnosticSeverity::Hint,
-                UNUSED_VARIABLE_CODE,
-                message,
-                Some(DiagnosticTag::Unnecessary),
-            ));
+            ctx.report(
+                var_name,
+                write_offset,
+                format!("Unused variable {}", var_name),
+            );
         }
     }
 }
@@ -388,14 +547,14 @@ fn check_scope(
 /// that are in the catch frame's own `parameters` list (the catch
 /// variable itself, e.g. `$e` in `catch (Exception $e)`).  The variable
 /// outlives the block, so a read the caught exception reaches afterwards
-/// uses it too (see [`is_caught_value_read_later`]).
+/// uses it too.
 fn check_catch_frame(
-    frame: &crate::scope_collector::Frame,
+    frame: &Frame,
     scope: &ScopeMap,
     ctx: &mut DiagnosticCtx<'_>,
     always_skip: &HashSet<&str>,
     compact_vars: &HashSet<String>,
-    import_offsets: &[u32],
+    unread: &[usize],
 ) {
     for param in &frame.parameters {
         let var_name = param.as_str();
@@ -406,110 +565,38 @@ fn check_catch_frame(
         if var_name == "$_" || var_name.starts_with("$_") {
             continue;
         }
-        // `compact('e')` reads it, and a caught exception written through a
-        // reference (`use (&$e)`, `global $e`) lands outside this scope.
-        if compact_vars.contains(var_name) || scope.is_reference_bound(var_name, frame) {
+        // `compact('e')` reads it.
+        if compact_vars.contains(var_name) {
             continue;
         }
 
-        // Check for reads inside the catch block body.
-        let has_read = scope.accesses.iter().any(|a| {
-            a.name == var_name
-                && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
-                && a.offset >= frame.start
-                && a.offset <= frame.end
-        });
-
-        if has_read || is_caught_value_read_later(var_name, frame, scope, import_offsets) {
-            continue;
-        }
-
-        // Find the catch variable's write offset — the closest write
-        // *before* this frame's start.  Using `.find()` would return the
-        // first write in the file, which for nested catches with the same
-        // variable name points at the wrong catch clause.
-        let diag_offset = scope
+        // The binding is the closest one before this frame's start: a
+        // nested catch may bind the same name.
+        let binding = scope
             .accesses
             .iter()
-            .filter(|a| {
-                a.name == var_name && matches!(a.kind, AccessKind::Write) && a.offset <= frame.start
+            .enumerate()
+            .filter(|(_, a)| {
+                a.role == AccessRole::CatchBinding && a.name == var_name && a.offset <= frame.start
             })
-            .max_by_key(|a| a.offset)
-            .or_else(|| {
-                scope
-                    .accesses
-                    .iter()
-                    .find(|a| a.name == var_name && matches!(a.kind, AccessKind::Write))
-            })
-            .map(|a| a.offset)
-            .unwrap_or(frame.start);
-
-        let var_len = var_name.len();
-        let range = match ctx.backend.offset_range_to_lsp_range(
-            ctx.uri,
-            ctx.content,
-            diag_offset as usize,
-            diag_offset as usize + var_len,
-        ) {
-            Some(r) => r,
-            None => continue,
-        };
-
-        ctx.diagnostics.push(make_tagged_diagnostic(
-            range,
-            DiagnosticSeverity::Hint,
-            UNUSED_VARIABLE_CODE,
-            format!("Unused variable {}", var_name),
-            Some(DiagnosticTag::Unnecessary),
-        ));
+            .max_by_key(|(_, a)| a.offset);
+        if let Some((index, access)) = binding
+            && unread.binary_search(&index).is_ok()
+        {
+            ctx.report(
+                var_name,
+                access.offset,
+                format!("Unused variable {}", var_name),
+            );
+        }
     }
-}
-
-/// Whether the exception `name` holds after the catch block `catch_frame`
-/// can reach a read outside of it: one further down in the enclosing scope,
-/// or one earlier in a loop around the whole `try`, which the next pass
-/// runs.  An `include` there may read it too.
-///
-/// A read inside another catch block, closure, or arrow function that binds
-/// the same name reads that binding instead, unless the `try` is itself in
-/// that block.
-fn is_caught_value_read_later(
-    name: &str,
-    catch_frame: &crate::scope_collector::Frame,
-    scope: &ScopeMap,
-    import_offsets: &[u32],
-) -> bool {
-    let Some(owner) = scope.enclosing_frame_for_range(catch_frame.start, catch_frame.end) else {
-        return false;
-    };
-    let reaches = |offset: u32| {
-        offset > catch_frame.end
-            || scope.loops.iter().any(|l| {
-                l.start <= offset && offset < catch_frame.start && catch_frame.end <= l.end
-            })
-    };
-    let rebinds = |f: &crate::scope_collector::Frame| {
-        f.kind == FrameKind::Closure
-            || (f.parameters.iter().any(|p| p.as_str() == name)
-                && !(f.start <= catch_frame.start && catch_frame.end <= f.end))
-    };
-    scope.accesses.iter().any(|a| {
-        a.name == name
-            && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
-            && a.offset >= owner.start
-            && a.offset <= owner.end
-            && reaches(a.offset)
-            && !owner.nested_frames_at(&scope.frames, a.offset).any(rebinds)
-    }) || import_offsets
-        .iter()
-        .any(|&offset| reaches(offset) && frame_owns_import(offset, owner, &scope.frames))
 }
 
 /// Check whether the variable `name` has any read accesses within the
 /// given frame, including reads inside nested arrow functions and catch
 /// blocks (which inherit the parent scope), but excluding reads inside
 /// nested closures (which have their own scope).
-fn has_reads_in_scope(name: &str, frame: &crate::scope_collector::Frame, scope: &ScopeMap) -> bool {
+fn has_reads_in_scope(name: &str, frame: &Frame, scope: &ScopeMap) -> bool {
     scope.accesses.iter().any(|a| {
         a.name == name
             && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
@@ -526,11 +613,7 @@ fn has_reads_in_scope(name: &str, frame: &crate::scope_collector::Frame, scope: 
 /// the enclosing frame's locals too; a closure, arrow function, or named
 /// function nested in between gets its own scope, which is where the import
 /// stops.
-fn frame_owns_import(
-    offset: u32,
-    frame: &crate::scope_collector::Frame,
-    frames: &[crate::scope_collector::Frame],
-) -> bool {
+fn frame_owns_import(offset: u32, frame: &Frame, frames: &[Frame]) -> bool {
     if offset < frame.start || offset > frame.end {
         return false;
     }
@@ -544,11 +627,7 @@ fn frame_owns_import(
 
 /// Check whether `offset` falls inside a nested closure frame (but not
 /// an arrow function or catch frame) within the given parent frame.
-fn is_in_nested_closure(
-    offset: u32,
-    parent: &crate::scope_collector::Frame,
-    frames: &[crate::scope_collector::Frame],
-) -> bool {
+fn is_in_nested_closure(offset: u32, parent: &Frame, frames: &[Frame]) -> bool {
     parent
         .nested_frames_at(frames, offset)
         .any(|f| f.kind == FrameKind::Closure)
@@ -556,12 +635,7 @@ fn is_in_nested_closure(
 
 /// Check whether a variable at the given offset is a catch frame's
 /// parameter declaration within the given parent frame.
-fn is_catch_frame_parameter(
-    name: &str,
-    offset: u32,
-    parent: &crate::scope_collector::Frame,
-    frames: &[crate::scope_collector::Frame],
-) -> bool {
+fn is_catch_frame_parameter(name: &str, offset: u32, parent: &Frame, frames: &[Frame]) -> bool {
     frames.iter().any(|f| {
         f.kind == FrameKind::Catch
             && f.start > parent.start
@@ -573,11 +647,7 @@ fn is_catch_frame_parameter(
 
 /// Check whether `offset` falls inside any nested frame (closure,
 /// arrow function, or catch) within the given parent frame.
-fn is_in_nested_frame(
-    offset: u32,
-    parent: &crate::scope_collector::Frame,
-    frames: &[crate::scope_collector::Frame],
-) -> bool {
+fn is_in_nested_frame(offset: u32, parent: &Frame, frames: &[Frame]) -> bool {
     parent.nested_frames_at(frames, offset).next().is_some()
 }
 
@@ -590,12 +660,7 @@ fn is_in_nested_frame(
 /// body contains them, but `is_in_nested_frame` does not catch them
 /// because the child frame's body hasn't started yet.  We must not
 /// let the parent frame claim these parameter writes as its own.
-fn is_nested_frame_parameter(
-    name: &str,
-    offset: u32,
-    parent: &crate::scope_collector::Frame,
-    frames: &[crate::scope_collector::Frame],
-) -> bool {
+fn is_nested_frame_parameter(name: &str, offset: u32, parent: &Frame, frames: &[Frame]) -> bool {
     frames.iter().any(|f| {
         // Only consider frames nested within the parent.
         f.start > parent.start

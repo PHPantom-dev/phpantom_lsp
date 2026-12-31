@@ -233,22 +233,6 @@ placeholders keeping their positions. A callee on an inferred receiver
 (`ByRefCallKind::CallAt`), and the symbol map records none for a partial
 application, so that has to be added too.
 
-### B1261. Reassigning a variable hides that its first value was unused
-
-**Impact: Low · Complexity: Medium**
-
-```php
-try {
-    run();
-} catch (Exception $e) { // never read, not reported
-}
-$e = 'done';
-echo $e;
-```
-
-The same goes for `$a = 1; $a = 2; echo $a;`. The unused variable check
-(`has_reads_in_scope` and `is_caught_value_read_later` in
-`src/diagnostics/unused_variables.rs`) asks whether the name is read anywhere
-the value could reach, not whether another write always comes first. It has to
-know which write a read sees, on every path: a write in one branch, in a loop
-or in a `try` that may throw leaves the first value readable.
+Until then the flow graph the unused variable check uses treats a partial
+application as reading every variable (`flow.read_all()` in the same arm).
+Drop that once the arguments are walked.

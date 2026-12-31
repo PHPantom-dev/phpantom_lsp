@@ -72,7 +72,7 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | Identifier | Severity | Reports |
 | --- | --- | --- |
 | `unused_import` | Hint | A `use` import nothing in the file refers to. |
-| `unused_variable` | Hint | A variable that is assigned or bound but never read. |
+| `unused_variable` | Hint | A variable that is assigned or bound but never read, or a value that is replaced before anything reads it. |
 | `unused_parameter` | Hint | A trailing parameter the body never reads. Off unless `unused-parameters` is on. |
 | `unused_method` | Hint | A private method nothing calls. |
 | `unused_property` | Hint | A private property that is never read. |

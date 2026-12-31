@@ -33,9 +33,13 @@
 //! - **ScopeMap** = the result of collecting.  Contains all accesses
 //!   organised by frame, plus a query API for extracting parameter sets,
 //!   return value sets, and local sets for a given byte range.
+//!
+//! - **VarFlow** = the control flow between those accesses, collected on
+//!   request.  It answers which written values no path reads.
 
 mod build;
 mod collector;
+mod flow;
 mod scope_map;
 
 #[cfg(test)]
@@ -43,13 +47,14 @@ mod tests;
 
 pub(crate) use build::{
     ScopeBody, build_scope_map_for_offset, build_scope_map_for_offset_with_resolver,
-    collect_function_scope, collect_function_scope_with_kind,
-    collect_function_scope_with_kind_and_resolver, collect_function_scope_with_resolver,
-    collect_hook_scope_with_resolver, collect_scope, hook_body_span,
+    collect_function_flow, collect_function_scope, collect_function_scope_with_kind_and_resolver,
+    collect_function_scope_with_resolver, collect_hook_scope_with_resolver, collect_scope,
+    hook_body_span,
 };
+pub(crate) use flow::{ReferenceArgument, VarFlow};
 pub(crate) use scope_map::{
     AccessKind, AccessRole, ByRefCallKind, ByRefResolver, ClosureUseList, Frame, FrameKind,
-    ScopeMap,
+    ScopeMap, VarAccess,
 };
 
 /// PHP's auto-globals, which every scope sees without a `global`

@@ -1160,4 +1160,268 @@ function boot(string $file) {
         assert_eq!(diags.len(), 1, "got: {diags:?}");
         assert!(message_text(&diags[0].message).contains("$outer"));
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Values replaced before anything reads them
+    // ═══════════════════════════════════════════════════════════════
+
+    /// The reported variables, each with the line of `body` it is on.
+    fn unused_in(params: &str, body: &str) -> Vec<(u32, String)> {
+        let mut found: Vec<_> = collect(&format!("<?php\nfunction f({params}) {{\n{body}\n}}\n"))
+            .iter()
+            .map(|d| (d.range.start.line - 1, message_text(&d.message).to_string()))
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn never_used(line: u32, name: &str) -> (u32, String) {
+        (line, format!("Value assigned to {name} is never used"))
+    }
+
+    #[track_caller]
+    fn assert_all_read(params: &str, body: &str) {
+        assert_eq!(unused_in(params, body), vec![], "in:\n{body}");
+    }
+
+    #[test]
+    fn flags_value_replaced_before_it_is_read() {
+        assert_eq!(
+            unused_in("", "$a = 1;\n$a = 2;\necho $a;"),
+            vec![never_used(1, "$a")]
+        );
+    }
+
+    #[test]
+    fn flags_caught_exception_replaced_before_it_is_read() {
+        assert_eq!(
+            unused_in(
+                "",
+                "try {\nrun();\n} catch (Exception $e) {\n}\n$e = 'done';\necho $e;"
+            ),
+            vec![(3, "Unused variable $e".to_string())]
+        );
+    }
+
+    #[test]
+    fn flags_value_every_branch_replaces() {
+        assert_eq!(
+            unused_in(
+                "$c",
+                "$a = 0;\nif ($c) {\n$a = 1;\n} else {\n$a = 2;\n}\necho $a;"
+            ),
+            vec![never_used(1, "$a")]
+        );
+        assert_eq!(
+            unused_in(
+                "$c",
+                "$a = 0;\nswitch ($c) {\ncase 1: $a = 1; break;\ndefault: $a = 2;\n}\necho $a;"
+            ),
+            vec![never_used(1, "$a")]
+        );
+    }
+
+    #[test]
+    fn flags_value_assigned_after_the_last_read() {
+        assert_eq!(
+            unused_in("", "$a = 1;\necho $a;\n$a = 2;"),
+            vec![never_used(3, "$a")]
+        );
+    }
+
+    #[test]
+    fn flags_foreach_value_only_another_loop_reads() {
+        assert_eq!(
+            unused_in(
+                "$rows",
+                "foreach ($rows as $k => $v) {\necho $k;\n}\nforeach ($rows as $v) {\necho $v;\n}"
+            ),
+            vec![never_used(1, "$v")]
+        );
+    }
+
+    #[test]
+    fn flags_replaced_value_inside_a_closure() {
+        assert_eq!(
+            unused_in(
+                "",
+                "$a = 1;\necho $a;\nreturn function () {\n$a = 1;\n$a = 2;\nreturn $a;\n};"
+            ),
+            vec![never_used(4, "$a")]
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_one_path_keeps_the_value() {
+        assert_all_read("$c", "$a = 1;\nif ($c) {\n$a = 2;\n}\necho $a;");
+        assert_all_read("$c", "$a = 1;\n$c && ($a = 2);\necho $a;");
+        assert_all_read("$c", "$a = 1;\n$c ? $a = 2 : null;\necho $a;");
+        assert_all_read("$c", "$a = 1;\n$c?->run($a = 2)->go();\necho $a;");
+        assert_all_read("$c", "$a = 1;\nswitch ($c) {\ncase 1: $a = 2;\n}\necho $a;");
+        assert_all_read(
+            "$c",
+            "$a = 1;\necho match ($c) { 1 => $a = 2, default => 3 };\necho $a;",
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_a_loop_may_not_replace_the_value() {
+        assert_all_read(
+            "$rows",
+            "$a = 1;\nforeach ($rows as $row) {\n$a = $row;\n}\necho $a;",
+        );
+        assert_all_read("", "$a = 1;\nwhile (more()) {\n$a = 2;\n}\necho $a;");
+        assert_all_read(
+            "",
+            "$a = 1;\nfor ($i = 0; $i < 3; $i++) {\n$a = 2;\n}\necho $a;",
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_the_next_pass_reads_the_value() {
+        assert_all_read(
+            "$rows",
+            "$last = null;\nforeach ($rows as $row) {\necho $last;\n$last = $row;\n}",
+        );
+        assert_all_read(
+            "",
+            "$a = 0;\ndo {\necho $a;\n$a = next_one();\n} while (more());",
+        );
+        assert_all_read(
+            "",
+            "for ($a = 0; $a < 9; $a = $b) {\n$b = $a + 1;\nif (more()) {\ncontinue;\n}\n$b = 9;\n}",
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_a_throw_keeps_the_value() {
+        assert_all_read(
+            "",
+            "$a = 1;\ntry {\n$a = load();\n} catch (Exception) {\n}\necho $a;",
+        );
+        assert_all_read(
+            "",
+            "$ok = false;\ntry {\nrun();\n$ok = true;\n} finally {\nlog_it($ok);\n}",
+        );
+        assert_all_read(
+            "",
+            "try {\n$step = 'a';\nrun();\n$step = 'b';\nrun();\n} catch (Exception) {\necho $step;\n}",
+        );
+        assert_all_read(
+            "",
+            "$a = 1;\ntry {\ntry {\n$a = load();\n} catch (LogicException) {\n}\n} catch (Exception) {\necho $a;\n}",
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_a_jump_runs_the_finally_block() {
+        assert_all_read(
+            "",
+            "$a = 1;\ntry {\n$a = 2;\nreturn;\n} finally {\necho $a;\n}",
+        );
+        assert_all_read(
+            "",
+            "$a = 0;\nwhile (more()) {\ntry {\n$a = 1;\nbreak;\n} finally {\nrun();\n}\n$a = 2;\n}\necho $a;",
+        );
+    }
+
+    #[test]
+    fn follows_break_levels_and_goto() {
+        assert_all_read(
+            "",
+            "$a = 0;\nwhile (more()) {\nwhile (more()) {\n$a = 1;\nbreak 2;\n}\n$a = 2;\n}\necho $a;",
+        );
+        assert_all_read("", "$a = 1;\ngoto end;\n$a = 2;\nend:\necho $a;");
+    }
+
+    #[test]
+    fn no_diagnostic_when_the_new_value_is_built_from_the_old() {
+        assert_all_read("", "$a = 1;\n$a = $a + 1;\necho $a;");
+        assert_all_read("", "$a = [1];\n[$a, $b] = [$a, 2];\necho $a, $b;");
+        assert_all_read(
+            "$k",
+            "$k = 'x';\n['x' => $a, $k => $b] = row();\n$k = 1;\necho $a, $b, $k;",
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_a_closure_captured_the_value() {
+        assert_all_read("", "$a = 1;\n$f = fn() => $a;\n$a = 2;\necho $f(), $a;");
+        assert_all_read(
+            "",
+            "$a = 1;\n$f = function () use ($a) {\nreturn $a;\n};\n$a = 2;\necho $f(), $a;",
+        );
+        assert_all_read(
+            "",
+            "$a = 1;\n$f = function () use (&$a) {\nreturn $a;\n};\n$a = 2;\n$f();",
+        );
+    }
+
+    #[test]
+    fn arrow_function_parameter_is_not_the_outer_variable() {
+        assert_eq!(
+            unused_in("", "$a = 1;\n$f = fn($a) => $a;\n$a = 2;\necho $f(3), $a;"),
+            vec![never_used(1, "$a")]
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_when_the_value_is_shared() {
+        assert_all_read("", "$a = 1;\n$b = &$a;\n$a = 2;\necho $b;");
+        assert_all_read("$row", "[&$a] = $row;\necho $a;\n$a = 2;\nreturn $row;");
+        assert_all_read("", "static $n = 0;\necho $n;\n$n = 5;");
+        assert_all_read("&$out", "echo $out;\n$out = 5;");
+    }
+
+    #[test]
+    fn no_diagnostic_when_a_callee_may_hold_a_reference() {
+        let class = "class Stmt {\npublic function bind(&$v) {}\npublic function take($v) {}\n}\n";
+        let body = |method: &str| {
+            format!(
+                "<?php\n{class}function f(Stmt $s) {{\n$n = 'a';\n$s->{method}($n);\n$n = 'b';\n$s->run();\n}}\n"
+            )
+        };
+        assert!(collect(&body("bind")).is_empty());
+        assert!(collect(&body("unknown")).is_empty());
+        assert_eq!(collect(&body("take")).len(), 1);
+    }
+
+    #[test]
+    fn a_method_reading_its_own_class_resolves_the_callee() {
+        let php = |by_ref: &str| {
+            format!(
+                "<?php\nclass A {{\nprivate static function g({by_ref}$v) {{}}\nfunction f() {{\n$n = 1;\nself::g($n);\n$n = 2;\n}}\n}}\n"
+            )
+        };
+        assert!(collect(&php("&")).is_empty());
+        assert_eq!(collect(&php("")).len(), 1);
+    }
+
+    #[test]
+    fn no_diagnostic_when_something_may_read_any_variable() {
+        assert_all_read("", "$a = 1;\necho $$name;\n$a = 2;\necho $a;");
+        assert_all_read("", "$a = 1;\neval('echo $a;');\n$a = 2;\necho $a;");
+        assert_all_read("", "$a = 1;\n$f = trim($a, ?);\n$a = 2;\necho $f(''), $a;");
+    }
+
+    #[test]
+    fn no_diagnostic_for_releasing_a_value() {
+        assert_all_read("", "$lock = lock();\n$lock->run();\n$lock = null;\nrest();");
+        assert_all_read("", "$a = [1];\necho $a[0];\nunset($a);");
+        // Nothing is held yet, so this `null` is only a value.
+        assert_eq!(
+            unused_in("", "$a = null;\n$a = 2;\necho $a;"),
+            vec![never_used(1, "$a")]
+        );
+    }
+
+    #[test]
+    fn no_diagnostic_for_replaced_parameter() {
+        assert_all_read("$a", "$a = 1;\necho $a;");
+    }
+
+    #[test]
+    fn destructuring_key_is_a_read() {
+        assert_all_read("$row", "$k = 'id';\n[$k => $id] = $row;\necho $id;");
+    }
 }

@@ -49,7 +49,9 @@ assignment, so this rule needs both a code action and CLI wiring:
 remove assignments to variables that are never read, skipping
 variables with side effects in the RHS (method calls, function calls).
 When the RHS is pure (literal, property access, simple expression),
-remove the entire statement.
+remove the entire statement. The diagnostic also reports a single value
+that is replaced before anything reads it (`Value assigned to $x is never
+used`), where only that assignment goes.
 
 ### FX7. `add_return_type` — Generate `@return` docblocks from function bodies
 

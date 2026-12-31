@@ -9,6 +9,7 @@ use crate::atom::bytes_to_str;
 use crate::call_args::resolve_declared_arg_indices;
 use crate::parser::unwrap_parens;
 
+use super::flow::FlowBuilder;
 use super::scope_map::*;
 
 // ─── Collector state ────────────────────────────────────────────────────────
@@ -23,6 +24,8 @@ pub(super) struct Collector<'a> {
     pub(super) dynamic_scope_accesses: Vec<DynamicScopeAccess>,
     pub(super) for_steps: Vec<ForStep>,
     pub(super) loops: Vec<LoopSpan>,
+    /// The control flow between the accesses, recorded on request.
+    pub(super) flow: FlowBuilder,
     /// Frames currently being walked, innermost last, as
     /// `(start, kind)`.  Used to attribute a `&$var` binding to the
     /// scope that owns it.
@@ -50,6 +53,7 @@ impl<'a> Collector<'a> {
             dynamic_scope_accesses: Vec::new(),
             for_steps: Vec::new(),
             loops: Vec::new(),
+            flow: FlowBuilder::default(),
             scope_stack: Vec::new(),
             by_ref_resolver: None,
             enclosing_class_name: None,
@@ -78,6 +82,7 @@ impl<'a> Collector<'a> {
         kind: AccessKind,
         role: AccessRole,
     ) {
+        self.flow.access(self.accesses.len(), kind);
         self.accesses.push(VarAccess {
             name,
             offset,
@@ -87,6 +92,7 @@ impl<'a> Collector<'a> {
     }
 
     fn push_dynamic_scope_access(&mut self, offset: u32, name: Option<String>) {
+        self.flow.read_all();
         self.dynamic_scope_accesses
             .push(DynamicScopeAccess { offset, name });
     }
@@ -131,6 +137,19 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             if let Some(val) = ret.value {
                 walk_expression(val, collector);
             }
+            collector.flow.leave_function();
+        }
+        Statement::Break(jump) => {
+            collector.flow.leave_loop(jump_levels(jump.level), false);
+        }
+        Statement::Continue(jump) => {
+            collector.flow.leave_loop(jump_levels(jump.level), true);
+        }
+        Statement::Goto(goto) => {
+            collector.flow.goto(bytes_to_str(goto.label.value));
+        }
+        Statement::Label(label) => {
+            collector.flow.label(bytes_to_str(label.name.value));
         }
         Statement::Echo(echo) => {
             for val in echo.values.iter() {
@@ -149,26 +168,42 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     walk_if_statement_body(if_body, collector);
                 }
                 IfBody::ColonDelimited(body) => {
+                    let mut ends = Vec::new();
+                    let mut untaken = collector.flow.fork();
                     for s in body.statements.iter() {
                         walk_statement(s, collector);
                     }
+                    collector.flow.end_branch(&mut ends);
                     for clause in body.else_if_clauses.iter() {
+                        collector.flow.enter_after(untaken);
                         walk_expression(clause.condition, collector);
+                        untaken = collector.flow.fork();
                         for s in clause.statements.iter() {
                             walk_statement(s, collector);
                         }
+                        collector.flow.end_branch(&mut ends);
                     }
+                    collector.flow.enter_after(untaken);
                     if let Some(ref else_clause) = body.else_clause {
                         for s in else_clause.statements.iter() {
                             walk_statement(s, collector);
                         }
                     }
+                    collector.flow.end_branch(&mut ends);
+                    collector.flow.join_all(&ends);
                 }
             }
         }
         Statement::Foreach(foreach) => {
             collector.push_loop(foreach.span().start.offset, foreach.span().end.offset);
             walk_expression(foreach.expression, collector);
+            let head = collector.flow.new_block();
+            collector.flow.edge(collector.flow.current(), head);
+            collector.flow.enter(head);
+            let after = collector.flow.new_block();
+            collector.flow.edge(head, after);
+            collector.flow.push_loop(after, head);
+            collector.flow.fork();
             // The key and value bindings are writes.
             if let Some(key_expr) = foreach.target.key() {
                 walk_expression_as_write(key_expr, collector);
@@ -198,10 +233,20 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     }
                 }
             }
+            collector.flow.edge(collector.flow.current(), head);
+            collector.flow.pop_loop();
+            collector.flow.enter(after);
         }
         Statement::While(while_stmt) => {
             collector.push_loop(while_stmt.span().start.offset, while_stmt.span().end.offset);
+            let head = collector.flow.new_block();
+            let after = collector.flow.new_block();
+            collector.flow.edge(collector.flow.current(), head);
+            collector.flow.enter(head);
+            collector.flow.push_loop(after, head);
             walk_expression(while_stmt.condition, collector);
+            let done = collector.flow.fork();
+            collector.flow.edge(done, after);
             match &while_stmt.body {
                 WhileBody::Statement(inner) => {
                     walk_statement(inner, collector);
@@ -212,11 +257,25 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     }
                 }
             }
+            collector.flow.edge(collector.flow.current(), head);
+            collector.flow.pop_loop();
+            collector.flow.enter(after);
         }
         Statement::DoWhile(dw) => {
             collector.push_loop(dw.span().start.offset, dw.span().end.offset);
+            let condition = collector.flow.new_block();
+            let after = collector.flow.new_block();
+            collector.flow.fork();
+            let body = collector.flow.current();
+            collector.flow.push_loop(after, condition);
             walk_statement(dw.statement, collector);
+            collector.flow.edge(collector.flow.current(), condition);
+            collector.flow.enter(condition);
             walk_expression(dw.condition, collector);
+            collector.flow.edge(collector.flow.current(), body);
+            collector.flow.edge(collector.flow.current(), after);
+            collector.flow.pop_loop();
+            collector.flow.enter(after);
         }
         Statement::For(for_stmt) => {
             collector.push_loop(
@@ -235,12 +294,23 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             for init in for_stmt.initializations.iter() {
                 walk_expression(init, collector);
             }
+            collector.flow.fork();
+            let head = collector.flow.current();
             for cond in for_stmt.conditions.iter() {
                 walk_expression(cond, collector);
             }
+            let done = collector.flow.current();
+            let after = collector.flow.new_block();
+            collector.flow.edge(done, after);
+            // The step runs after the body, which leads to it below.
+            collector.flow.terminate();
+            let step = collector.flow.current();
             for inc in for_stmt.increments.iter() {
                 walk_expression(inc, collector);
             }
+            collector.flow.edge(collector.flow.current(), head);
+            collector.flow.push_loop(after, step);
+            collector.flow.enter_after(done);
             match &for_stmt.body {
                 ForBody::Statement(inner) => {
                     walk_statement(inner, collector);
@@ -251,29 +321,57 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     }
                 }
             }
+            collector.flow.edge(collector.flow.current(), step);
+            collector.flow.pop_loop();
+            collector.flow.enter(after);
         }
         Statement::Switch(switch) => {
             walk_expression(switch.expression, collector);
+            let after = collector.flow.new_block();
+            // `continue` in a `switch` acts as `break` does.
+            collector.flow.push_loop(after, after);
+            let mut unmatched = collector.flow.current();
+            let mut falls_through = None;
+            let mut default = None;
             for case in switch.body.cases().iter() {
-                match case {
+                let body = collector.flow.new_block();
+                let statements = match case {
                     SwitchCase::Expression(c) => {
+                        collector.flow.enter_after(unmatched);
                         walk_expression(c.expression, collector);
-                        for s in c.statements.iter() {
-                            walk_statement(s, collector);
-                        }
+                        unmatched = collector.flow.current();
+                        collector.flow.edge(unmatched, body);
+                        &c.statements
                     }
                     SwitchCase::Default(c) => {
-                        for s in c.statements.iter() {
-                            walk_statement(s, collector);
-                        }
+                        default = Some(body);
+                        &c.statements
                     }
+                };
+                if let Some(previous) = falls_through {
+                    collector.flow.edge(previous, body);
                 }
+                collector.flow.enter(body);
+                for s in statements.iter() {
+                    walk_statement(s, collector);
+                }
+                falls_through = Some(collector.flow.current());
             }
+            collector.flow.edge(unmatched, default.unwrap_or(after));
+            if let Some(last) = falls_through {
+                collector.flow.edge(last, after);
+            }
+            collector.flow.pop_loop();
+            collector.flow.enter(after);
         }
         Statement::Try(try_stmt) => {
+            let mut ends = Vec::new();
+            let blocks = collector.flow.begin_try(try_stmt.finally_clause.is_some());
             for s in try_stmt.block.statements.iter() {
                 walk_statement(s, collector);
             }
+            collector.flow.end_branch(&mut ends);
+            collector.flow.begin_catches(&blocks);
             for catch in try_stmt.catch_clauses.iter() {
                 let catch_start = catch.block.left_brace.start.offset;
                 let catch_end = catch.block.right_brace.end.offset;
@@ -289,6 +387,7 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     parameters: catch_params,
                     is_static: false,
                 });
+                collector.flow.begin_catch(&blocks);
                 if let Some(ref var) = catch.variable {
                     let name = bytes_to_str(var.name).to_string();
                     collector.push_access_with_role(
@@ -302,11 +401,15 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                     walk_statement(s, collector);
                 }
                 collector.pop_frame();
+                collector.flow.end_branch(&mut ends);
             }
+            collector.flow.end_catches(&blocks, &ends);
             if let Some(ref finally) = try_stmt.finally_clause {
+                let pending = collector.flow.begin_finally();
                 for s in finally.block.statements.iter() {
                     walk_statement(s, collector);
                 }
+                collector.flow.end_finally(pending);
             }
         }
         Statement::Block(block) => {
@@ -318,6 +421,9 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             for val in unset.values.iter() {
                 // Unset is conceptually a write (destroying the variable).
                 walk_expression_as_write(val, collector);
+                if direct_variable(val).is_some() {
+                    collector.flow.mark_unset(collector.accesses.len() - 1);
+                }
             }
         }
         Statement::Global(global) => {
@@ -350,6 +456,11 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
                 // Note: we don't walk the default value expression of
                 // static items — it's evaluated once at first call and
                 // rarely contains variable references.
+                if let StaticItem::Concrete(item) = item
+                    && !matches!(item.value, Expression::Literal(_))
+                {
+                    collector.flow.read_all();
+                }
             }
         }
         Statement::Namespace(ns) => {
@@ -365,8 +476,10 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
         | Statement::Enum(_)
         | Statement::Function(_) => {}
 
-        // Labels / gotos / breaks / continues / declares / nops / use —
-        // no variable accesses.
+        // The body of a `declare (ticks=1) { … }` is not walked.
+        Statement::Declare(_) => collector.flow.read_all(),
+
+        // Nops / use — no variable accesses.
         _ => {}
     }
 }
@@ -405,15 +518,34 @@ fn walk_member_link(link: &Expression<'_>, collector: &mut Collector<'_>) {
     }
 }
 
-fn walk_if_statement_body(if_body: &IfStatementBody<'_>, collector: &mut Collector<'_>) {
-    walk_statement(if_body.statement, collector);
-    for clause in if_body.else_if_clauses.iter() {
-        walk_expression(clause.condition, collector);
-        walk_statement(clause.statement, collector);
+/// How many loops a `break` or `continue` leaves, or `None` when that is
+/// not a literal.
+fn jump_levels(level: Option<&Expression<'_>>) -> Option<u64> {
+    match level.map(unwrap_parens) {
+        None => Some(1),
+        Some(Expression::Literal(Literal::Integer(level))) => level.value,
+        Some(_) => None,
     }
+}
+
+fn walk_if_statement_body(if_body: &IfStatementBody<'_>, collector: &mut Collector<'_>) {
+    let mut ends = Vec::new();
+    let mut untaken = collector.flow.fork();
+    walk_statement(if_body.statement, collector);
+    collector.flow.end_branch(&mut ends);
+    for clause in if_body.else_if_clauses.iter() {
+        collector.flow.enter_after(untaken);
+        walk_expression(clause.condition, collector);
+        untaken = collector.flow.fork();
+        walk_statement(clause.statement, collector);
+        collector.flow.end_branch(&mut ends);
+    }
+    collector.flow.enter_after(untaken);
     if let Some(ref else_clause) = if_body.else_clause {
         walk_statement(else_clause.statement, collector);
     }
+    collector.flow.end_branch(&mut ends);
+    collector.flow.join_all(&ends);
 }
 
 // ─── Expression walker ──────────────────────────────────────────────────────
@@ -430,8 +562,23 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             base = receiver;
         }
         walk_expression(base, collector);
+        // A `?->` on `null` skips the rest of the chain, arguments included.
+        let mut skipped = Vec::new();
         for link in links.into_iter().rev() {
+            if collector.flow.is_enabled()
+                && matches!(
+                    link,
+                    Expression::Call(Call::NullSafeMethod(_))
+                        | Expression::Access(Access::NullSafeProperty(_))
+                )
+            {
+                skipped.push(collector.flow.fork());
+            }
             walk_member_link(link, collector);
+        }
+        if !skipped.is_empty() {
+            collector.flow.end_branch(&mut skipped);
+            collector.flow.join_all(&skipped);
         }
         return;
     }
@@ -542,21 +689,40 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             let mut spine = Vec::new();
             let mut leftmost = expr;
             while let Expression::Binary(binary) = leftmost {
-                spine.push(binary.rhs);
+                spine.push(binary);
                 leftmost = binary.lhs;
             }
             walk_expression(leftmost, collector);
-            for rhs in spine.into_iter().rev() {
-                walk_expression(rhs, collector);
+            for binary in spine.into_iter().rev() {
+                let may_skip = matches!(
+                    binary.operator,
+                    BinaryOperator::And(_)
+                        | BinaryOperator::Or(_)
+                        | BinaryOperator::LowAnd(_)
+                        | BinaryOperator::LowOr(_)
+                        | BinaryOperator::NullCoalesce(_)
+                );
+                if may_skip {
+                    let skipped = collector.flow.fork();
+                    walk_expression(binary.rhs, collector);
+                    collector.flow.join(skipped);
+                } else {
+                    walk_expression(binary.rhs, collector);
+                }
             }
         }
         // ── Ternary / short ternary / null coalescing ──
         Expression::Conditional(cond) => {
             walk_expression(cond.condition, collector);
+            let condition = collector.flow.fork();
+            let mut then_end = condition;
             if let Some(then_expr) = cond.then {
                 walk_expression(then_expr, collector);
+                then_end = collector.flow.current();
+                collector.flow.enter_after(condition);
             }
             walk_expression(cond.r#else, collector);
+            collector.flow.join(then_end);
         }
         Expression::Instantiation(inst) => {
             walk_expression(inst.class, collector);
@@ -566,6 +732,7 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
         }
         Expression::Throw(throw) => {
             walk_expression(throw.exception, collector);
+            collector.flow.terminate();
         }
         Expression::Yield(yield_expr) => match yield_expr {
             Yield::Value(yv) => {
@@ -586,19 +753,35 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
         }
         Expression::Match(match_expr) => {
             walk_expression(match_expr.expression, collector);
+            let mut unmatched = collector.flow.current();
+            let mut default = None;
+            let mut ends = Vec::new();
             for arm in match_expr.arms.iter() {
+                let result = collector.flow.new_block();
                 match arm {
                     MatchArm::Expression(expr_arm) => {
                         for cond in expr_arm.conditions.iter() {
+                            collector.flow.enter_after(unmatched);
                             walk_expression(cond, collector);
+                            unmatched = collector.flow.current();
+                            collector.flow.edge(unmatched, result);
                         }
+                        collector.flow.enter(result);
                         walk_expression(expr_arm.expression, collector);
                     }
                     MatchArm::Default(default_arm) => {
+                        default = Some(result);
+                        collector.flow.enter(result);
                         walk_expression(default_arm.expression, collector);
                     }
                 }
+                collector.flow.end_branch(&mut ends);
             }
+            // With no `default`, a value no arm matches throws.
+            if let Some(default) = default {
+                collector.flow.edge(unmatched, default);
+            }
+            collector.flow.join_all(&ends);
         }
         // ── self / static / parent keywords ──
         Expression::Self_(_) => {
@@ -637,18 +820,27 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             }
             Construct::Eval(eval) => {
                 walk_expression(eval.value, collector);
+                collector.flow.read_all();
             }
             Construct::Include(inc) => {
                 walk_expression(inc.value, collector);
+                // The file runs in this scope.
+                collector.flow.read_all();
             }
             Construct::IncludeOnce(inc) => {
                 walk_expression(inc.value, collector);
+                // The file runs in this scope.
+                collector.flow.read_all();
             }
             Construct::Require(req) => {
                 walk_expression(req.value, collector);
+                // The file runs in this scope.
+                collector.flow.read_all();
             }
             Construct::RequireOnce(req) => {
                 walk_expression(req.value, collector);
+                // The file runs in this scope.
+                collector.flow.read_all();
             }
             Construct::Print(print) => {
                 walk_expression(print.value, collector);
@@ -657,11 +849,13 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
                 if let Some(ref args) = exit.arguments {
                     walk_arguments(args, collector);
                 }
+                collector.flow.terminate();
             }
             Construct::Die(die) => {
                 if let Some(ref args) = die.arguments {
                     walk_arguments(args, collector);
                 }
+                collector.flow.terminate();
             }
         },
         // ── Composite strings (interpolation, heredoc, shell-exec) ──
@@ -686,19 +880,26 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
             walk_expression(pipe.callable, collector);
         }
         // ── First-class callable / partial application ──
-        Expression::PartialApplication(partial) => match partial {
-            PartialApplication::Function(func_pa) => {
-                walk_expression(func_pa.function, collector);
+        Expression::PartialApplication(partial) => {
+            // The arguments bound here are not walked, so whatever they
+            // read has to count as read.
+            if !partial.is_first_class_callable() {
+                collector.flow.read_all();
             }
-            PartialApplication::Method(method_pa) => {
-                walk_expression(method_pa.object, collector);
-                walk_member_selector_read(&method_pa.method, collector);
+            match partial {
+                PartialApplication::Function(func_pa) => {
+                    walk_expression(func_pa.function, collector);
+                }
+                PartialApplication::Method(method_pa) => {
+                    walk_expression(method_pa.object, collector);
+                    walk_member_selector_read(&method_pa.method, collector);
+                }
+                PartialApplication::StaticMethod(static_pa) => {
+                    walk_expression(static_pa.class, collector);
+                    walk_member_selector_read(&static_pa.method, collector);
+                }
             }
-            PartialApplication::StaticMethod(static_pa) => {
-                walk_expression(static_pa.class, collector);
-                walk_member_selector_read(&static_pa.method, collector);
-            }
-        },
+        }
         // ── Anonymous class ──
         Expression::AnonymousClass(anon) => {
             if let Some(ref args) = anon.argument_list {
@@ -740,6 +941,7 @@ fn walk_expression_as_write(expr: &Expression<'_>, collector: &mut Collector<'_>
             for element in array.elements.iter() {
                 match element {
                     ArrayElement::KeyValue(kv) => {
+                        walk_expression(kv.key, collector);
                         walk_expression_as_write(kv.value, collector);
                     }
                     ArrayElement::Value(v) => {
@@ -757,6 +959,7 @@ fn walk_expression_as_write(expr: &Expression<'_>, collector: &mut Collector<'_>
             for entry in list.elements.iter() {
                 match entry {
                     ArrayElement::KeyValue(kv) => {
+                        walk_expression(kv.key, collector);
                         walk_expression_as_write(kv.value, collector);
                     }
                     ArrayElement::Value(v) => {
@@ -806,8 +1009,12 @@ fn walk_expression_as_write(expr: &Expression<'_>, collector: &mut Collector<'_>
             }
         }
         Expression::UnaryPrefix(up) if matches!(up.operator, UnaryPrefixOperator::Reference(_)) => {
-            // `&$value` in foreach — the inner variable is being written.
+            // `[&$value] = $row` — the inner variable is being written, and
+            // aliases the element from here on.
             walk_expression_as_write(up.operand, collector);
+            if let Some((name, offset)) = direct_variable(up.operand) {
+                collector.push_reference_binding(name, offset);
+            }
         }
         _ => {
             // For anything else, walk as read.
@@ -933,6 +1140,7 @@ fn collect_compact_element_names(
 fn walk_assignment(assignment: &Assignment<'_>, collector: &mut Collector<'_>) {
     // Determine if this is a compound assignment (`+=`, `.=`, etc.)
     let is_compound = !assignment.operator.is_assign();
+    let mut written = Vec::new();
 
     if is_compound {
         // Compound assignment: LHS is both read and written.
@@ -943,8 +1151,18 @@ fn walk_assignment(assignment: &Assignment<'_>, collector: &mut Collector<'_>) {
             walk_expression(assignment.lhs, collector);
         }
     } else {
-        // Simple assignment: LHS is written.
+        // Simple assignment: LHS is written, once the RHS is evaluated.
+        let outer = collector.flow.defer_writes();
         walk_expression_as_write(assignment.lhs, collector);
+        written = collector.flow.take_deferred(outer);
+        if matches!(
+            unwrap_parens(assignment.rhs),
+            Expression::Literal(Literal::Null(_))
+        ) {
+            for &access in &written {
+                collector.flow.mark_null(access as usize);
+            }
+        }
     }
 
     // Reference assignment (`$a = &$b`): both sides now alias the same
@@ -957,8 +1175,41 @@ fn walk_assignment(assignment: &Assignment<'_>, collector: &mut Collector<'_>) {
         collector.push_reference_binding(name, offset);
     }
 
-    // RHS is always read.
-    walk_expression(assignment.rhs, collector);
+    // RHS is always read, though `??=` may not get to it.
+    if matches!(assignment.operator, AssignmentOperator::Coalesce(_)) {
+        let skipped = collector.flow.fork();
+        walk_expression(assignment.rhs, collector);
+        collector.flow.join(skipped);
+    } else {
+        walk_expression(assignment.rhs, collector);
+    }
+    collector.flow.apply_deferred(written);
+}
+
+/// Record the variables a call passes that its callee may keep a reference
+/// to: those at the `written` positions, or every one when the callee is
+/// not known.
+fn record_reference_arguments(
+    args: &ArgumentList<'_>,
+    written: Option<&[usize]>,
+    collector: &mut Collector<'_>,
+) {
+    if !collector.flow.is_enabled() {
+        return;
+    }
+    for (index, arg) in args.arguments.iter().enumerate() {
+        if written.is_none_or(|written| written.contains(&index))
+            && let Some((name, offset)) = direct_variable(arg.value())
+        {
+            collector.flow.add_reference_argument(name, offset);
+        }
+    }
+}
+
+/// Walk the arguments of a call whose callee cannot be named.
+fn walk_unknown_call_arguments(args: &ArgumentList<'_>, collector: &mut Collector<'_>) {
+    record_reference_arguments(args, None, collector);
+    walk_arguments(args, collector);
 }
 
 /// Walk arguments in a function/method call.
@@ -972,6 +1223,11 @@ fn walk_arguments(args: &ArgumentList<'_>, collector: &mut Collector<'_>) {
 fn walk_partial_arguments(args: &PartialArgumentList<'_>, collector: &mut Collector<'_>) {
     for arg in args.arguments.iter() {
         if let Some(value) = arg.value() {
+            if collector.flow.is_enabled()
+                && let Some((name, offset)) = direct_variable(value)
+            {
+                collector.flow.add_reference_argument(name, offset);
+            }
             walk_expression(value, collector);
         }
     }
@@ -1077,8 +1333,16 @@ fn walk_function_call_arguments(func_call: &FunctionCall<'_>, collector: &mut Co
     let written = match listed {
         Some(positions) if !has_named() => positions.to_vec(),
         _ => {
-            resolve_written_arguments(&ByRefCallKind::Function(written_name), arguments, collector)
-                .unwrap_or_else(|| listed.unwrap_or_default().to_vec())
+            let resolved = resolve_written_arguments(
+                &ByRefCallKind::Function(written_name),
+                arguments,
+                collector,
+            );
+            // No listed function holds on to its arguments.
+            if listed.is_none() {
+                record_reference_arguments(arguments, resolved.as_deref(), collector);
+            }
+            resolved.unwrap_or_else(|| listed.unwrap_or_default().to_vec())
         }
     };
     // By-ref out-parameters are recorded as ReadWrite: the variable is
@@ -1123,7 +1387,7 @@ fn walk_method_call_arguments_inner(
     collector: &mut Collector<'_>,
 ) {
     let ClassLikeMemberSelector::Identifier(ident) = method else {
-        walk_arguments(argument_list, collector);
+        walk_unknown_call_arguments(argument_list, collector);
         return;
     };
     let method_name = bytes_to_str(ident.value);
@@ -1151,8 +1415,9 @@ fn walk_method_call_arguments_inner(
         None => ByRefCallKind::CallAt(argument_list.left_parenthesis.end.offset),
     };
 
-    let written = resolve_written_arguments(&kind, argument_list, collector).unwrap_or_default();
-    walk_arguments_writing(argument_list, &written, collector);
+    let written = resolve_written_arguments(&kind, argument_list, collector);
+    record_reference_arguments(argument_list, written.as_deref(), collector);
+    walk_arguments_writing(argument_list, &written.unwrap_or_default(), collector);
 }
 
 /// Walk a call's arguments, those the callee `kind` describes takes by
@@ -1162,8 +1427,9 @@ fn walk_call_arguments(
     argument_list: &ArgumentList<'_>,
     collector: &mut Collector<'_>,
 ) {
-    let written = resolve_written_arguments(kind, argument_list, collector).unwrap_or_default();
-    walk_arguments_writing(argument_list, &written, collector);
+    let written = resolve_written_arguments(kind, argument_list, collector);
+    record_reference_arguments(argument_list, written.as_deref(), collector);
+    walk_arguments_writing(argument_list, &written.unwrap_or_default(), collector);
 }
 
 /// The indices, in call order, of the arguments the call `kind` describes
@@ -1239,7 +1505,7 @@ fn walk_static_method_call_arguments(
         Expression::Static(_) => "static",
         Expression::Parent(_) => "parent",
         _ => {
-            walk_arguments(&static_call.argument_list, collector);
+            walk_unknown_call_arguments(&static_call.argument_list, collector);
             return;
         }
     };
@@ -1248,7 +1514,7 @@ fn walk_static_method_call_arguments(
         ClassLikeMemberSelector::Identifier(ident) => bytes_to_str(ident.value),
         // Variable method name (`Cls::$method()`) — can't resolve statically.
         _ => {
-            walk_arguments(&static_call.argument_list, collector);
+            walk_unknown_call_arguments(&static_call.argument_list, collector);
             return;
         }
     };
@@ -1274,7 +1540,7 @@ fn walk_constructor_arguments(
         Expression::Static(_) => "static",
         Expression::Parent(_) => "parent",
         _ => {
-            walk_arguments(args, collector);
+            walk_unknown_call_arguments(args, collector);
             return;
         }
     };
@@ -1354,6 +1620,7 @@ fn walk_closure(closure: &Closure<'_>, collector: &mut Collector<'_>) {
         .map(|p| bytes_to_str(p.variable.name).to_string())
         .collect();
 
+    let around = collector.flow.begin_closure();
     collector.push_frame(Frame {
         start: body_start,
         end: body_end,
@@ -1395,6 +1662,7 @@ fn walk_closure(closure: &Closure<'_>, collector: &mut Collector<'_>) {
     }
 
     collector.pop_frame();
+    collector.flow.end_closure(around);
 }
 
 /// Walk an arrow function expression.
@@ -1412,6 +1680,8 @@ fn walk_arrow_function(arrow: &ArrowFunction<'_>, collector: &mut Collector<'_>)
         .map(|p| bytes_to_str(p.variable.name).to_string())
         .collect();
 
+    let around = collector.flow.begin_closure();
+    let params_start = collector.accesses.len();
     collector.push_frame(Frame {
         start: body_start,
         end: body_end,
@@ -1434,7 +1704,12 @@ fn walk_arrow_function(arrow: &ArrowFunction<'_>, collector: &mut Collector<'_>)
         }
     }
 
+    let params_end = collector.accesses.len();
     walk_expression(arrow.expression, collector);
 
     collector.pop_frame();
+    collector.flow.end_closure(around);
+    collector
+        .flow
+        .capture(params_start, params_end, collector.accesses.len());
 }

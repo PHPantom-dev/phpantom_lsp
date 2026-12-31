@@ -9,6 +9,7 @@ use mago_syntax::walker::Walker;
 use crate::atom::bytes_to_str;
 
 use super::collector::{Collector, walk_expression, walk_statement};
+use super::flow::VarFlow;
 use super::scope_map::*;
 
 /// The body of a variable scope.
@@ -321,19 +322,7 @@ pub(crate) fn collect_scope_with_resolver(
     }
 
     collector.pop_frame();
-
-    collector.frames.sort_by_key(|f| f.start);
-
-    ScopeMap {
-        accesses: collector.accesses,
-        frames: collector.frames,
-        has_this_or_self: collector.has_this_or_self,
-        reference_bindings: collector.reference_bindings,
-        closure_use_lists: collector.closure_use_lists,
-        dynamic_scope_accesses: collector.dynamic_scope_accesses,
-        for_steps: collector.for_steps,
-        loops: collector.loops,
-    }
+    into_scope_map(collector)
 }
 
 /// Collect scope information for a set of function parameters.
@@ -372,7 +361,7 @@ pub(crate) fn collect_function_scope<'a>(
     body_start: u32,
     body_end: u32,
 ) -> ScopeMap {
-    collect_function_scope_with_kind(params, body, body_start, body_end, FrameKind::Function)
+    collect_function_scope_with_resolver(params, body, body_start, body_end, None)
 }
 
 /// Like [`collect_function_scope`] but accepts an optional
@@ -395,28 +384,8 @@ pub(crate) fn collect_function_scope_with_resolver<'a>(
     )
 }
 
-/// Like [`collect_function_scope`] but allows specifying the
-/// [`FrameKind`] for the outermost frame.  Use `FrameKind::Method`
-/// when collecting inside a class method.
-pub(crate) fn collect_function_scope_with_kind<'a>(
-    params: &FunctionLikeParameterList<'a>,
-    body: &[Statement<'a>],
-    body_start: u32,
-    body_end: u32,
-    kind: FrameKind,
-) -> ScopeMap {
-    collect_function_scope_with_kind_and_resolver(
-        params,
-        ScopeBody::Statements(body),
-        body_start,
-        body_end,
-        kind,
-        None,
-        None,
-    )
-}
-
-/// Like [`collect_function_scope_with_kind`] but accepts an optional
+/// Like [`collect_function_scope`], with the [`FrameKind`] of the
+/// outermost frame (`FrameKind::Method` inside a class) and an optional
 /// [`ByRefResolver`] callback for detecting by-reference parameters
 /// in user-defined function and static method calls.
 pub(crate) fn collect_function_scope_with_kind_and_resolver<'a>(
@@ -442,6 +411,36 @@ pub(crate) fn collect_function_scope_with_kind_and_resolver<'a>(
     )
 }
 
+/// Collect the scope of a function or method body along with the
+/// [`VarFlow`] between its accesses.
+pub(crate) fn collect_function_flow<'a>(
+    params: &FunctionLikeParameterList<'a>,
+    body: &Block<'a>,
+    kind: FrameKind,
+    resolver: Option<ByRefResolver<'_>>,
+    enclosing_class_name: Option<String>,
+) -> (ScopeMap, VarFlow) {
+    let mut collector = match resolver {
+        Some(r) => Collector::with_resolver(r),
+        None => Collector::new(),
+    };
+    collector.flow.enable();
+    collect_scope_into(
+        &mut collector,
+        ScopeParams {
+            declared: Some(params),
+            implicit: &[],
+        },
+        ScopeBody::Statements(body.statements.as_slice()),
+        body.left_brace.start.offset,
+        body.right_brace.end.offset,
+        kind,
+        enclosing_class_name,
+    );
+    let flow = std::mem::take(&mut collector.flow).finish();
+    (into_scope_map(collector), flow)
+}
+
 /// The shared implementation behind every `collect_*_scope` helper.
 ///
 /// `params` is optional because a property hook may declare no
@@ -460,6 +459,27 @@ fn collect_scope_with_kind_and_resolver<'a>(
         Some(r) => Collector::with_resolver(r),
         None => Collector::new(),
     };
+    collect_scope_into(
+        &mut collector,
+        params,
+        body,
+        body_start,
+        body_end,
+        kind,
+        enclosing_class_name,
+    );
+    into_scope_map(collector)
+}
+
+fn collect_scope_into(
+    collector: &mut Collector<'_>,
+    params: ScopeParams<'_, '_>,
+    body: ScopeBody<'_, '_>,
+    body_start: u32,
+    body_end: u32,
+    kind: FrameKind,
+    enclosing_class_name: Option<String>,
+) {
     collector.enclosing_class_name = enclosing_class_name;
 
     let param_names: Vec<String> = params
@@ -480,13 +500,15 @@ fn collect_scope_with_kind_and_resolver<'a>(
 
     // Record parameters as writes.
     if let Some(declared) = params.declared {
-        collect_parameters(declared, &mut collector);
+        collect_parameters(declared, collector);
     }
 
-    body.collect_into(&mut collector);
+    body.collect_into(collector);
 
     collector.pop_frame();
+}
 
+fn into_scope_map(mut collector: Collector<'_>) -> ScopeMap {
     collector.frames.sort_by_key(|f| f.start);
 
     ScopeMap {
