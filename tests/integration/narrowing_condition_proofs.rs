@@ -5898,3 +5898,36 @@ function f(array $row): void {
         ],
     );
 }
+
+/// `class_exists()` and `is_subclass_of()` prove a value that may be an
+/// int or a string (an `array-key`) is a class name.
+#[test]
+fn class_exists_narrows_an_array_key_to_a_class_string() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///array_key_class_exists.php";
+    let content = r#"<?php
+namespace Demo;
+
+use Countable;
+use InvalidArgumentException;
+
+/**
+ * @param array<mixed> $classes
+ *
+ * @return list<class-string<Countable>>
+ */
+function fromArrayKeys(array $classes): array
+{
+    $result = [];
+    foreach (array_keys($classes) as $class) {
+        if (!class_exists($class) || !is_subclass_of($class, Countable::class)) {
+            throw new InvalidArgumentException('Invalid class');
+        }
+        $result[] = $class;
+    }
+    return $result;
+}
+"#;
+    let errors = slow_diagnostic_messages(&backend, uri, content, "type_mismatch_return");
+    assert!(errors.is_empty(), "got: {errors:?}");
+}

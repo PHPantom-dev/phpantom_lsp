@@ -492,7 +492,18 @@ pub(super) fn narrow_string_half_to_class_string(
             changed = true;
             continue;
         }
-        if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_any_mixed() {
+        // An `int|string` or `array-key` may be a class name: the guard
+        // proves it is the string half, and the int half drops out.
+        let may_be_name = rt.class_info.is_none()
+            && rt
+                .type_string
+                .union_members()
+                .iter()
+                .any(|m| m.is_array_key() || m.is_subtype_of(&PhpType::string()));
+        if rt.type_string.is_subtype_of(&PhpType::string())
+            || rt.type_string.is_any_mixed()
+            || may_be_name
+        {
             *rt = ResolvedType::from_type_string(class_string_type.clone());
             changed = true;
         }
