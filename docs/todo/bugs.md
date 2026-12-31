@@ -41,40 +41,7 @@ No outstanding items.
 
 ## Generics
 
-### B1263. A subclass's template is captured by an inherited method's own template of the same name
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @template T */
-class Base {
-    /**
-     * @template U of object
-     * @param class-string<U> $class
-     * @param T $value
-     * @return array{U, T}
-     */
-    public function pair(string $class, $value) {}
-}
-/**
- * @template U
- * @extends Base<U>
- */
-class Child extends Base {}
-
-/** @param Child<int> $child */
-function test(Child $child): void {
-    $child->pair(Order::class, 5); // reported: argument 2 expects Order
-}
-```
-
-The call should return `array{Order, int}` and gives `array{Order, Order}`.
-Inheriting the method binds the parent's `T` to the child's `U`, written as
-the bare name, and the signature then holds two different templates both
-called `U`. Whatever binds the method's `U` binds the child's with it. The two
-have to stay apart once they share a signature, by the scope that declares
-them or by renaming the method's own template when the substitution would
-capture it (`apply_substitution_to_method` in `src/inheritance/generics.rs`).
+No outstanding items.
 
 ## Array types
 

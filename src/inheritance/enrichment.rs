@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use super::ancestry::ClassLoader;
+use super::generics::{method_references_params, rename_captured_templates};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{MethodInfo, ParameterInfo, PropertyInfo};
 
@@ -484,6 +485,20 @@ pub(crate) fn enrich_method_from_ancestor(
     ancestor: &MethodInfo,
     class_loader: ClassLoader<'_>,
 ) {
+    // A template the ancestor's signature names without declaring it is a
+    // class's, which one the override declares under that name must not
+    // capture. The ancestor's own template of that name was renamed the same
+    // way when the class's was put beside it, so the two still match by name.
+    if !existing.template_params().is_empty() {
+        let names_class_template =
+            |name: &str| method_references_params(ancestor, &[name.to_string()]);
+        rename_captured_templates(
+            existing,
+            |_, name| names_class_template(name),
+            names_class_template,
+        );
+    }
+
     // ── Return type ─────────────────────────────────────────────
     if let Some(inherited) = inherited_return_type(existing, ancestor, class_loader) {
         existing.return_type = Some(inherited);

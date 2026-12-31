@@ -20127,3 +20127,133 @@ function test(Bound $b, Unbound $u, Implementation $i, Forwarding $f, mixed $v, 
     expected.push("Argument 1 ($class) expects class-string<Order>, got 'Animal'");
     assert_eq!(messages, expected);
 }
+
+/// A template a subclass binds its parent's to can share its name with one an
+/// inherited method declares. The two are different parameters: the receiver
+/// binds the class's, the arguments the method's.
+#[test]
+fn an_inherited_methods_template_does_not_capture_the_subclass_one() {
+    let php = r#"<?php
+class Order {}
+/** @template T */
+class Base {
+    /**
+     * @template U of object
+     * @param class-string<U> $class
+     * @param T $value
+     * @return array{U, T}
+     */
+    public function pair(string $class, $value) {}
+    /**
+     * @template U of object
+     * @param class-string<U> $class
+     * @param T $expected
+     * @phpstan-assert array{U, T} $value
+     */
+    public function check(string $class, $expected, mixed $value): void {}
+    /**
+     * @template U
+     * @param U $value
+     * @param T $other
+     * @return (U is int ? array{U, T} : T)
+     */
+    public function pick($value, $other) {}
+    /**
+     * @template U
+     * @param U $value
+     * @return array{U, self}
+     */
+    public function withSelf($value) {}
+}
+/** @template T */
+trait Pairs {
+    /**
+     * @template U of object
+     * @param class-string<U> $class
+     * @param T $value
+     * @return array{U, T}
+     */
+    public function traitPair(string $class, $value) {}
+}
+/**
+ * @template U
+ * @extends Base<U>
+ */
+class Child extends Base {
+    /** @use Pairs<U> */
+    use Pairs;
+}
+/**
+ * @template U
+ * @template U2
+ * @extends Child<U2>
+ */
+class GrandChild extends Child {}
+/**
+ * @template U
+ * @extends Base<U>
+ */
+class Overriding extends Base {
+    public function pair(string $class, $value) {}
+}
+/**
+ * @template U
+ * @extends Base<U>
+ */
+class Redeclaring extends Base {
+    /**
+     * @template U of object
+     * @return list<U>
+     */
+    public function pair(string $class, $value) {
+        return [new $class()];
+    }
+}
+function none(null $none): void {}
+/**
+ * @param Child<int> $c
+ * @param GrandChild<string, int> $g
+ * @param Overriding<int> $o
+ * @param Redeclaring<int> $r
+ */
+function test(Child $c, GrandChild $g, Overriding $o, Redeclaring $r, mixed $v): void {
+    none($r->pair(Order::class, 5));
+    none($c->pair(Order::class, 5));
+    none($g->pair(Order::class, 5));
+    none($o->pair(Order::class, 5));
+    none($c->traitPair(Order::class, 5));
+    none($c->pick(1.5, 5));
+    none($c->pick(5, 6));
+    none($c->withSelf('a'));
+    $c->check(Order::class, 5, $v);
+    none($v);
+    $c->pair(Order::class, 'x');
+}
+/**
+ * @template U
+ * @param Base<U> $b
+ * @param U $u
+ */
+function generic(Base $b, $u): void {
+    none($b->pair(Order::class, $u));
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    let none = |got: &str| format!("Argument 1 ($none) expects null, got {got}");
+    assert_eq!(
+        messages,
+        [
+            none("list<Order>"),
+            none("array{Order, int}"),
+            none("array{Order, int}"),
+            none("array{Order, int}"),
+            none("array{Order, int}"),
+            none("int"),
+            none("array{5, int}"),
+            none("array{'a', Base<int>}"),
+            none("array{Order, int}"),
+            "Argument 2 ($value) expects int, got 'x'".to_string(),
+            none("array{Order, U}"),
+        ]
+    );
+}

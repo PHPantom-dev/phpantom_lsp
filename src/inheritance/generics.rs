@@ -19,14 +19,130 @@ use super::LateBoundRebind;
 ///
 /// `subs` binds a class's templates. A name the method redeclares as its own
 /// `@template` is a different parameter, which only the arguments of a call
-/// bind (see [`bind_method_templates`]), so it is left as written.
+/// bind (see [`bind_method_templates`]), so it is left as written, or renamed
+/// where a type put in the signature names a template spelled the same.
 pub(crate) fn apply_substitution_to_method(
     method: &mut MethodInfo,
     subs: &HashMap<String, PhpType>,
 ) {
     let subs = class_scoped_template_values(subs, method.template_params());
-    if !subs.is_empty() {
-        bind_method_templates(method, &subs);
+    if subs.is_empty() {
+        return;
+    }
+    rename_captured_templates(
+        method,
+        |method, name| {
+            subs.iter().any(|(key, value)| {
+                value.contains_name_matching(&|n| n == name)
+                    && method_references_params(method, std::slice::from_ref(key))
+            })
+        },
+        |name| {
+            subs.iter()
+                .any(|(key, value)| key == name || value.contains_name_matching(&|n| n == name))
+        },
+    );
+    bind_method_templates(method, &subs);
+}
+
+/// Rename each of `method`'s own templates that a type about to be put in its
+/// signature names, as `captured` tells: `U` becomes `U2` in
+/// `@return array{U, T}` when `T` is to be replaced by a subclass's `U`, so
+/// the two stay apart. The new name is one that neither the signature nor
+/// `taken` knows.
+pub(super) fn rename_captured_templates(
+    method: &mut MethodInfo,
+    captured: impl Fn(&MethodInfo, &str) -> bool,
+    taken: impl Fn(&str) -> bool,
+) {
+    let mut renames: Vec<(Atom, Atom)> = Vec::new();
+    for own in method.template_params() {
+        if !captured(method, own) {
+            continue;
+        }
+        let fresh = (2..)
+            .map(|i| format!("{own}{i}"))
+            .find(|name| {
+                !taken(name)
+                    && !method.template_params().iter().any(|t| t == name.as_str())
+                    && !renames.iter().any(|(_, new)| new == name.as_str())
+                    && !method_references_params(method, std::slice::from_ref(name))
+            })
+            .expect("a signature names finitely many types");
+        renames.push((*own, crate::atom::atom(&fresh)));
+    }
+    if renames.is_empty() {
+        return;
+    }
+
+    let renamed = |name: &str| {
+        renames
+            .iter()
+            .find(|(old, _)| old == name)
+            .map(|(_, new)| *new)
+    };
+    let types: HashMap<String, PhpType> = renames
+        .iter()
+        .map(|(old, new)| (old.to_string(), PhpType::named(*new)))
+        .collect();
+    // A conditional can have the template itself for its subject
+    // (`U is int ? …`), which is a name beside the types it holds.
+    let rename = |ty: &mut PhpType| *ty = ty.substitute(&types).rename_conditional_params(&renamed);
+
+    // The native hints are left alone: PHP has no templates, so a template
+    // one names came with a bound `self` and is a class's.
+    method.return_type.iter_mut().for_each(rename);
+    if let Some(extras) = method.extras.as_deref_mut() {
+        [
+            &mut extras.conditional_return,
+            &mut extras.if_this_is,
+            &mut extras.self_out,
+        ]
+        .into_iter()
+        .flatten()
+        .for_each(rename);
+        extras.throws.iter_mut().for_each(rename);
+        for assertion in &mut extras.type_assertions {
+            rename(&mut assertion.asserted_type);
+        }
+        for name in &mut extras.template_params {
+            *name = renamed(name).unwrap_or(*name);
+        }
+        for (name, _) in &mut extras.template_bindings {
+            *name = renamed(name).unwrap_or(*name);
+        }
+        for (name, default) in extras.template_param_defaults.iter_mut() {
+            *name = renamed(name).unwrap_or(*name);
+            rename(default);
+        }
+        for (old, new) in &renames {
+            if let Some(bound) = extras.template_param_bounds.remove(old) {
+                extras.template_param_bounds.insert(*new, bound);
+            }
+        }
+        extras.template_param_bounds.values_mut().for_each(rename);
+    }
+    let names_renamed = |param: &crate::types::ParameterInfo| {
+        [
+            &param.type_hint,
+            &param.param_out_type,
+            &param.closure_this_type,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|ty| ty.contains_name_matching(&|name| types.contains_key(name)))
+    };
+    if method.parameters.iter().any(names_renamed) {
+        for param in method.parameters.make_mut() {
+            [
+                &mut param.type_hint,
+                &mut param.param_out_type,
+                &mut param.closure_this_type,
+            ]
+            .into_iter()
+            .flatten()
+            .for_each(rename);
+        }
     }
 }
 
@@ -421,6 +537,10 @@ pub(crate) fn declared_self_type(class: &ClassInfo, subs: &HashMap<String, PhpTy
 /// look richer than it is and let it overwrite an override's narrower
 /// native return type.
 pub(crate) fn replace_bare_self_in_method(method: &mut MethodInfo, self_type: &PhpType) {
+    if method_has_bare_self(method) {
+        let named = |name: &str| self_type.contains_name_matching(&|n| n == name);
+        rename_captured_templates(method, |_, name| named(name), named);
+    }
     let bind = |ty: &mut Option<PhpType>| {
         if let Some(t) = ty
             && t.contains_bare_self()
