@@ -17408,6 +17408,52 @@ final class R {{
     );
 }
 
+/// An array callable and an entry read straight out of an array literal are
+/// the same with a comment inside, and a member read from that entry has the
+/// member's type rather than the entry's.
+#[test]
+fn an_array_literal_inside_an_argument_is_read_without_its_comments() {
+    let messages = messages_with_code(
+        &collect(
+            r#"<?php
+/**
+ * @template T
+ * @param T $a
+ * @return T
+ */
+function same(mixed $a): mixed { return $a; }
+function takesInt(int $i): void {}
+final class Foo {
+    public string $p = 'x';
+    public function name(): string { return 'x'; }
+}
+final class R {
+    public function c(Foo $foo): void {
+        takesInt(same(array_map([$foo, 'name'], [1])));
+        takesInt(same(array_map([$foo, /* m */ 'name', /* n */], [1])));
+        takesInt(same([1, $foo][1]->name()));
+        takesInt(same([1, /* a */ $foo][1]->name()));
+        takesInt(same([$foo, 1][0]->p));
+        takesInt(same([$foo /* a */, 1][0]->p));
+    }
+}
+"#,
+        ),
+        "type_mismatch_argument",
+    );
+    assert_eq!(
+        messages,
+        [
+            "Argument 1 ($i) expects int, got list{string}",
+            "Argument 1 ($i) expects int, got list{string}",
+            "Argument 1 ($i) expects int, got string",
+            "Argument 1 ($i) expects int, got string",
+            "Argument 1 ($i) expects int, got string",
+            "Argument 1 ($i) expects int, got string",
+        ]
+    );
+}
+
 #[test]
 fn array_map_reads_the_element_type_of_a_call_on_a_parenthesised_new() {
     let msgs = shape_binding_messages(

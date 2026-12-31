@@ -618,6 +618,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`count()` of a fixed-size array.** `count()` and `sizeof()` of an array shape give its size, or the range its optional entries allow, also with a `COUNT_NORMAL` or `COUNT_RECURSIVE` mode when no entry can hold an array.
 - **`array_flip()` of an array shape keeps each key with its value.** Flipping `array{X: 'x', Y: 'y'}` gives `array{x: 'X', y: 'Y'}`, and a union of shapes flips each of them, so the result still fits an `array<string, string>` parameter.
 - **A comment inside a constant's array keeps its type.** Looping over `const NAMES = ['a' => 'b' /* old name */]` gives the keys and values written there instead of `mixed`, and `key-of<self::NAMES>` includes every key. An array with a comment in a call argument is read the same way. Contributed by @dharanish-v. Reported by @giuscris.
+- **A member read from an entry of an inline array.** Passing `[$a, $b][0]->name()` to a generic function gives the type `name()` returns, rather than the type of the entry itself.
 
 #### Built-in functions and constants
 

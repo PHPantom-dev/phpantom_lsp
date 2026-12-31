@@ -115,7 +115,7 @@ fn array_callable_callee(text: &str) -> Option<String> {
     let parts = crate::text_scan::split_top_level_commas(inner);
     let parts: Vec<&str> = parts
         .iter()
-        .map(|part| part.trim())
+        .map(|part| crate::text_scan::trim_php_trivia(part))
         .filter(|part| !part.is_empty())
         .collect();
     let [receiver, method] = parts.as_slice() else {
