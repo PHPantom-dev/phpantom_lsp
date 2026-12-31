@@ -53,20 +53,7 @@ No outstanding items.
 
 ## Laravel
 
-### B1253. Find references misses calls made through a contract's concrete class
-
-**Impact: Low · Complexity: Medium**
-
-A value typed as `Illuminate\Contracts\Cache\Repository`,
-`Contracts\View\View` or `Contracts\Auth\Factory` has the members of the
-framework's concrete class (`contract_concrete_mixin()`), and completion,
-diagnostics and go-to-definition see them. Find references does not: on
-`LockProvider::lock()` it lists `$concrete->lock()` for an
-`Illuminate\Cache\Repository`, but not `$cache->lock()` for the contract.
-The member scope in `references/member_scope.rs`, and the class descendants
-it reads from the reference index, follow only the mixins a class declares.
-A class that implements the contract must stay out of the scope, since it
-does not get the concrete's members.
+No outstanding items.
 
 ## Blade
 

@@ -14,7 +14,7 @@ use crate::atom::Atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::AccessedMember;
 use crate::inheritance::ancestry::{ancestors, find_declaring_ancestor, find_declaring_trait};
-use crate::laravel::custom_builder_fqn;
+use crate::laravel::{contract_concrete_mixin, custom_builder_fqn};
 use crate::names::resolve_to_fqn;
 use crate::symbol_map::{DocblockMemberRef, SymbolKind, SymbolSpan};
 use crate::types::{ClassInfo, ClassLikeKind, MethodInfo, Visibility};
@@ -62,9 +62,24 @@ struct MemberScopeInner {
     /// The traits that declare the member privately, which only the classes
     /// using them carry on.
     private_traits: Option<PrivateTraits>,
+    /// The searched member, `None` for a scope built without one.
+    member: Option<SearchedMember>,
     /// What the upward walk has already settled, so a receiver that recurs
     /// across the thousands of files a search scans is walked once.
     walked: parking_lot::RwLock<HashMap<String, bool>>,
+}
+
+/// The name and kind of the member a scope is about.
+#[derive(Clone, Copy)]
+struct SearchedMember {
+    name: Atom,
+    kind: MemberRefKind,
+}
+
+impl SearchedMember {
+    fn declared_by(&self, class: &ClassInfo) -> bool {
+        declared_visibility(class, &self.name, self.kind).is_some()
+    }
 }
 
 /// Traits that declare the searched member as private.
@@ -74,8 +89,7 @@ struct MemberScopeInner {
 /// it from a trait of its own, has a different member.
 struct PrivateTraits {
     traits: HashSet<String>,
-    name: Atom,
-    kind: MemberRefKind,
+    member: SearchedMember,
 }
 
 impl PrivateTraits {
@@ -88,7 +102,7 @@ impl PrivateTraits {
             return false;
         };
         let is_source = |c: &ClassInfo| self.traits.contains(&normalize_fqn(&c.fqn()));
-        let declares = |c: &ClassInfo| declared_visibility(c, &self.name, self.kind).is_some();
+        let declares = |c: &ClassInfo| self.member.declared_by(c);
         // The nearest class with the member decides: `Some(true)` when it is
         // the one from these traits.
         let settles = |c: &ClassInfo| {
@@ -182,6 +196,7 @@ impl MemberScope {
             indexed: fqns,
             roots: HashSet::new(),
             private_traits: None,
+            member: None,
             walked: parking_lot::RwLock::new(HashMap::new()),
         }))
     }
@@ -193,6 +208,7 @@ impl MemberScope {
             indexed,
             roots,
             private_traits: None,
+            member: None,
             walked: parking_lot::RwLock::new(HashMap::new()),
         }))
     }
@@ -220,9 +236,35 @@ impl MemberScope {
                 .0
                 .private_traits
                 .as_ref()
-                .is_some_and(|private| private.reach(backend, fqn));
+                .is_some_and(|private| private.reach(backend, fqn))
+            || self.reaches_through_concrete(backend, fqn);
         self.0.walked.write().insert(fqn.to_string(), inherits);
         inherits
+    }
+
+    /// Whether `fqn` is a Laravel contract that has the member only through
+    /// the framework's concrete class (see [`contract_concrete_mixin`]).
+    ///
+    /// Asked of the receiver itself and never of its ancestors, since a class
+    /// implementing the contract does not get the concrete's members.
+    fn reaches_through_concrete(&self, backend: &Backend, fqn: &str) -> bool {
+        let Some(concrete) = contract_concrete_mixin(fqn) else {
+            return false;
+        };
+        // A member the contract declares is the contract's own.
+        if let Some(member) = &self.0.member {
+            let class_loader = |name: Fqn<'_>| -> Option<Arc<ClassInfo>> {
+                backend.find_or_load_receiver_class(&name)
+            };
+            let declares = |c: &ClassInfo| member.declared_by(c);
+            if class_loader(Fqn::new(fqn)).is_some_and(|contract| {
+                declares(&contract)
+                    || find_declaring_ancestor(&contract, &class_loader, &declares).is_some()
+            }) {
+                return false;
+            }
+        }
+        self.contains(backend, concrete)
     }
 }
 
@@ -952,7 +994,30 @@ impl Backend {
         let mut seen = HashSet::new();
         let mut private_classes = HashSet::new();
 
-        for fqn in seed_fqns {
+        // A contract that does not have the member itself has the one of the
+        // framework's concrete class.
+        let concretes: Vec<String> = seed_fqns
+            .iter()
+            .filter_map(|fqn| {
+                let contract = normalize_fqn(fqn);
+                let concrete = contract_concrete_mixin(&contract)?;
+                if self.defines_member(&contract, member_name, is_static, &class_loader) {
+                    return None;
+                }
+                let mut inherited = HashSet::new();
+                self.collect_declaring_member_ancestors(
+                    &contract,
+                    member_name,
+                    is_static,
+                    &class_loader,
+                    &mut inherited,
+                    &mut HashSet::new(),
+                );
+                inherited.is_empty().then(|| concrete.to_string())
+            })
+            .collect();
+
+        for fqn in seed_fqns.iter().chain(&concretes) {
             let normalized = normalize_fqn(fqn).to_string();
             if self.keeps_member_private(&normalized, member_name, kind) {
                 private_classes.insert(normalized);
@@ -1017,10 +1082,13 @@ impl Backend {
         }
         let mut indexed = self.descendants_closure(roots.iter().cloned());
         indexed.extend(private_classes);
-        let private_traits = (!private_traits.is_empty()).then(|| PrivateTraits {
-            traits: private_traits,
+        let member = SearchedMember {
             name: crate::atom::atom(member_name),
             kind,
+        };
+        let private_traits = (!private_traits.is_empty()).then_some(PrivateTraits {
+            traits: private_traits,
+            member,
         });
         if let Some(private) = &private_traits {
             indexed.extend(
@@ -1033,6 +1101,7 @@ impl Backend {
             indexed,
             roots,
             private_traits,
+            member: Some(member),
             walked: parking_lot::RwLock::new(HashMap::new()),
         })))
     }

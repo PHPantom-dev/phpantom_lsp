@@ -8,6 +8,7 @@ use tower_lsp_server::gen_lsp_types::Location;
 
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::laravel::contract_concrete_mixin;
 use crate::reference_index::ReferenceIndexKey;
 use crate::references::member_scope::MemberScope;
 use crate::references::{normalize_fqn, push_location, sort_locations_for_references};
@@ -184,6 +185,8 @@ impl Backend {
 
     /// The classes among `seed_fqns` and their ancestors that a Laravel macro
     /// named `member_name` is registered on, or `None` when there are none.
+    ///
+    /// A contract also has the macros of the framework's concrete class.
     pub(crate) fn collect_macro_declaring_targets(
         &self,
         seed_fqns: &[String],
@@ -192,7 +195,10 @@ impl Backend {
         let class_loader =
             |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
         let mut candidates = HashSet::new();
-        for seed in seed_fqns {
+        let concretes = seed_fqns
+            .iter()
+            .filter_map(|seed| contract_concrete_mixin(&normalize_fqn(seed)));
+        for seed in seed_fqns.iter().map(String::as_str).chain(concretes) {
             let normalized = normalize_fqn(seed);
             if candidates.insert(normalized.clone()) {
                 self.collect_ancestors(&normalized, &class_loader, &mut candidates);

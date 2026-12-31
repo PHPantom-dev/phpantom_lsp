@@ -13,7 +13,9 @@
 
 use crate::common::create_psr4_workspace;
 use crate::common::message_text;
-use crate::common::{completion_response, goto_definition_at, open_php};
+use crate::common::{
+    completion_response, goto_definition_at, line_char_of, open_php, reference_lines,
+};
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER_JSON: &str = r#"{
@@ -312,4 +314,140 @@ class Importer {
         location.uri.as_str().ends_with("Cache/LockProvider.php"),
         "got: {location:?}"
     );
+}
+
+const CACHE_CALLER: &str = "\
+<?php
+namespace App;
+use Illuminate\\Contracts\\Cache\\Repository;
+class ArrayRepository implements Repository {
+    public function pull(string $key): mixed { return null; }
+}
+class Importer {
+    public function handle(Repository $cache, \\Illuminate\\Cache\\Repository $concrete, ArrayRepository $own): void {
+        $cache->lock('import');
+        $concrete->lock('import');
+        $own->lock('import');
+        $cache->supportsTags();
+        $concrete->supportsTags();
+        $own->supportsTags();
+        $cache->flash();
+        $concrete->flash();
+        $own->flash();
+    }
+}
+\\Illuminate\\Cache\\Repository::macro('flash', function (): bool { return true; });
+";
+
+/// The lines of the caller a search from the first `needle` in `file` finds.
+async fn cache_caller_lines(file: &str, text: &str, needle: &str) -> Vec<u32> {
+    let (backend, dir) = cache_workspace(CACHE_CALLER);
+    let uri_of = |path: &str| Uri::from_file_path(dir.path().join(path)).unwrap();
+    let caller = uri_of("src/Importer.php");
+    open_php(&backend, &caller, CACHE_CALLER).await;
+    let uri = uri_of(file);
+    if uri != caller {
+        open_php(&backend, &uri, text).await;
+    }
+    let (line, character) = line_char_of(text, needle);
+    reference_lines(&backend, &uri, Position { line, character })
+        .await
+        .into_iter()
+        .filter(|(found, _)| *found == caller)
+        .map(|(_, line)| line)
+        .collect()
+}
+
+/// A member only the concrete class has is referenced by the calls on the
+/// contract, but not by those on another implementation of it.
+#[tokio::test]
+async fn references_of_a_concretes_member_include_calls_on_the_contract() {
+    let provider = "vendor/illuminate/contracts/Cache/LockProvider.php";
+    assert_eq!(
+        cache_caller_lines(provider, LOCK_PROVIDER, "lock(").await,
+        [8, 9]
+    );
+    let concrete = "vendor/illuminate/cache/Repository.php";
+    assert_eq!(
+        cache_caller_lines(concrete, CACHE_CONCRETE, "supportsTags").await,
+        [11, 12]
+    );
+}
+
+/// The same search started from a call on the contract finds the same calls.
+#[tokio::test]
+async fn references_from_a_call_on_the_contract_are_those_of_the_concrete() {
+    for (needle, lines) in [("lock(", [8, 9]), ("supportsTags", [11, 12])] {
+        assert_eq!(
+            cache_caller_lines("src/Importer.php", CACHE_CALLER, needle).await,
+            lines,
+            "{needle}"
+        );
+    }
+}
+
+/// A macro registered on the concrete class is called on the contract too.
+#[tokio::test]
+async fn references_of_a_macro_on_the_concrete_include_calls_on_the_contract() {
+    for needle in ["flash();", "flash', function"] {
+        assert_eq!(
+            cache_caller_lines("src/Importer.php", CACHE_CALLER, needle).await,
+            [14, 15, 19],
+            "{needle}"
+        );
+    }
+}
+
+/// A method the contract declares is the contract's own, so a call on the
+/// contract is no use of what the concrete class inherits under that name.
+#[tokio::test]
+async fn references_leave_out_a_method_the_contract_declares_itself() {
+    let base = "\
+<?php
+namespace Illuminate\\View;
+class Base {
+    public function name(): string { return ''; }
+    public function extra(): string { return ''; }
+}
+";
+    let consumer = "\
+<?php
+namespace App;
+class Renderer {
+    public function handle(\\Illuminate\\Contracts\\View\\View $view, \\Illuminate\\View\\View $concrete): void {
+        $view->name();
+        $concrete->name();
+        $view->extra();
+        $concrete->extra();
+    }
+}
+";
+    let (backend, dir) = create_psr4_workspace(
+        COMPOSER_JSON,
+        &[
+            ("vendor/illuminate/contracts/View/View.php", CONTRACT_VIEW),
+            (
+                "vendor/illuminate/view/View.php",
+                "<?php\nnamespace Illuminate\\View;\nclass View extends Base {}\n",
+            ),
+            ("vendor/illuminate/view/Base.php", base),
+            ("src/Renderer.php", consumer),
+        ],
+    );
+    let uri_of = |path: &str| Uri::from_file_path(dir.path().join(path)).unwrap();
+    let caller = uri_of("src/Renderer.php");
+    let base_uri = uri_of("vendor/illuminate/view/Base.php");
+    open_php(&backend, &caller, consumer).await;
+    open_php(&backend, &base_uri, base).await;
+
+    for (needle, expected) in [("name()", vec![5]), ("extra()", vec![6, 7])] {
+        let (line, character) = line_char_of(base, needle);
+        let lines: Vec<u32> = reference_lines(&backend, &base_uri, Position { line, character })
+            .await
+            .into_iter()
+            .filter(|(uri, _)| *uri == caller)
+            .map(|(_, line)| line)
+            .collect();
+        assert_eq!(lines, expected, "{needle}");
+    }
 }
