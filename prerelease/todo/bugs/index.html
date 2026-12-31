@@ -932,10 +932,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1254-an-inherited-methods-own-template-is-replaced-by-the-classs-template-of-the-same-name" class="md-nav__link">
+  <a href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1254. An inherited method's own template is replaced by the class's template of the same name
+        B1263. A subclass's template is captured by an inherited method's own template of the same name
       </span>
     </span>
   </a>
@@ -1667,10 +1667,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b1254-an-inherited-methods-own-template-is-replaced-by-the-classs-template-of-the-same-name" class="md-nav__link">
+  <a href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B1254. An inherited method's own template is replaced by the class's template of the same name
+        B1263. A subclass's template is captured by an inherited method's own template of the same name
       </span>
     </span>
   </a>
@@ -1921,27 +1921,36 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="generics">Generics<a class="headerlink" href="#generics" title="Permanent link">&para;</a></h2>
-<h3 id="b1254-an-inherited-methods-own-template-is-replaced-by-the-classs-template-of-the-same-name">B1254. An inherited method's own template is replaced by the class's template of the same name<a class="headerlink" href="#b1254-an-inherited-methods-own-template-is-replaced-by-the-classs-template-of-the-same-name" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template T of int */</span>
+<h3 id="b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name">B1263. A subclass's template is captured by an inherited method's own template of the same name<a class="headerlink" href="#b1263-a-subclasss-template-is-captured-by-an-inherited-methods-own-template-of-the-same-name" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @template T */</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">class Base {</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    /**</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">     * @template T of Order</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">     * @param class-string&lt;T&gt; $class</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">     * @return T</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">     */</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    public function make(string $class) {}</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">}</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">/** @extends Base&lt;int&gt; */</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">class Child extends Base {}</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">$child-&gt;make(Order::class); // reported: expects class-string&lt;int&gt;, and typed `mixed`</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">     * @template U of object</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">     * @param T $value</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">     * @return array{U, T}</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">     */</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    public function pair(string $class, $value) {}</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">/**</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x"> * @template U</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x"> * @extends Base&lt;U&gt;</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x"> */</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">class Child extends Base {}</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="x">/** @param Child&lt;int&gt; $child */</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="x">function test(Child $child): void {</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="x">    $child-&gt;pair(Order::class, 5); // reported: argument 2 expects Order</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="x">}</span>
 </code></pre></div>
-<p>Calls on <code>Base</code> and <code>Base&lt;int&gt;</code> read the method's <code>T</code>. On a subclass, with or
-without <code>@extends</code>, <code>apply_substitution_to_method</code> in
-<code>src/inheritance/generics.rs</code> substitutes every name in the map, including the
-ones the method declares itself. A method's own templates have to be left out
-of the substitution, for the signature and for its assertions alike.</p>
+<p>The call should return <code>array{Order, int}</code> and gives <code>array{Order, Order}</code>.
+Inheriting the method binds the parent's <code>T</code> to the child's <code>U</code>, written as
+the bare name, and the signature then holds two different templates both
+called <code>U</code>. Whatever binds the method's <code>U</code> binds the child's with it. The two
+have to stay apart once they share a signature, by the scope that declares
+them or by renaming the method's own template when the substitution would
+capture it (<code>apply_substitution_to_method</code> in <code>src/inheritance/generics.rs</code>).</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
