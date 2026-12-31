@@ -41,31 +41,40 @@ No outstanding items.
 
 ## Generics
 
-### B1254. An inherited method's own template is replaced by the class's template of the same name
+### B1263. A subclass's template is captured by an inherited method's own template of the same name
 
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
 ```php
-/** @template T of int */
+/** @template T */
 class Base {
     /**
-     * @template T of Order
-     * @param class-string<T> $class
-     * @return T
+     * @template U of object
+     * @param class-string<U> $class
+     * @param T $value
+     * @return array{U, T}
      */
-    public function make(string $class) {}
+    public function pair(string $class, $value) {}
 }
-/** @extends Base<int> */
+/**
+ * @template U
+ * @extends Base<U>
+ */
 class Child extends Base {}
 
-$child->make(Order::class); // reported: expects class-string<int>, and typed `mixed`
+/** @param Child<int> $child */
+function test(Child $child): void {
+    $child->pair(Order::class, 5); // reported: argument 2 expects Order
+}
 ```
 
-Calls on `Base` and `Base<int>` read the method's `T`. On a subclass, with or
-without `@extends`, `apply_substitution_to_method` in
-`src/inheritance/generics.rs` substitutes every name in the map, including the
-ones the method declares itself. A method's own templates have to be left out
-of the substitution, for the signature and for its assertions alike.
+The call should return `array{Order, int}` and gives `array{Order, Order}`.
+Inheriting the method binds the parent's `T` to the child's `U`, written as
+the bare name, and the signature then holds two different templates both
+called `U`. Whatever binds the method's `U` binds the child's with it. The two
+have to stay apart once they share a signature, by the scope that declares
+them or by renaming the method's own template when the substitution would
+capture it (`apply_substitution_to_method` in `src/inheritance/generics.rs`).
 
 ## Array types
 

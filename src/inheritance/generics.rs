@@ -16,10 +16,23 @@ use super::LateBoundRebind;
 
 /// Apply generic type substitution to a method's return type, type
 /// assertions and parameter type hints.
+///
+/// `subs` binds a class's templates. A name the method redeclares as its own
+/// `@template` is a different parameter, which only the arguments of a call
+/// bind (see [`bind_method_templates`]), so it is left as written.
 pub(crate) fn apply_substitution_to_method(
     method: &mut MethodInfo,
     subs: &HashMap<String, PhpType>,
 ) {
+    let subs = class_scoped_template_values(subs, method.template_params());
+    if !subs.is_empty() {
+        bind_method_templates(method, &subs);
+    }
+}
+
+/// Substitute what a call binds into `method`'s signature: its own
+/// `@template` parameters along with its class's.
+pub(crate) fn bind_method_templates(method: &mut MethodInfo, subs: &HashMap<String, PhpType>) {
     if let Some(ret) = &method.return_type {
         let substituted = ret.substitute(subs);
         method.return_type = Some(substituted_return_or_native(
@@ -480,8 +493,22 @@ pub(crate) fn apply_substitution_to_property(
 /// a template parameter need a distinct, substituted copy. The checked
 /// fields mirror [`apply_substitution_to_method`] exactly (return type,
 /// conditional return, type assertions, self-out type, parameter in and out
-/// types, template defaults).
+/// types, template defaults and bounds), and so do the names it leaves
+/// alone: those the method declares as its own templates.
 pub(crate) fn method_references_params(method: &MethodInfo, template_params: &[String]) -> bool {
+    let own = method.template_params();
+    let is_own = |name: &String| own.iter().any(|param| param.as_str() == name.as_str());
+    let class_scoped: Vec<String>;
+    let template_params = if !own.is_empty() && template_params.iter().any(is_own) {
+        class_scoped = template_params
+            .iter()
+            .filter(|name| !is_own(name))
+            .cloned()
+            .collect();
+        class_scoped.as_slice()
+    } else {
+        template_params
+    };
     if template_params.is_empty() {
         return false;
     }
@@ -1004,28 +1031,13 @@ pub(crate) fn apply_generic_args(class: &ClassInfo, type_args: &[PhpType]) -> Cl
         .iter()
         .any(|m| method_references_params(m, &sub_keys))
     {
+        let fp = crate::virtual_members::TransformFingerprint::new(Some(&subs), None, 0);
         for method in result.methods.make_mut() {
-            // A method that redeclares one of these names as its own
-            // `@template` shadows the class's: its signature must keep
-            // the raw name for call-site binding, not the class-level
-            // erasure, or the argument never gets a chance to bind it
-            // (see `class_scoped_template_values`, which strips the same
-            // shadowed names from the *values* side of a call).
-            let method_subs = class_scoped_template_values(&subs, method.template_params());
-            if method_subs.is_empty() {
-                continue;
-            }
-            let method_sub_keys: Vec<String> = method_subs.keys().cloned().collect();
-            if method_references_params(method, &method_sub_keys) {
-                let fp = crate::virtual_members::TransformFingerprint::new(
-                    Some(method_subs.as_ref()),
-                    None,
-                    0,
-                );
+            if method_references_params(method, &sub_keys) {
                 let transformed =
                     crate::virtual_members::intern_transformed_method(method, fp, || {
                         let mut m = (**method).clone();
-                        apply_substitution_to_method(&mut m, &method_subs);
+                        apply_substitution_to_method(&mut m, &subs);
                         m
                     });
                 *method = transformed;

@@ -20043,3 +20043,87 @@ class Conditions {
     let lines: Vec<u32> = diags.iter().map(|d| d.range.start.line).collect();
     assert_eq!(lines, [5], "got: {diags:?}");
 }
+
+/// A method's own `@template T` is not the class's `T`, whichever way a class
+/// comes by the method: only the call's arguments bind it.
+#[test]
+fn an_inherited_method_keeps_its_own_template_named_as_the_class_one() {
+    let php = r#"<?php
+class Order {}
+class Animal {}
+/** @template T of int */
+class Base {
+    /**
+     * @template T of Order
+     * @param class-string<T> $class
+     * @return T
+     */
+    public function make(string $class) {}
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @phpstan-assert T $value
+     */
+    public function check(string $class, mixed $value): void {}
+    /** @return T */
+    public function own() {}
+}
+/** @template T */
+interface Maker {
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @return T
+     */
+    public function build(string $class);
+}
+/** @template T */
+trait Makes {
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @return T
+     */
+    public function craft(string $class) {}
+}
+/** @extends Base<int> */
+class Bound extends Base {}
+class Unbound extends Base {}
+/** @implements Maker<int> */
+class Implementation implements Maker {
+    /** @use Makes<int> */
+    use Makes;
+    public function build(string $class) {}
+}
+/** @mixin Base<int> */
+class Forwarding {}
+function order(Order $order): void {}
+function none(null $none): void {}
+function test(Bound $b, Unbound $u, Implementation $i, Forwarding $f, mixed $v, mixed $w): void {
+    order($b->make(Order::class));
+    order($u->make(Order::class));
+    order($i->build(Order::class));
+    order($i->craft(Order::class));
+    order($f->make(Order::class));
+    $b->check(Order::class, $v);
+    order($v);
+    $u->check(Order::class, $w);
+    order($w);
+
+    none($b->make(Order::class));
+    none($u->make(Order::class));
+    none($i->build(Order::class));
+    none($i->craft(Order::class));
+    none($f->make(Order::class));
+    none($v);
+    none($w);
+    none($b->own());
+    $b->make(Animal::class);
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    let mut expected = vec!["Argument 1 ($none) expects null, got Order"; 7];
+    expected.push("Argument 1 ($none) expects null, got int");
+    expected.push("Argument 1 ($class) expects class-string<Order>, got 'Animal'");
+    assert_eq!(messages, expected);
+}

@@ -77,7 +77,7 @@ impl Backend {
         let split_args = crate::text_scan::split_top_level_commas(at);
         let method_subs = Self::build_method_template_subs(owner, called, &split_args, rctx);
         if !method_subs.is_empty() {
-            crate::inheritance::apply_substitution_to_method(&mut bound, &method_subs);
+            crate::inheritance::bind_method_templates(&mut bound, &method_subs);
             self_bound_params = super::template_subs::self_bound_template_params(
                 declared.template_bindings(),
                 &declared.parameters,
@@ -675,7 +675,7 @@ impl Backend {
                     rctx.file.class_loader,
                 );
                 let mut result_ctor = ctor;
-                crate::inheritance::apply_substitution_to_method(&mut result_ctor, &subs);
+                crate::inheritance::bind_method_templates(&mut result_ctor, &subs);
                 return Some(ResolvedCallableTarget {
                     parameters: result_ctor.parameters.clone(),
                     return_type: result_ctor.return_type.clone(),
