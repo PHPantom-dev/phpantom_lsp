@@ -504,7 +504,7 @@ fn record_one_of_unset(
             proofs.push(ImpliedNarrowing {
                 trigger: ProofTrigger::NonNull,
                 key: atom(other),
-                types: unset,
+                types: unset.into(),
             })
         });
     }

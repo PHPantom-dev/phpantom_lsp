@@ -286,7 +286,7 @@ fn infer_type_from_constant_value_inner(
         return Some(literal_array_shape(inner, elements).unwrap_or_else(PhpType::array));
     }
 
-    let lower = v.to_lowercase();
+    let lower = crate::ci_map::fold(v);
 
     // Boolean / null keywords.
     if lower == "true" || lower == "false" {

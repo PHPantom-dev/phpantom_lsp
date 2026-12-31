@@ -1,8 +1,11 @@
 //! Subtype and equivalence checks.
 
 use std::collections::HashSet;
+use std::hash::BuildHasherDefault;
 
+use super::intern::FxHasher;
 use super::*;
+use crate::ci_map::fold;
 
 /// How long a supertype union has to be before checking a union against it
 /// builds a set of its members rather than scanning them.
@@ -18,7 +21,7 @@ fn same_type_name(a: &str, b: &str) -> bool {
     // casing names a class.
     a.eq_ignore_ascii_case(b)
         && (a == b
-            || !is_lowercase_only_pseudo_type(&a.to_ascii_lowercase())
+            || !is_lowercase_only_pseudo_type(&fold(a))
             || a.bytes().any(|c| c.is_ascii_uppercase())
                 == b.bytes().any(|c| c.is_ascii_uppercase()))
 }
@@ -248,7 +251,7 @@ impl PhpType {
         if matches!(supertype.kind(), TypeKind::Union(_))
             && let TypeKind::Named(name) = self.kind()
         {
-            let members = match name.to_ascii_lowercase().as_str() {
+            let members = match fold(name).as_ref() {
                 "bool" | "boolean" => Some(vec![PhpType::true_(), PhpType::false_()]),
                 "scalar" => Some(vec![
                     PhpType::int(),
@@ -316,7 +319,8 @@ impl PhpType {
             if let TypeKind::Union(wider) = supertype.kind()
                 && wider.len() >= UNION_SET_FROM_LEN
             {
-                let listed: HashSet<&PhpType> = wider.iter().collect();
+                let listed: HashSet<&PhpType, BuildHasherDefault<FxHasher>> =
+                    wider.iter().collect();
                 return Some(
                     members
                         .iter()
@@ -375,14 +379,14 @@ impl PhpType {
         if let TypeKind::IntRange(sub_min, sub_max) = self.kind() {
             match supertype.kind() {
                 TypeKind::Named(sup) => {
-                    let sup_l = sup.to_ascii_lowercase();
+                    let sup_l = fold(sup);
                     // `float` and `number` are on this list for the same
                     // reason a bare `int` is a subtype of them: PHP widens
                     // an integer to a float on the way in, in strict mode
                     // too.  A range is still an integer, so bounding it
                     // takes nothing away from that.
                     if matches!(
-                        sup_l.as_str(),
+                        sup_l.as_ref(),
                         "int"
                             | "integer"
                             | "float"
@@ -420,7 +424,7 @@ impl PhpType {
         // e.g. non-negative-int <: int<0,max>, positive-int <: int<0,max>
         if let TypeKind::Named(sub) = self.kind()
             && let TypeKind::IntRange(sup_min, sup_max) = supertype.kind()
-            && let Some((sub_min, sub_max)) = refined_int_to_range(&sub.to_ascii_lowercase())
+            && let Some((sub_min, sub_max)) = refined_int_to_range(&fold(sub))
         {
             return Some(int_range_is_subrange(sub_min, sub_max, sup_min, sup_max));
         }
@@ -442,10 +446,7 @@ impl PhpType {
         if let TypeKind::Array(inner_sub) = self.kind() {
             match supertype.kind() {
                 TypeKind::Named(sup) => {
-                    return Some(matches!(
-                        sup.to_ascii_lowercase().as_str(),
-                        "array" | "iterable"
-                    ));
+                    return Some(matches!(fold(sup).as_ref(), "array" | "iterable"));
                 }
                 TypeKind::Array(inner_sup) => {
                     return Some(inner_sub.is_subtype_of(inner_sup));
@@ -493,8 +494,8 @@ impl PhpType {
 
         // ── Generic covariance (array-like containers) ──────────────
         if let (TypeKind::Generic(sub), TypeKind::Generic(sup)) = (self.kind(), supertype.kind()) {
-            let base_sub = sub.name.to_ascii_lowercase();
-            let base_sup = sup.name.to_ascii_lowercase();
+            let base_sub = fold(&sub.name);
+            let base_sup = fold(&sup.name);
 
             // A `list` or `non-empty-*` supertype promises something about
             // the array that a plain one does not: sequential keys, or at
@@ -545,7 +546,7 @@ impl PhpType {
                 // `list<T> <: list`: any other bare keyword is its generic
                 // of `mixed`, whose promises still have to be kept.
                 TypeKind::Named(sup) => {
-                    let sup = sup.to_ascii_lowercase();
+                    let sup = fold(sup);
                     if sup == "iterable"
                         || (sup == "array" && !g.name.eq_ignore_ascii_case("iterable"))
                     {
@@ -554,7 +555,7 @@ impl PhpType {
                     return Some(
                         is_array_like_name(&sup)
                             && self.is_subtype_of(&PhpType::generic(
-                                sup.as_str(),
+                                sup.as_ref(),
                                 vec![PhpType::mixed()],
                             )),
                     );
@@ -602,7 +603,7 @@ impl PhpType {
         let is_list = self.is_list_shape() || shape_keys_are_sequential(entries);
 
         match supertype.kind() {
-            TypeKind::Named(sup) => Some(match sup.to_ascii_lowercase().as_str() {
+            TypeKind::Named(sup) => Some(match fold(sup).as_ref() {
                 "array" | "iterable" => true,
                 "non-empty-array" => is_non_empty,
                 "list" => is_list,
@@ -751,14 +752,14 @@ impl PhpType {
             // A callable specification like `Closure(int): void` is always
             // a Closure instance, which is both callable and an object.
             (TypeKind::Callable(_), TypeKind::Named(sup)) => Some(matches!(
-                sup.to_ascii_lowercase().as_str(),
+                fold(sup).as_ref(),
                 "callable" | "closure" | "object"
             )),
             // Bare `Closure` or `callable` <: callable specification.
             // A bare `Closure` might have any signature — we cannot prove
             // it violates the specification, so treat it as compatible.
             (TypeKind::Named(sub), TypeKind::Callable(_))
-                if matches!(sub.to_ascii_lowercase().as_str(), "callable" | "closure") =>
+                if matches!(fold(sub).as_ref(), "callable" | "closure") =>
             {
                 Some(true)
             }
@@ -891,7 +892,7 @@ pub(crate) fn array_is_unsealed_subshape(
             (key, value.clone(), is_list_name(&g.name))
         }
         TypeKind::Array(value) => (array_key(), value.clone(), false),
-        TypeKind::Named(name) => match name.to_ascii_lowercase().as_str() {
+        TypeKind::Named(name) => match fold(name).as_ref() {
             "array" | "non-empty-array" => (array_key(), PhpType::mixed(), false),
             "list" | "non-empty-list" => (PhpType::int(), PhpType::mixed(), true),
             _ => return None,
@@ -918,8 +919,8 @@ pub(crate) fn array_is_unsealed_subshape(
 pub(crate) fn array_like_key_value(generic: &GenericType) -> Option<(PhpType, &PhpType)> {
     match generic.args.as_slice() {
         [value] => {
-            let name = generic.name.to_ascii_lowercase();
-            let key = match name.as_str() {
+            let name = fold(&generic.name);
+            let key = match name.as_ref() {
                 "list" | "non-empty-list" => PhpType::int(),
                 "iterable" => PhpType::mixed(),
                 // `array-key`, spelled as the union the checks above
@@ -997,8 +998,11 @@ pub(crate) fn is_late_bound_name(name: &str) -> bool {
 pub(crate) fn is_named_subtype(sub: &str, sup: &str) -> bool {
     let sub_raw = sub.strip_prefix('\\').unwrap_or(sub);
     let sup_raw = sup.strip_prefix('\\').unwrap_or(sup);
-    let sub_l = sub_raw.to_ascii_lowercase();
-    let sup_l = sup_raw.to_ascii_lowercase();
+    if sub_raw == sup_raw {
+        return true;
+    }
+    let sub_l = fold(sub_raw);
+    let sup_l = fold(sup_raw);
 
     // `number`, `real`, `integer`, `boolean`, `double`, and `resource` are
     // pseudo-types/aliases only in their exact lowercase spelling (see
@@ -1361,7 +1365,7 @@ pub(crate) fn refined_int_to_range(name: &str) -> Option<(&'static str, &'static
 /// Parse a range bound string into an `i64`, treating `"min"` as
 /// `i64::MIN` and `"max"` as `i64::MAX`.
 pub(crate) fn parse_range_bound(s: &str) -> i64 {
-    match s.trim().to_ascii_lowercase().as_str() {
+    match fold(s.trim()).as_ref() {
         "min" => i64::MIN,
         "max" => i64::MAX,
         v => v.parse::<i64>().unwrap_or(0),
@@ -1384,11 +1388,11 @@ pub(crate) fn int_range_is_subrange(
 }
 
 pub(crate) fn int_literal_is_within_range(value: i64, min: &str, max: &str) -> bool {
-    let min_ok = match min.trim().to_ascii_lowercase().as_str() {
+    let min_ok = match fold(min.trim()).as_ref() {
         "min" => true,
         min => min.parse::<i64>().is_ok_and(|bound| value >= bound),
     };
-    let max_ok = match max.trim().to_ascii_lowercase().as_str() {
+    let max_ok = match fold(max.trim()).as_ref() {
         "max" => true,
         max => max.parse::<i64>().is_ok_and(|bound| value <= bound),
     };

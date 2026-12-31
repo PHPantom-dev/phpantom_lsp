@@ -275,7 +275,12 @@ fn non_chain_subject_key(expr: &Expression<'_>) -> Option<String> {
             let args = argument_list_key(&fc.argument_list)?;
             // PHP function names are case-insensitive, so `STRPOS(...)` and
             // `strpos(...)` are the same call.
-            Some(format!("{}({})", name.to_ascii_lowercase(), args))
+            let mut key = String::with_capacity(name.len() + args.len() + 2);
+            key.push_str(&crate::ci_map::fold(name));
+            key.push('(');
+            key.push_str(&args);
+            key.push(')');
+            Some(key)
         }
         // A scalar cast is the conversion function it stands for, so
         // `(string) $x` and `strval($x)` share a key and a check on one
@@ -549,12 +554,22 @@ fn is_name_char(c: char) -> bool {
 /// every local the match arms declare.
 #[inline(never)]
 fn array_access_subject_key(aa: &mago_syntax::cst::ArrayAccess<'_>) -> Option<String> {
-    let base = expr_to_subject_key(aa.array)?;
+    let mut subject = expr_to_subject_key(aa.array)?;
     if let Some(key) = array_access_key_as_string(aa) {
-        return Some(format!("{}[\"{}\"]", base, key));
+        subject.reserve(key.len() + 4);
+        subject.push_str("[\"");
+        subject.push_str(&key);
+        subject.push_str("\"]");
+        return Some(subject);
     }
     let index = array_index_key(aa.index)?;
-    index.contains('$').then(|| format!("{}[{}]", base, index))
+    index.contains('$').then(|| {
+        subject.reserve(index.len() + 2);
+        subject.push('[');
+        subject.push_str(&index);
+        subject.push(']');
+        subject
+    })
 }
 
 /// Render an index expression that is not a literal key.
@@ -573,9 +588,11 @@ pub(crate) fn array_index_key(expr: &Expression<'_>) -> Option<String> {
     match expr {
         Expression::Binary(bin) => {
             let operator = arithmetic_operator_text(&bin.operator)?;
-            let lhs = array_index_key(bin.lhs)?;
+            let mut key = array_index_key(bin.lhs)?;
             let rhs = array_index_key(bin.rhs)?;
-            Some(format!("{}{}{}", lhs, operator, rhs))
+            key.push_str(operator);
+            key.push_str(&rhs);
+            Some(key)
         }
         Expression::UnaryPrefix(unary) => {
             use mago_syntax::cst::unary::UnaryPrefixOperator;

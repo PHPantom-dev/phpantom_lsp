@@ -21,41 +21,29 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B1252. Deeply nested loops analyse slower than in 1.1.0
+### B1252. Lists nested one per loop cost twice as much per level
 
-**Impact: Medium · Complexity: High**
+**Impact: Low · Complexity: High**
 
-Instructions executed by an optimized build (callgrind, so other load on the
-machine does not matter), analysing one WordPress file from the root of the
-project:
+Past about eight levels, each further loop that fills a list of its own and
+adds it to the list of the loop around it doubles the work, since the types
+themselves keep growing until they fold into a recursive one. Instructions
+executed by an optimized build (callgrind, so other load on the machine does
+not matter), analysing one file with a function of nested
+`while (rand(0, $x)) { $l1 = []; … $l0[] = $l1; }` loops:
 
-| Analysed | 1.1.0 | Now |
-| --- | ---: | ---: |
-| `wp-includes/ID3/module.audio-video.matroska.php` | 2.2 G | 2.5 G |
+| Levels | Instructions |
+| ---: | ---: |
+| 8 | 0.11 G |
+| 9 | 0.18 G |
+| 10 | 0.27 G |
+| 11 | 0.57 G |
+| 12 | 1.01 G |
 
-About 1 G of either is finding the project's files. The walk of the file's
-code is most of the rest: 0.9 G in 1.1.0, 1.5 G now.
-
-`parseEBML()` there nests `while` and `switch` six deep. The method is walked
-for what it assigns to a property, for its out-parameter, and for its own
-diagnostics. The first of those walks settles the loops and the others start
-from its answer, so what is left is mostly the price of that one walk. A loop
-entered with more than it was last entered with starts from what it settled on
-then, which nearly always takes one walk of its body.
-
-A nested loop goes on from where its last walk left it, so it settles along
-with the loops around it, and each loop's body is walked 8 to 10 times in all.
-The largest steps are now joining the scopes of two branches (17% of the run,
-nearly half of it in `join_implied_narrowings`), writing array elements
-(`apply_array_write`, 9%), and giving the property paths and calls a condition
-names a type (`seed_property_keys_into_scope`, 6%).
-
-Lists nested one per loop are a separate cost. Past about eight levels the time
-still multiplies with each level, since the types themselves keep growing until
-they fold into a recursive one, and going on from the last walk joins those
-large types more often than starting over did: a synthetic nest of ten or
-twelve `while` loops, each filling its own list, takes 10-25% more instructions
-than when every pass started over, while up to six levels takes less.
+A nested loop goes on from where its last walk left it, which joins these large
+types more often than starting over on every pass did. Real code nested this
+deep is rare: the six-deep `while` and `switch` nest in WordPress'
+`wp-includes/ID3/module.audio-video.matroska.php` does not run into this.
 
 ## Type comparison
 

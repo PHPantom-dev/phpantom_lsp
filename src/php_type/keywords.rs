@@ -409,30 +409,40 @@ pub(crate) fn is_builtin_non_class_type(name: &str) -> bool {
     )
 }
 
+/// Whether `name` is one of `keywords`, in any casing.  Compares lengths
+/// before anything else, so a name that is none of them costs next to
+/// nothing.
+#[inline]
+pub(super) fn is_one_of(name: &str, keywords: &[&str]) -> bool {
+    keywords
+        .iter()
+        .any(|keyword| name.eq_ignore_ascii_case(keyword))
+}
+
 /// Returns `true` for type names that represent array-like types in PHP.
 pub fn is_array_like_name(name: &str) -> bool {
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "array" | "list" | "non-empty-array" | "non-empty-list" | "iterable"
+    is_one_of(
+        name,
+        &[
+            "array",
+            "list",
+            "non-empty-array",
+            "non-empty-list",
+            "iterable",
+        ],
     )
 }
 
 /// Returns `true` for array-like type names that promise at least one
 /// element.
 pub fn is_non_empty_array_name(name: &str) -> bool {
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "non-empty-array" | "non-empty-list"
-    )
+    is_one_of(name, &["non-empty-array", "non-empty-list"])
 }
 
 /// Returns `true` for array-like type names that guarantee sequential
 /// integer keys starting at zero.
 pub fn is_list_name(name: &str) -> bool {
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "list" | "non-empty-list"
-    )
+    is_one_of(name, &["list", "non-empty-list"])
 }
 
 /// Public wrapper around [`is_scalar_name`] for use by other modules

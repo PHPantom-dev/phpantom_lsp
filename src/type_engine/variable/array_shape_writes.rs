@@ -343,35 +343,33 @@ fn merge_nested_array_write_inner(
             // no exception: the array PHP builds is exactly that shape.
             if let Some(slot) = slot
                 && let TypeKind::ArrayShape(entries, _) = base.kind()
-                && let Some(runtime_keys) = runtime_shape_keys(entries)
+                && let Some(listed) = crate::php_type::shape_lists_index(entries, *slot)
+                && !listed
             {
-                let slot_key = slot.to_string();
-                if !runtime_keys.contains(&slot_key) {
-                    let inner_merged = if keys.len() == 1 {
-                        value_type.clone()
-                    } else {
-                        merge_nested_array_write(
-                            &PhpType::array_shape(Vec::new()),
-                            &keys[1..],
-                            value_type,
-                            in_loop,
-                        )
-                    };
-                    if i64::try_from(*slot).ok() == base.next_free_index() {
-                        return append_to_shape(base, entries, &inner_merged);
-                    }
-                    let mut updated: Vec<ShapeEntry> = entries.to_vec();
-                    updated.push(ShapeEntry {
-                        key: Some(slot_key),
-                        value_type: inner_merged,
-                        optional: false,
-                    });
-                    // Refilling the index an `unset()` emptied makes the keys
-                    // run `0, 1, 2, …` again, though an append still lands
-                    // past them.
-                    crate::php_type::spell_sequential_keys_by_position(&mut updated);
-                    return PhpType::array_shape(updated);
+                let inner_merged = if keys.len() == 1 {
+                    value_type.clone()
+                } else {
+                    merge_nested_array_write(
+                        &PhpType::array_shape(Vec::new()),
+                        &keys[1..],
+                        value_type,
+                        in_loop,
+                    )
+                };
+                if i64::try_from(*slot).ok() == base.next_free_index() {
+                    return append_to_shape(base, entries, &inner_merged);
                 }
+                let mut updated: Vec<ShapeEntry> = entries.to_vec();
+                updated.push(ShapeEntry {
+                    key: Some(slot.to_string()),
+                    value_type: inner_merged,
+                    optional: false,
+                });
+                // Refilling the index an `unset()` emptied makes the keys
+                // run `0, 1, 2, …` again, though an append still lands
+                // past them.
+                crate::php_type::spell_sequential_keys_by_position(&mut updated);
+                return PhpType::array_shape(updated);
             }
             if keys.len() == 1
                 && *existing
@@ -1303,12 +1301,12 @@ fn write_one_literal_key(
 /// The position in `entries` of the entry whose explicit key is the
 /// integer `index`.
 fn integer_keyed_entry_index(entries: &[ShapeEntry], index: usize) -> Option<usize> {
+    let index = i64::try_from(index).ok()?;
     entries.iter().position(|entry| {
         entry
             .key
             .as_deref()
-            .filter(|key| is_decimal_int_array_key(key))
-            .and_then(|key| key.parse::<usize>().ok())
+            .and_then(crate::php_type::canonical_int_key)
             == Some(index)
     })
 }

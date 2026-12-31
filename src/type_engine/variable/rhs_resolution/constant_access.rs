@@ -19,7 +19,7 @@ pub(super) fn resolve_rhs_constant_access(
     let name_clean = strip_fqn_prefix(name);
     // `true`, `false`, `null` are parsed as ConstantAccess by
     // some AST variants — handle them the same as literals.
-    match name_clean.to_lowercase().as_str() {
+    match crate::ci_map::fold(name_clean).as_ref() {
         "true" | "false" => {
             return vec![ResolvedType::from_type_string(PhpType::bool())];
         }
@@ -31,7 +31,10 @@ pub(super) fn resolve_rhs_constant_access(
     // A check on the constant narrowed what it holds here.  It is keyed
     // fully qualified, as `condition_facts::expr_to_subject_key` keys it.
     if let Some(resolver) = ctx.scope_var_resolver {
-        let narrowed = resolver(&format!("\\{name_clean}"));
+        let mut key = String::with_capacity(name_clean.len() + 1);
+        key.push('\\');
+        key.push_str(name_clean);
+        let narrowed = resolver(&key);
         if !narrowed.is_empty() {
             return narrowed;
         }

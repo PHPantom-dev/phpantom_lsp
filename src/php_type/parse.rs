@@ -1443,20 +1443,19 @@ fn holds_no_array(ty: &PhpType) -> bool {
 /// a decimal integer with no sign on zero, no leading zeros, and no
 /// surrounding whitespace, within the platform integer range.
 pub(crate) fn is_canonical_int_key(key: &str) -> bool {
-    let digits = key.strip_prefix('-').unwrap_or(key);
-    !digits.is_empty()
-        && digits.bytes().all(|b| b.is_ascii_digit())
-        && (digits == "0" && key == "0" || !digits.starts_with('0'))
-        && key.parse::<i64>().is_ok()
+    canonical_int_key(key).is_some()
 }
 
 /// The integer a shape key names, when [`is_canonical_int_key`] says PHP
 /// stores it as one.
 pub(crate) fn canonical_int_key(key: &str) -> Option<i64> {
-    if is_canonical_int_key(key) {
-        key.parse().ok()
-    } else {
-        None
+    // Asked of every key of every shape compared, nearly all of which the
+    // first character rules out.
+    let digits = key.strip_prefix('-').unwrap_or(key);
+    match digits.as_bytes() {
+        [b'0'] if key == "0" => Some(0),
+        [b'1'..=b'9', ..] => key.parse().ok(),
+        _ => None,
     }
 }
 

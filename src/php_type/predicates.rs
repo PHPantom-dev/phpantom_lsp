@@ -1522,8 +1522,9 @@ impl PhpType {
     /// Whether this type is `never` (bottom type).
     pub fn is_never(&self) -> bool {
         matches!(self.kind(), TypeKind::Named(s)
-            if matches!(s.to_ascii_lowercase().as_str(),
-                "never" | "no-return" | "noreturn" | "never-return" | "never-returns"
+            if is_one_of(
+                s,
+                &["never", "no-return", "noreturn", "never-return", "never-returns"],
             )
         )
     }

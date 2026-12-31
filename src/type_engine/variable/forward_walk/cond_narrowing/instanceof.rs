@@ -858,6 +858,9 @@ pub(super) fn apply_subclass_check_narrowing<'b>(
     };
     let mut checks: Vec<(String, condition_facts::SubclassCheck<'b>)> = Vec::new();
     for operand in operands {
+        if !condition_facts::tests_function_result(operand) {
+            continue;
+        }
         for var_name in condition_subject_keys(operand, scope) {
             if let Some(check) = condition_facts::try_extract_subclass_check(operand, &var_name)
                 && truthy != check.negated

@@ -150,6 +150,24 @@ fn forget_key_order_holding_unordered(members: &mut [PhpType]) {
             {
                 continue;
             }
+            // Whether the keys fit does not depend on their order, and asking
+            // first spares building the shape for nearly every pair.
+            if let (TypeKind::ArrayShape(entries, _), TypeKind::ArrayShape(wider, _)) =
+                (members[index].kind(), members[candidate].kind())
+                && keys_rule_out_nesting(entries, wider)
+            {
+                continue;
+            }
+            // Only the very same type counts as held by an unsealed shape
+            // (see `is_runtime_value_subtype`), and forgetting the order
+            // changes neither the values nor the tail.
+            if let Some(wider) = members[candidate].as_unsealed_shape()
+                && !members[index]
+                    .as_unsealed_shape()
+                    .is_some_and(|shape| same_values_and_tail(shape, wider))
+            {
+                continue;
+            }
             let forgotten = members[candidate].with_key_order(KeyOrder::Unknown);
             if forgotten != members[candidate]
                 && is_runtime_value_subtype(&members[index], &forgotten)
@@ -158,6 +176,23 @@ fn forget_key_order_holding_unordered(members: &mut [PhpType]) {
             }
         }
     }
+}
+
+/// Whether two unsealed shapes list the same values in the same places and
+/// say the same of the entries beyond them, whatever their keys are.
+fn same_values_and_tail(a: &UnsealedShape, b: &UnsealedShape) -> bool {
+    let (TypeKind::ArrayShape(a_entries, _), TypeKind::ArrayShape(b_entries, _)) =
+        (a.shape.kind(), b.shape.kind())
+    else {
+        return false;
+    };
+    a.key == b.key
+        && a.value == b.value
+        && a_entries.len() == b_entries.len()
+        && a_entries
+            .iter()
+            .zip(b_entries.iter())
+            .all(|(a, b)| a.optional == b.optional && a.value_type == b.value_type)
 }
 
 /// Whether `subtype`'s produced values are a subset of `supertype`'s, so a

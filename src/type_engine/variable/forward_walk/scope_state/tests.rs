@@ -452,9 +452,9 @@ fn a_proof_both_paths_hold_is_kept_once_however_long_the_list() {
     let proofs = |count: usize| -> Vec<ImpliedNarrowing> {
         (0..count)
             .map(|i| ImpliedNarrowing {
-                trigger: ProofTrigger::Within(typed(literal("v", i))),
+                trigger: ProofTrigger::Within(typed(literal("v", i)).into()),
                 key: atom("$k"),
-                types: typed(literal("k", i)),
+                types: typed(literal("k", i)).into(),
             })
             .collect()
     };

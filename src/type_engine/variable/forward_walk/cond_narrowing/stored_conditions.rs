@@ -79,11 +79,12 @@ pub(crate) fn condition_implications<'b>(
         if local.unreachable {
             continue;
         }
-        let trigger = ProofTrigger::Within(vec![ResolvedType::from_type_string(if truthy {
-            PhpType::true_()
-        } else {
-            PhpType::false_()
-        })]);
+        let trigger =
+            ProofTrigger::Within(Arc::from([ResolvedType::from_type_string(if truthy {
+                PhpType::true_()
+            } else {
+                PhpType::false_()
+            })]));
         for (key, types) in local.locals {
             if types.is_empty() || key == lhs {
                 continue;
@@ -102,7 +103,7 @@ pub(crate) fn condition_implications<'b>(
             proofs.push(ImpliedNarrowing {
                 trigger: trigger.clone(),
                 key,
-                types,
+                types: types.into(),
             });
         }
     }
@@ -167,9 +168,9 @@ pub(crate) fn length_implications<'b>(
     .into_iter()
     .filter_map(|(length, types)| {
         Some(ImpliedNarrowing {
-            trigger: ProofTrigger::Within(vec![ResolvedType::from_type_string(length)]),
+            trigger: ProofTrigger::Within(Arc::from([ResolvedType::from_type_string(length)])),
             key: atom(&subject),
-            types: types?,
+            types: types?.into(),
         })
     })
     .collect()
@@ -234,9 +235,9 @@ pub(crate) fn coalesce_fallback_implications<'b>(
         return Vec::new();
     }
     vec![ImpliedNarrowing {
-        trigger: ProofTrigger::Outside(vec![ResolvedType::from_type_string(fallback)]),
+        trigger: ProofTrigger::Outside(Arc::from([ResolvedType::from_type_string(fallback)])),
         key: atom(&subject),
-        types,
+        types: types.into(),
     }]
 }
 

@@ -1,6 +1,7 @@
 //! The proofs a scope carries beside its types, and how two paths' proofs
 //! join: exclusions, non-null implications and implied narrowings.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
@@ -9,7 +10,7 @@ use std::sync::Arc;
 
 use ustr::IdentityHasher;
 
-use super::merge::same_types;
+use super::merge::{same_type_strings, same_types};
 use super::*;
 use crate::php_type::{FxHasher, FxMap, TypeKind, dedup_hash, values_disjoint as disjoint};
 use crate::type_engine::variable::forward_walk::is_synthetic_key;
@@ -565,7 +566,7 @@ pub(super) fn join_implied_narrowings(
     let mut joined = a.implied_narrowings.clone();
     // The holders whose lists the join rebuilds or adds to, written back
     // into `joined` once it is done.
-    let mut lists: FxMap<Atom, ProofList> = FxMap::default();
+    let mut lists: FxMap<Atom, ProofList<'_>> = FxMap::default();
 
     // Whether a proof the other path recorded is true of `side`, whose
     // own proofs for the holder are `recorded` and whose value for it is
@@ -605,13 +606,21 @@ pub(super) fn join_implied_narrowings(
         // A proof is true of the path that recorded it, so only the other
         // one has to be asked. Neither path's list repeats itself, so the
         // only repeat to skip is one of `b`'s that asks what one of `a`'s
-        // already does.
-        let mut kept = ProofList::of(
-            mine.iter()
-                .filter(|proof| survives(b, theirs, &theirs_index, &theirs_held, &holder, proof))
-                .cloned()
-                .collect(),
-        );
+        // already does.  A list that comes out as `a` had it is left in
+        // `joined`, which goes on sharing it with `a`.
+        let holds = |proof: &&ImpliedNarrowing| {
+            survives(b, theirs, &theirs_index, &theirs_held, &holder, proof)
+        };
+        let lost = mine.iter().position(|proof| !holds(&proof));
+        let mut kept = ProofList::of(match lost {
+            None => Cow::Borrowed(mine),
+            Some(at) => {
+                let mut left = mine[..at].to_vec();
+                left.extend(mine[at + 1..].iter().filter(holds).cloned());
+                Cow::Owned(left)
+            }
+        });
+        kept.as_joined = lost.is_none();
         for proof in theirs {
             if !kept.asks_the_same_as(proof)
                 && survives(a, mine, &mine_index, &mine_held, &holder, proof)
@@ -624,9 +633,42 @@ pub(super) fn join_implied_narrowings(
     let mut record = |holder: Atom, proof: ImpliedNarrowing| {
         lists
             .entry(holder)
-            .or_insert_with(|| ProofList::of(joined.get(&holder).cloned().unwrap_or_default()))
+            .or_insert_with(|| {
+                let held = a.implied_narrowings.get(&holder);
+                ProofList::of(Cow::Borrowed(held.map_or(&[][..], Vec::as_slice)))
+            })
             .push_unique(proof);
     };
+
+    // What the path that ran left in each key the other did not leave the
+    // same, which every holder that points at that path proves alike.
+    let proved_by = |taken: &ScopeState, skipped: &ScopeState| -> Vec<(Atom, ProofTypes)> {
+        let mut proved = Vec::new();
+        for key in differing {
+            let Some(types) = taken.locals.get(key) else {
+                continue;
+            };
+            // `mixed` narrows nothing, so no test would ever apply it.
+            if types.is_empty() || types.iter().any(|rt| rt.type_string.is_mixed()) {
+                continue;
+            }
+            let differs = match skipped.locals.get(key) {
+                Some(other) => !same_types(types, other),
+                // A path that never bound a plain variable did not
+                // narrow it, it never had it: what the other path left
+                // there is an assignment rather than a proof about a
+                // value that existed before the branch.  A property path
+                // or a call key is readable on both paths, so an absent
+                // entry only means this one recorded no narrowing for it.
+                None => is_synthetic_key(key.as_str()),
+            };
+            if differs {
+                proved.push((*key, types.as_slice().into()));
+            }
+        }
+        proved
+    };
+    let (proved_by_a, proved_by_b) = (proved_by(a, b), proved_by(b, a));
 
     // The keys the two paths disagree about, each with the triggers that
     // recognise the path whose value proved something.  Grouped by which
@@ -639,10 +681,20 @@ pub(super) fn join_implied_narrowings(
         .keys()
         .chain(b.ruled_out.keys())
         .filter(|key| !differing.contains(key));
+    let types_of = |side: &ScopeState, key: &Atom| -> ProofTypes {
+        side.locals.get(key).map_or(&[][..], Vec::as_slice).into()
+    };
     for key in differing.iter().chain(excluded) {
         // Triggers that identify `a` as the path that ran, and ones that
         // identify `b`.
         let (mut from_a, mut from_b) = (Vec::new(), Vec::new());
+        // Recognising a path that proved nothing about any other key is of
+        // no use, and working out how to costs comparing the types.
+        let proves = |proved: &[(Atom, ProofTypes)]| proved.iter().any(|(other, _)| other != key);
+        let (a_proves, b_proves) = (proves(&proved_by_a), proves(&proved_by_b));
+        if !a_proves && !b_proves {
+            continue;
+        }
         // A holder one path leaves exactly `null` and the other leaves
         // holding a value identifies the path either way round: a value
         // proves the second ran, and `null` proves the first did.  The
@@ -651,22 +703,22 @@ pub(super) fn join_implied_narrowings(
         // `if ($a === null)` is reached only where `$b` held a value.
         if is_definitely_null(a, key) && is_definitely_non_null(b, key) {
             from_b.push(ProofTrigger::NonNull);
-            from_a.push(ProofTrigger::Within(
-                a.locals.get(key).cloned().unwrap_or_default(),
-            ));
+            from_a.push(ProofTrigger::Within(types_of(a, key)));
         } else if is_definitely_null(b, key) && is_definitely_non_null(a, key) {
             from_a.push(ProofTrigger::NonNull);
-            from_b.push(ProofTrigger::Within(
-                b.locals.get(key).cloned().unwrap_or_default(),
-            ));
+            from_b.push(ProofTrigger::Within(types_of(b, key)));
         } else if let (Some(mine), Some(theirs)) = (a.locals.get(key), b.locals.get(key)) {
-            if types_are_disjoint(mine, theirs) {
+            // Two paths that spell a value alike overlap, and neither's sits
+            // strictly inside the other's: only an exclusion tells them
+            // apart.
+            let alike = same_type_strings(mine, theirs);
+            if !alike && types_are_disjoint(mine, theirs) {
                 // Either path's value settles which one ran, so both are
                 // worth recording: the `if` arm's type re-proves what the
                 // arm wrote, and the `else` arm's re-proves what that one
                 // did.
-                from_a.push(ProofTrigger::Within(mine.clone()));
-                from_b.push(ProofTrigger::Within(theirs.clone()));
+                from_a.push(ProofTrigger::Within(mine.as_slice().into()));
+                from_b.push(ProofTrigger::Within(theirs.as_slice().into()));
             } else {
                 // Types that overlap on paper but not in fact, because
                 // the check one path failed took its proof with it.
@@ -675,10 +727,10 @@ pub(super) fn join_implied_narrowings(
                 // other's value out cannot be holding it, while its own
                 // value is one the excluding path's type still spans.
                 if path_rules_out(b, key, mine) {
-                    from_a.push(ProofTrigger::Within(mine.clone()));
+                    from_a.push(ProofTrigger::Within(mine.as_slice().into()));
                 }
                 if path_rules_out(a, key, theirs) {
-                    from_b.push(ProofTrigger::Within(theirs.clone()));
+                    from_b.push(ProofTrigger::Within(theirs.as_slice().into()));
                 }
                 // Whichever way round, a value that contradicts what one
                 // path left is proof that path did not run — and the two
@@ -697,10 +749,14 @@ pub(super) fn join_implied_narrowings(
                 // holder at all, whether or not the guard had anything to
                 // do with it — a proof per differing key at every join, to
                 // re-apply what a path did not touch.
-                match (types_within(mine, theirs), types_within(theirs, mine)) {
-                    (true, false) => from_b.push(ProofTrigger::Outside(mine.clone())),
-                    (false, true) => from_a.push(ProofTrigger::Outside(theirs.clone())),
-                    _ => {}
+                if !alike {
+                    if types_within(mine, theirs) {
+                        if b_proves && !types_within(theirs, mine) {
+                            from_b.push(ProofTrigger::Outside(mine.as_slice().into()));
+                        }
+                    } else if a_proves && types_within(theirs, mine) {
+                        from_a.push(ProofTrigger::Outside(theirs.as_slice().into()));
+                    }
                 }
             }
         } else if let Some((known, known_on_a)) = result_one_path_forgot(a, b, key) {
@@ -709,9 +765,9 @@ pub(super) fn join_implied_narrowings(
             // `if (array_key_exists(1, $arr))`), and the remembering path
             // cannot have produced a value outside the one it kept.
             if known_on_a {
-                from_b.push(ProofTrigger::Outside(known.clone()));
+                from_b.push(ProofTrigger::Outside(known.as_slice().into()));
             } else {
-                from_a.push(ProofTrigger::Outside(known.clone()));
+                from_a.push(ProofTrigger::Outside(known.as_slice().into()));
             }
         }
         if !from_a.is_empty() {
@@ -722,30 +778,14 @@ pub(super) fn join_implied_narrowings(
         }
     }
     for (holder, taken_is_a, triggers) in flipped {
-        let (taken, skipped) = if taken_is_a { (a, b) } else { (b, a) };
+        let proved = if taken_is_a {
+            &proved_by_a
+        } else {
+            &proved_by_b
+        };
         let pinned: Vec<PinnedOffsets> = triggers.iter().map(PinnedOffsets::new).collect();
-        for key in differing {
-            let Some(types) = taken.locals.get(key) else {
-                continue;
-            };
-            if *key == holder || types.is_empty() {
-                continue;
-            }
-            // `mixed` narrows nothing, so no test would ever apply it.
-            if types.iter().any(|rt| rt.type_string.is_mixed()) {
-                continue;
-            }
-            let differs = match skipped.locals.get(key) {
-                Some(other) => !same_types(types, other),
-                // A path that never bound a plain variable did not
-                // narrow it, it never had it: what the other path left
-                // there is an assignment rather than a proof about a
-                // value that existed before the branch.  A property path
-                // or a call key is readable on both paths, so an absent
-                // entry only means this one recorded no narrowing for it.
-                None => is_synthetic_key(key.as_str()),
-            };
-            if !differs {
+        for (key, types) in proved {
+            if *key == holder {
                 continue;
             }
             for (trigger, pinned) in triggers.iter().zip(&pinned) {
@@ -757,7 +797,7 @@ pub(super) fn join_implied_narrowings(
                     ImpliedNarrowing {
                         trigger: trigger.clone(),
                         key: *key,
-                        types: types.clone(),
+                        types: Arc::clone(types),
                     },
                 );
             }
@@ -765,10 +805,13 @@ pub(super) fn join_implied_narrowings(
     }
 
     for (holder, list) in lists {
+        if list.as_joined && list.items.len() == list.listed {
+            continue;
+        }
         if list.items.is_empty() {
             joined.remove(&holder);
         } else {
-            joined.insert_grown(holder, list.items, list.listed);
+            joined.insert_grown(holder, list.items.into_owned(), list.listed);
         }
     }
     joined
@@ -862,7 +905,7 @@ impl ProofPart {
                 }
             }
         };
-        for rt in types {
+        for rt in types.iter() {
             rt.type_string.hash(&mut hasher);
             rt.class_info.as_ref().map(Arc::as_ptr).hash(&mut hasher);
         }
@@ -935,18 +978,21 @@ impl ProofIndex {
 }
 
 /// A holder's proof list as a join builds it.
-struct ProofList {
-    items: Vec<ImpliedNarrowing>,
+struct ProofList<'a> {
+    items: Cow<'a, [ImpliedNarrowing]>,
     /// How many of the items, from the first, come from the list the join
     /// started with rather than from the join.
     listed: usize,
+    /// Whether those are all of the items that list held.
+    as_joined: bool,
     index: ProofIndex,
 }
 
-impl ProofList {
-    fn of(items: Vec<ImpliedNarrowing>) -> Self {
+impl<'a> ProofList<'a> {
+    fn of(items: Cow<'a, [ImpliedNarrowing]>) -> Self {
         ProofList {
             listed: items.len(),
+            as_joined: true,
             items,
             index: ProofIndex::new(ProofPart::Trigger),
         }
@@ -961,7 +1007,7 @@ impl ProofList {
     }
 
     fn push(&mut self, proof: ImpliedNarrowing) {
-        self.items.push(proof);
+        self.items.to_mut().push(proof);
         self.index.note_last(&self.items);
     }
 

@@ -166,7 +166,7 @@ pub(crate) enum ProofTrigger {
     /// `count($args) > 0` proves `$args` is a `non-empty-array`, so
     /// re-testing that condition below the join is recognised by the type
     /// it re-establishes.
-    Within(Vec<ResolvedType>),
+    Within(ProofTypes),
     /// The holder is none of these — the value the *other* path left it
     /// as.
     ///
@@ -178,8 +178,13 @@ pub(crate) enum ProofTrigger {
     /// the shape that needs it — past the guard, `$isI` being `false` is
     /// the only thing that says `$isJ` held, and the path that proved
     /// `$isJ` never tested `$isI` at all.
-    Outside(Vec<ResolvedType>),
+    Outside(ProofTypes),
 }
+
+/// The types a proof names, shared between the proofs of a scope and the
+/// scopes that hold them: a join records what one path left in a key once
+/// for every key that tells the two paths apart.
+pub(crate) type ProofTypes = Arc<[ResolvedType]>;
 
 /// What a branch proved about one value, to be re-applied wherever its
 /// holder is shown to have taken that branch.
@@ -190,7 +195,7 @@ pub(crate) struct ImpliedNarrowing {
     /// The key the proof is about.
     pub key: Atom,
     /// The types it held on the path that proved it.
-    pub types: Vec<ResolvedType>,
+    pub types: ProofTypes,
 }
 
 /// The proofs a scope holds about values other than their own types,

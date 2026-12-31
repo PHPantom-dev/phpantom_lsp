@@ -482,7 +482,8 @@ pub(crate) fn record_destructured_pairings(
                 let outside: Vec<usize> = (0..all)
                     .filter(|&m| !column[m].is_subtype_of(&column[k]))
                     .collect();
-                let trigger = vec![ResolvedType::from_type_string(column[k].clone())];
+                let trigger: ProofTypes =
+                    std::sync::Arc::from([ResolvedType::from_type_string(column[k].clone())]);
                 for (possible, trigger) in [
                     (within, ProofTrigger::Within(trigger.clone())),
                     (outside, ProofTrigger::Outside(trigger)),
@@ -495,7 +496,9 @@ pub(crate) fn record_destructured_pairings(
                             proofs.push(ImpliedNarrowing {
                                 trigger: trigger.clone(),
                                 key: atom(key),
-                                types: ctx.resolved_types_for(union_of(&table[j], &possible)),
+                                types: ctx
+                                    .resolved_types_for(union_of(&table[j], &possible))
+                                    .into(),
                             });
                         }
                     }
@@ -2064,7 +2067,9 @@ pub(super) fn array_write_synthetic_key(
     let mut key = base_name.to_string();
     for index in key_chain {
         if let Some(literal) = condition_facts::array_index_literal_key(index) {
-            key.push_str(&format!("[\"{literal}\"]"));
+            key.push_str("[\"");
+            key.push_str(&literal);
+            key.push_str("\"]");
         } else {
             let index_key = condition_facts::array_index_key(index)?;
             // `expr_to_subject_key`'s `array_access_subject_key` only
@@ -2075,7 +2080,9 @@ pub(super) fn array_write_synthetic_key(
             if !index_key.contains('$') {
                 return None;
             }
-            key.push_str(&format!("[{index_key}]"));
+            key.push('[');
+            key.push_str(&index_key);
+            key.push(']');
         }
     }
     Some(key)

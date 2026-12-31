@@ -684,15 +684,16 @@ fn disagreeing<V: PartialEq>(mine: &AtomTrie<V>, theirs: &AtomTrie<V>) -> Vec<At
 /// treating a re-allocated but equal `ClassInfo` as a change would stop it
 /// converging.
 pub(crate) fn same_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
-    a.len() == b.len()
-        && a.iter().zip(b).all(|(x, y)| {
-            x.type_string == y.type_string
-                && match (&x.class_info, &y.class_info) {
-                    (Some(p), Some(q)) => Arc::ptr_eq(p, q),
-                    (None, None) => true,
-                    _ => false,
-                }
-        })
+    std::ptr::eq(a, b)
+        || a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                x.type_string == y.type_string
+                    && match (&x.class_info, &y.class_info) {
+                        (Some(p), Some(q)) => Arc::ptr_eq(p, q),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            })
 }
 
 /// Compare two `ResolvedType` slices by their observable identity
@@ -919,7 +920,7 @@ fn covered_resolved_types(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
 /// allocation.  Two paths can describe a value identically while having
 /// rebuilt its class along the way, and for deciding whether a join
 /// brought anything new together the spelling is what matters.
-fn same_type_strings(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
+pub(super) fn same_type_strings(a: &[ResolvedType], b: &[ResolvedType]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.type_string == y.type_string)
 }
 

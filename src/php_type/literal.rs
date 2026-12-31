@@ -28,7 +28,7 @@ impl LiteralValue {
         // A control character would land raw in a hover or a message, so a
         // value holding one is spelled double-quoted with escapes, as PHP
         // (and PHPStan) would write it.
-        if value.chars().any(|c| c.is_ascii_control()) {
+        if value.bytes().any(|b| b.is_ascii_control()) {
             let mut spelled = String::with_capacity(value.len() + 2);
             spelled.push('"');
             for c in value.chars() {
@@ -51,7 +51,20 @@ impl LiteralValue {
             spelled.push('"');
             return Self::String(spelled.into());
         }
-        Self::String(format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'")).into())
+        let mut spelled = String::with_capacity(value.len() + 2);
+        spelled.push('\'');
+        if value.contains(['\\', '\'']) {
+            for c in value.chars() {
+                if matches!(c, '\\' | '\'') {
+                    spelled.push('\\');
+                }
+                spelled.push(c);
+            }
+        } else {
+            spelled.push_str(value);
+        }
+        spelled.push('\'');
+        Self::String(spelled.into())
     }
 
     pub fn as_raw(&self) -> String {

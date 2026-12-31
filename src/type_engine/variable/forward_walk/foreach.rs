@@ -1260,8 +1260,10 @@ fn record_key_value_pairing(
             Some(key) if crate::php_type::is_canonical_int_key(key) => PhpType::literal_int(key),
             Some(key) => PhpType::literal_string_value(key),
         };
-        let trigger = vec![ResolvedType::from_type_string(key)];
-        let types = ctx.resolved_types_for(entry.value_type.clone());
+        let trigger: super::scope_state::ProofTypes =
+            std::sync::Arc::from([ResolvedType::from_type_string(key)]);
+        let types: super::scope_state::ProofTypes =
+            ctx.resolved_types_for(entry.value_type.clone()).into();
         for target in &targets {
             proofs.push(super::scope_state::ImpliedNarrowing {
                 trigger: super::scope_state::ProofTrigger::Within(trigger.clone()),

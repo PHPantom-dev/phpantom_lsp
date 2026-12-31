@@ -487,10 +487,13 @@ pub(crate) fn process_assignment_expr<'b>(
                 for (holder, key) in [(lhs_name.as_str(), source), (source, lhs_name.as_str())] {
                     let proofs: Vec<ImpliedNarrowing> = alternatives
                         .iter()
-                        .map(|alternative| ImpliedNarrowing {
-                            trigger: ProofTrigger::Within(vec![alternative.clone()]),
-                            key: atom(key),
-                            types: vec![alternative.clone()],
+                        .map(|alternative| {
+                            let types: ProofTypes = std::sync::Arc::from([alternative.clone()]);
+                            ImpliedNarrowing {
+                                trigger: ProofTrigger::Within(types.clone()),
+                                key: atom(key),
+                                types,
+                            }
                         })
                         .collect();
                     scope

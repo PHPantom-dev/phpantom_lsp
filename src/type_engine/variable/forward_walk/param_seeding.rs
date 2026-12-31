@@ -324,7 +324,8 @@ fn seed_conditional_param(name: &str, scope: &mut ScopeState, ctx: &ForwardWalkC
     if settled.is_some() {
         return;
     }
-    let condition = vec![ResolvedType::from_type_string(cond.condition.clone())];
+    let condition: ProofTypes =
+        std::sync::Arc::from([ResolvedType::from_type_string(cond.condition.clone())]);
     let key = atom(name);
     let proofs = [
         (ProofTrigger::Within(condition.clone()), when_holds),
@@ -334,7 +335,7 @@ fn seed_conditional_param(name: &str, scope: &mut ScopeState, ctx: &ForwardWalkC
     .map(|(trigger, ty)| ImpliedNarrowing {
         trigger,
         key,
-        types: ctx.resolved_types_for(ty.clone()),
+        types: ctx.resolved_types_for(ty.clone()).into(),
     })
     .collect::<Vec<_>>();
     scope

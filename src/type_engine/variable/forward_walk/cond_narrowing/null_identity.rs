@@ -506,7 +506,7 @@ pub(super) fn apply_non_null_implication_narrowing(
         strip_null_from_scope(&implied, scope, ctx);
     }
 
-    let proven: Vec<(Atom, Vec<ResolvedType>)> = changed
+    let proven: Vec<(Atom, ProofTypes)> = changed
         .iter()
         .filter_map(|holder| Some((holder, scope.implied_narrowings.get(holder)?)))
         .flat_map(|(holder, proofs)| {
@@ -552,12 +552,7 @@ pub(super) fn apply_non_null_implication_narrowing(
 
 /// Narrow `key` to `types`, what a proof that holds says it is, as far as
 /// that adds to what the scope knows.
-fn apply_recorded(
-    key: Atom,
-    types: Vec<ResolvedType>,
-    scope: &mut ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
+fn apply_recorded(key: Atom, types: ProofTypes, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     seed_synthetic_key_if_needed(&key, scope, ctx);
     if recorded_narrows_current(&types, scope.get(&key), ctx) {
         // The check that left only falsy values there ruled the others out
@@ -566,7 +561,7 @@ fn apply_recorded(
         if held.truthy_type().is_none() {
             pin_native_bound(&key, scope, &held);
         }
-        scope.set(&key, types);
+        scope.set(&key, types.to_vec());
     } else if let Some(met) = meet_recorded_arrays(&types, scope.get(&key), ctx) {
         scope.set(&key, met);
     }

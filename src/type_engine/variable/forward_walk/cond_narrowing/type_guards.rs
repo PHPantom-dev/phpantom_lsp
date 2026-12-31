@@ -45,7 +45,11 @@ pub(crate) fn apply_type_guard_on_operands(
 ) {
     // Decompose `&&` chains so that `is_object($x) && is_string($y)`
     // applies both guards.
-    let operands = collect_and_chain_operands(condition);
+    let mut operands = collect_and_chain_operands(condition);
+    operands.retain(|operand| condition_facts::tests_function_result(operand));
+    if operands.is_empty() {
+        return;
+    }
     // A subject the scope has no type for counts too: a guard on a value
     // read from an unknown source (a `stdClass` property, an untyped array
     // offset) is the only thing that says what it is, so it must not be

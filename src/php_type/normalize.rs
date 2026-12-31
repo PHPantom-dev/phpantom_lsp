@@ -1,6 +1,6 @@
 //! Union/intersection simplification and normalization.
 
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::collections::{HashSet, hash_map::Entry};
 use std::hash::{Hash, Hasher};
 
 use super::intern::FxHasher;
@@ -548,7 +548,7 @@ pub(crate) fn share_list_keys(types: &mut [PhpType]) {
         TypeKind::Generic(g)
             if g.args.len() == 1
                 && matches!(
-                    g.name.to_ascii_lowercase().as_str(),
+                    crate::ci_map::fold(&g.name).as_ref(),
                     "list" | "non-empty-list"
                 ) =>
         {
@@ -655,7 +655,8 @@ pub(crate) fn dedup_types(types: &mut Vec<PhpType>) {
     // Keep expected complexity linear without trusting hashes for equality:
     // the inline singleton makes the common path allocation-free, while an
     // actual hash collision spills to a boxed slice for explicit comparison.
-    let mut buckets: HashMap<u64, DedupBucket> = HashMap::with_capacity(types.len());
+    let mut buckets: FxMap<u64, DedupBucket> =
+        FxMap::with_capacity_and_hasher(types.len(), Default::default());
     types.retain(|ty| {
         let mut hasher = FxHasher::default();
         hash_for_dedup(ty, &mut hasher);
@@ -691,7 +692,14 @@ fn identifiers_equivalent(left: &str, right: &str) -> bool {
 }
 
 fn hash_identifier<H: Hasher>(value: &str, state: &mut H) {
-    for byte in value.bytes() {
+    // Eight letters at a time: a type of any size spells out many names.
+    let (words, rest) = value.as_bytes().as_chunks::<8>();
+    for word in words {
+        state.write_u64(u64::from_le_bytes(
+            word.map(|byte| byte.to_ascii_lowercase()),
+        ));
+    }
+    for byte in rest {
         state.write_u8(byte.to_ascii_lowercase());
     }
 }
@@ -1648,13 +1656,19 @@ pub(crate) fn keys_rule_out_nesting(narrower: &[ShapeEntry], wider: &[ShapeEntry
     if narrower.len() > MAX_ENTRIES || wider.len() > MAX_ENTRIES {
         return false;
     }
-    let lists = |entries: &[ShapeEntry], key: &Option<String>| {
-        entries.iter().any(|entry| entry.key == *key)
+    // Two shapes compared mostly list the keys they share in the same place.
+    let lists = |entries: &[ShapeEntry], at: usize, key: &Option<String>| {
+        entries.get(at).is_some_and(|entry| entry.key == *key)
+            || entries.iter().any(|entry| entry.key == *key)
     };
-    let ruled_out = narrower.iter().any(|entry| !lists(wider, &entry.key))
+    let ruled_out = narrower
+        .iter()
+        .enumerate()
+        .any(|(at, entry)| !lists(wider, at, &entry.key))
         || wider
             .iter()
-            .any(|entry| !entry.optional && !lists(narrower, &entry.key));
+            .enumerate()
+            .any(|(at, entry)| !entry.optional && !lists(narrower, at, &entry.key));
     // Reading every key costs more than comparing the first few, so whether
     // the comparison says anything is only asked once it has.
     ruled_out

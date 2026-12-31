@@ -799,9 +799,11 @@ fn reduce_shape_union_in_groups(
 
     // The shapes taking part: where each sits in `members`, and the runtime
     // key of each of its entries.
-    let mut shapes: Vec<(usize, Vec<String>)> = Vec::new();
-    for (at, member) in members.iter().enumerate() {
-        let Some(keys) = reducible_shape_entries(member).and_then(runtime_shape_keys) else {
+    let sources = members.clone();
+    let mut shapes: Vec<(usize, Vec<Cow<'_, str>>)> = Vec::new();
+    for (at, member) in sources.iter().enumerate() {
+        let Some(keys) = reducible_shape_entries(member).and_then(runtime_shape_key_spellings)
+        else {
             continue;
         };
         let distinct = keys
@@ -824,7 +826,7 @@ fn reduce_shape_union_in_groups(
     let mut holders_of: FxMap<&str, usize> = FxMap::default();
     for (index, (_, keys)) in shapes.iter().enumerate() {
         for key in keys {
-            let slot = *holders_of.entry(key.as_str()).or_insert_with(|| {
+            let slot = *holders_of.entry(&**key).or_insert_with(|| {
                 holders.push(Vec::new());
                 holders.len() - 1
             });
@@ -997,8 +999,8 @@ fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
 /// they fold into promises an entry even when it requires none.
 fn absorb_shape(
     members: &[PhpType],
-    (holder_at, holder_keys): &(usize, Vec<String>),
-    (held_at, held_keys): &(usize, Vec<String>),
+    (holder_at, holder_keys): &(usize, Vec<Cow<'_, str>>),
+    (held_at, held_keys): &(usize, Vec<Cow<'_, str>>),
     checked: bool,
     fold: ShapeFold,
     non_empty: bool,
@@ -1036,6 +1038,7 @@ fn absorb_shape(
 
     // Where in `holder` each of `held`'s entries sits.
     let mut paired: Vec<Option<usize>> = vec![None; holder_entries.len()];
+    let holder_index = KeyPositions::new(holder_keys);
     // Shapes holding the same keys may differ in one entry when the others
     // still say which value goes with which. Past the entries an unsealed
     // shape lists, the tail says nothing about them, so one entry is enough.
@@ -1050,9 +1053,7 @@ fn absorb_shape(
     let mut differing = 0usize;
     let mut uncovered = false;
     for (index, (entry, key)) in held_entries.iter().zip(held_keys).enumerate() {
-        let at = holder_keys
-            .iter()
-            .position(|holder_key| holder_key == key)?;
+        let at = holder_index.find(key, index)?;
         paired[at] = Some(index);
         if !checked {
             continue;
@@ -1131,7 +1132,7 @@ fn absorb_shape(
             ShapeEntry {
                 key: match &entry.key {
                     None if !spell_keys => None,
-                    _ => Some(key.clone()),
+                    _ => Some(key.to_string()),
                 },
                 value_type,
                 optional,

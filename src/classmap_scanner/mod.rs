@@ -398,7 +398,12 @@ fn find_global_tags(content: &[u8]) -> Vec<String> {
     if memchr::memmem::find(content, b"@global").is_none() {
         return names;
     }
-    let content = String::from_utf8_lossy(content);
+    // Checking a file that is valid UTF-8, as nearly every one is, takes a
+    // fraction of what the lossy conversion does.
+    let content = match std::str::from_utf8(content) {
+        Ok(content) => std::borrow::Cow::Borrowed(content),
+        Err(_) => String::from_utf8_lossy(content),
+    };
     for (_, doc) in crate::docblock::docblocks_with_global_tags(&content) {
         for (name, _) in crate::docblock::extract_global_tags(doc) {
             if !names.contains(&name) {

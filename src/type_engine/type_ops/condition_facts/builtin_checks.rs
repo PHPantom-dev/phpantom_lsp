@@ -110,6 +110,28 @@ pub(in crate::type_engine) struct SubclassCheck<'b> {
     pub negated: bool,
 }
 
+/// Whether `expr` is a function call or an equality comparison with one,
+/// however parenthesized or negated.  Nothing else can be a type guard
+/// ([`try_extract_type_guard`]) or a subclass check
+/// ([`try_extract_subclass_check`]), so a caller can ask this before working
+/// out which subjects to try them with.
+pub(in crate::type_engine) fn tests_function_result(expr: &Expression<'_>) -> bool {
+    let is_function_call = |expr: &Expression<'_>| {
+        matches!(
+            crate::parser::unwrap_parens(expr),
+            Expression::Call(Call::Function(_))
+        )
+    };
+    let (inner, _) = unwrap_condition_negation(expr);
+    match inner {
+        Expression::Binary(bin) => {
+            equality_negated(&bin.operator).is_some()
+                && (is_function_call(bin.lhs) || is_function_call(bin.rhs))
+        }
+        _ => is_function_call(inner),
+    }
+}
+
 /// Detect a subclass check on `var_name`:
 ///
 ///   - `is_subclass_of($var, $class)`, whose `allow_string` argument

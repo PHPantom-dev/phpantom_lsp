@@ -11,10 +11,7 @@ use super::*;
 /// integer keys, while `"+8"`, `"08"`, decimal fractions, and values outside
 /// the platform integer range remain strings.
 pub(crate) fn is_decimal_int_array_key(content: &str) -> bool {
-    !content.starts_with('+')
-        && content
-            .parse::<i64>()
-            .is_ok_and(|parsed| parsed.to_string() == content)
+    is_canonical_int_key(content)
 }
 
 /// Whether `isset($string[$key])` can hold for this string key: PHP only
@@ -150,16 +147,39 @@ pub(crate) fn runtime_shape_keys(entries: &[ShapeEntry]) -> Option<Vec<String>> 
 
 /// [`runtime_shape_keys`], borrowing every key the entries spell out.
 pub(crate) fn runtime_shape_key_spellings(entries: &[ShapeEntry]) -> Option<Vec<Cow<'_, str>>> {
+    let mut keys = Vec::with_capacity(entries.len());
+    each_runtime_key(entries, |key| {
+        keys.push(match key {
+            RuntimeKey::Position(index) => Cow::Owned(index.to_string()),
+            RuntimeKey::Spelled(key) => Cow::Borrowed(key),
+        });
+    })?;
+    Some(keys)
+}
+
+/// The runtime array key of one shape entry.
+enum RuntimeKey<'a> {
+    /// The index a positional entry's place counts out.
+    Position(i64),
+    /// The key the entry spells out.
+    Spelled(&'a str),
+}
+
+/// Visit the key of each entry, in order, as [`runtime_shape_keys`] has
+/// them. `None` where that is, once the entries before were visited.
+fn each_runtime_key<'a>(
+    entries: &'a [ShapeEntry],
+    mut visit: impl FnMut(RuntimeKey<'a>),
+) -> Option<()> {
     let mut next: i64 = 0;
     let mut shifted = false;
-    let mut keys = Vec::with_capacity(entries.len());
     for entry in entries {
         match entry.key.as_deref() {
             None => {
                 if shifted {
                     return None;
                 }
-                keys.push(Cow::Owned(next.to_string()));
+                visit(RuntimeKey::Position(next));
                 next = next.checked_add(1)?;
                 shifted |= entry.optional;
             }
@@ -168,11 +188,28 @@ pub(crate) fn runtime_shape_key_spellings(entries: &[ShapeEntry]) -> Option<Vec<
                     next = next.max(index.checked_add(1)?);
                     shifted |= entry.optional;
                 }
-                keys.push(Cow::Borrowed(key));
+                visit(RuntimeKey::Spelled(key));
             }
         }
     }
-    Some(keys)
+    Some(())
+}
+
+/// Whether one of the [`runtime_shape_keys`] of `entries` is the index
+/// `slot`, or `None` when those are not known.
+pub(crate) fn shape_lists_index(entries: &[ShapeEntry], slot: usize) -> Option<bool> {
+    let index = i64::try_from(slot).ok();
+    let mut listed = false;
+    each_runtime_key(entries, |key| {
+        listed |= match key {
+            RuntimeKey::Position(position) => Some(position) == index,
+            RuntimeKey::Spelled(key) => match index {
+                Some(_) => canonical_int_key(key) == index,
+                None => key == slot.to_string(),
+            },
+        };
+    })?;
+    Some(listed)
 }
 
 /// Spell `entries` by position when every one is there and they hold the
@@ -188,10 +225,12 @@ pub(crate) fn spell_sequential_keys_by_position(entries: &mut [ShapeEntry]) {
     {
         return;
     }
-    let sequential = runtime_shape_keys(entries).is_some_and(|keys| {
-        keys.iter()
-            .enumerate()
-            .all(|(index, key)| canonical_int_key(key) == i64::try_from(index).ok())
+    // A positional entry past keys that run `0, 1, …` sits at its own index.
+    let sequential = entries.iter().enumerate().all(|(index, entry)| {
+        entry
+            .key
+            .as_deref()
+            .is_none_or(|key| canonical_int_key(key) == i64::try_from(index).ok())
     });
     if sequential {
         for entry in entries {
