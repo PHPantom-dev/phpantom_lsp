@@ -38,7 +38,8 @@
 //!   check can never pass.
 //! - **The same in the body of a Blade or Tempest template**, without the
 //!   write: a template's variables come from its caller, so checking for
-//!   one is how it says that the caller may leave it out.
+//!   one is how it says that the caller may leave it out.  The content of
+//!   a Tempest component tag is handed the same variables.
 //! - **`compact('var')`** — `$var` is referenced by string name.
 //!   All variable names mentioned in `compact()` calls are treated
 //!   as defined in the scope the call is in.
@@ -588,12 +589,15 @@ fn check_scope(
         })
         .collect();
 
-    let body_start = scope.frames.iter().map(|frame| frame.start).min();
+    let template_frames = if traits.is_template_body {
+        collect_template_frames(scope, ctx)
+    } else {
+        Vec::new()
+    };
 
     for (frame_idx, frame) in scope.frames.iter().enumerate() {
         let sees = |offset: u32| sees_frame_offset(frame_idx, offset, &scope.frames);
-        // A closure in a template sees none of the template's variables.
-        let sees_template_scope = traits.is_template_body && body_start.is_some_and(sees);
+        let template_scopes = template_scopes(frame_idx, &scope.frames, &template_frames);
 
         if features.bail_offsets.iter().any(|&offset| sees(offset)) {
             continue;
@@ -695,10 +699,14 @@ fn check_scope(
                     access.offset >= region.start
                         && access.offset < region.end
                         && region.names.contains(&access.name)
-                        && sees(region.start)
+                        && (sees(region.start)
+                            || template_scopes.iter().skip(1).any(|&outer| {
+                                sees_frame_offset(outer, region.start, &scope.frames)
+                                    && !assigns_in_frame(outer, &access.name, scope)
+                            }))
                 });
             if is_checked
-                && (sees_template_scope
+                && (!template_scopes.is_empty()
                     || frame_writes.iter().any(|(name, _)| *name == access.name))
             {
                 continue;
@@ -725,6 +733,72 @@ fn check_scope(
             ));
         }
     }
+}
+
+/// The frames of a template body that are handed the template's variables:
+/// the body itself, and the closures the lowering isolates the content of
+/// component tags in.  A closure the template wrote gets none of them.
+fn collect_template_frames(scope: &ScopeMap, ctx: &DiagnosticCtx<'_>) -> Vec<usize> {
+    let mut found: Vec<usize> = (0..scope.frames.len())
+        .min_by_key(|&idx| scope.frames[idx].start)
+        .into_iter()
+        .collect();
+    let mut closures = scope
+        .frames
+        .iter()
+        .enumerate()
+        .filter(|(_, frame)| frame.kind == FrameKind::Closure)
+        .peekable();
+    if closures.peek().is_some()
+        && let Some(map) = ctx.backend.template_source_map(ctx.uri)
+    {
+        let lines = crate::text_position::LineIndex::new(ctx.content);
+        found.extend(
+            closures
+                .filter(|(_, frame)| map.is_generated(lines.position(frame.start as usize)))
+                .map(|(idx, _)| idx),
+        );
+    }
+    found
+}
+
+/// The template frames whose variables reach the frame at `frame_idx`,
+/// innermost first.  Empty when it is, or sits in, a scope of its own.
+///
+/// The first is the one whose variables the frame sees.  The others enclose
+/// it: they share the data the template was rendered with, not what they
+/// assign themselves.
+fn template_scopes(
+    frame_idx: usize,
+    frames: &[crate::scope_collector::Frame],
+    template_frames: &[usize],
+) -> Vec<usize> {
+    let mut scopes = Vec::new();
+    if template_frames.is_empty() {
+        return scopes;
+    }
+    let mut current = Some(frame_idx);
+    while let Some(idx) = current {
+        if template_frames.contains(&idx) {
+            scopes.push(idx);
+        } else if !matches!(
+            frames[idx].kind,
+            FrameKind::ArrowFunction | FrameKind::Catch
+        ) {
+            break;
+        }
+        current = find_parent_frame_idx(idx, frames);
+    }
+    scopes
+}
+
+/// Whether the frame at `frame_idx` assigns `name` itself.
+fn assigns_in_frame(frame_idx: usize, name: &str, scope: &ScopeMap) -> bool {
+    scope.accesses.iter().any(|access| {
+        matches!(access.kind, AccessKind::Write | AccessKind::ReadWrite)
+            && access.name == name
+            && sees_frame_offset(frame_idx, access.offset, &scope.frames)
+    })
 }
 
 /// Check whether a variable access at `offset` is inside a nested

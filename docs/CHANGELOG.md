@@ -839,7 +839,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Blade templates
 
-- **Optional variables of a template.** A variable a Blade or Tempest template checks for, as in `{{ $title ?? 'Home' }}`, `@isset($note) … @endisset` or `@if (! empty($note)) … @endif`, is no longer reported as undefined where the check covers it. A read outside of the check is still reported. Contributed by @saeedhosseiinii.
+- **Optional variables of a template.** A variable a Blade or Tempest template checks for, as in `{{ $title ?? 'Home' }}`, `@isset($note) … @endisset` or `@if (! empty($note)) … @endif`, is no longer reported as undefined where the check covers it, the content of a Tempest component tag included. A read outside of the check is still reported. Contributed by @saeedhosseiinii.
 - **A Blade child widening its layout's type is reported once.** The declaration is still reported, but the `@extends` line no longer repeats it.
 - **A `@props` default gives its prop a general type.** `@props(['type' => 'info', 'open' => false])` types `$type` as `string` and `$open` as `bool`, since a caller may pass any other value, rather than as the default's own value. A default whose type cannot be worked out, such as a call to an unknown function, leaves its prop `mixed` instead of untyped.
 - **A one-line `@php // comment @endphp` ends at `@endphp`.** The rest of the template is no longer read as part of the comment and reported as syntax errors. The same goes for `<?php // comment ?>`.

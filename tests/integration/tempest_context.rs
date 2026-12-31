@@ -280,6 +280,62 @@ async fn a_variable_a_tempest_view_checks_for_is_optional() {
     assert!(undefined[0].contains("$outside"), "{undefined:?}");
 }
 
+/// The undefined variables of a page using the component `x-card`.
+async fn undefined_in_page(source: &str) -> Vec<String> {
+    let (backend, _dir) = create_psr4_workspace(
+        COMPOSER,
+        &[
+            ("app/page.view.php", source),
+            (
+                "app/x-card.view.php",
+                "<x-slot name=\"header\" /><x-slot />",
+            ),
+        ],
+    );
+    let uri = workspace_uri(&backend, "app/page.view.php");
+    open_php(&backend, &uri, source).await;
+    template_diagnostics(&backend, &uri)
+        .into_iter()
+        .filter(|message| message.contains("Undefined variable"))
+        .collect()
+}
+
+/// A slot is handed the data its view was rendered with, so a check makes a
+/// variable optional there too, whether it is in the slot or around it.
+#[tokio::test]
+async fn a_variable_checked_for_in_or_around_a_tempest_slot_is_optional() {
+    for source in [
+        "<x-card>{{ $title ?? 'Home' }}</x-card>",
+        "<x-card><x-slot name=\"header\">{{ $title ?? 'Home' }}</x-slot></x-card>",
+        "<x-card><x-card>{{ $title ?? 'Home' }}</x-card></x-card>",
+        "<x-card><p :isset=\"$title\">{{ $title }}</p></x-card>",
+        "<x-card>{{ (fn () => $title ?? 'Home')() }}</x-card>",
+        "<x-card :isset=\"$title\">{{ $title }}</x-card>",
+        "<p :if=\"isset($title)\"><x-card><x-card>{{ $title }}</x-card></x-card></p>",
+        "<?php /** @var ?string $title */ ?><x-card :isset=\"$title\">{{ $title }}</x-card>",
+    ] {
+        let undefined = undefined_in_page(source).await;
+        assert!(undefined.is_empty(), "{source}: {undefined:?}");
+    }
+}
+
+/// A slot sees neither the page's own variables nor, in a closure the
+/// template wrote, those of the view.
+#[tokio::test]
+async fn a_variable_no_check_covers_in_a_tempest_slot_is_undefined() {
+    for source in [
+        "<x-card>{{ $title }}</x-card>",
+        "<x-card>{{ $title ?? 'Home' }} {{ $title }}</x-card>",
+        "<x-card :isset=\"$title\">yes</x-card><x-card>{{ $title }}</x-card>",
+        "<x-card>{{ (function () { return $title ?? 'Home'; })() }}</x-card>",
+        "<x-card :isset=\"$title\">{{ (function () { return $title; })() }}</x-card>",
+        "<?php $title = 'Home'; ?><x-card :isset=\"$title\">{{ $title }}</x-card>",
+    ] {
+        let undefined = undefined_in_page(source).await;
+        assert_eq!(undefined.len(), 1, "{source}: {undefined:?}");
+    }
+}
+
 #[tokio::test]
 async fn tempest_context_names_stay_in_the_declaring_namespace() {
     let classes = r"<?php
