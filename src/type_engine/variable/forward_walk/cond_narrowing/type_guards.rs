@@ -492,7 +492,7 @@ pub(super) fn narrow_string_half_to_class_string(
             changed = true;
             continue;
         }
-        if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_mixed() {
+        if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_any_mixed() {
             *rt = ResolvedType::from_type_string(class_string_type.clone());
             changed = true;
         }

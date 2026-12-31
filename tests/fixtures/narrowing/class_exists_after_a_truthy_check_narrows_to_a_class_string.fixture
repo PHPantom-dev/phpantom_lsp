@@ -1,0 +1,22 @@
+// test: class_exists() on a truthy mixed proves a class name, and is_subclass_of() then names its class
+// feature: hover
+// Once class_exists() has passed, the value is a string, so the subclass
+// check has no object to find.
+// expect: $kept = class-string<Countable>
+---
+<?php
+
+/** @param array<string, mixed> $info */
+function check(array $info): void {
+    $cls = $info['class'] ?? null;
+    if ($cls) {
+        if (!class_exists($cls)) {
+            return;
+        }
+        if (!is_subclass_of($cls, \Countable::class)) {
+            return;
+        }
+        $kept = $cls;
+        echo $ke<>pt;
+    }
+}

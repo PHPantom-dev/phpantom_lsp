@@ -1543,6 +1543,13 @@ impl PhpType {
         matches!(self.kind(), TypeKind::Named(s) if s.eq_ignore_ascii_case("mixed"))
     }
 
+    /// Whether this type is `mixed`, or the `non-empty-mixed` a truthy check
+    /// leaves of it: a value of any type, for a check on what kind of value
+    /// it is.
+    pub fn is_any_mixed(&self) -> bool {
+        self.is_mixed() || self.is_named_ci("non-empty-mixed")
+    }
+
     /// Whether `mixed` reaches the top level of this type.
     ///
     /// `mixed` is the top type, so a union or nullable that holds it holds

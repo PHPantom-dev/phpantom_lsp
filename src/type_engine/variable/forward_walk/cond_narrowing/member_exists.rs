@@ -127,7 +127,9 @@ fn narrow_to_member_check_domain(var_name: &str, scope: &mut ScopeState, ctx: &F
                 (!kept.is_empty()).then(|| PhpType::union(kept))
             }
             TypeKind::Nullable(inner) => domain(inner),
-            _ if ty.is_mixed() => Some(PhpType::union(vec![PhpType::object(), PhpType::string()])),
+            _ if ty.is_any_mixed() => {
+                Some(PhpType::union(vec![PhpType::object(), PhpType::string()]))
+            }
             _ if ty.is_named("scalar") || ty.is_array_key() => Some(PhpType::string()),
             _ if ty.is_null()
                 || ty.is_bool()

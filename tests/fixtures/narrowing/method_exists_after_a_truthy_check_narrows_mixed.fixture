@@ -1,0 +1,12 @@
+// test: method_exists() on a truthy mixed proves an object or a class name
+// feature: hover
+// expect: $kept = object|string
+---
+<?php
+
+function check(mixed $target): void {
+    if ($target && method_exists($target, 'run')) {
+        $kept = $target;
+        echo $ke<>pt;
+    }
+}

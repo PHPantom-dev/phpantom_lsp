@@ -998,7 +998,7 @@ fn narrow_to_subclass_of_some_class(var_name: &str, allow_string: bool, scope: &
             continue;
         }
         for member in rt.type_string.union_members() {
-            let mixed = member.is_mixed();
+            let mixed = member.is_any_mixed();
             let stringy = member.is_subtype_of(&PhpType::string());
             if mixed {
                 ResolvedType::push_unique(
@@ -1044,7 +1044,7 @@ fn string_alternatives(existing: &[ResolvedType]) -> Vec<ResolvedType> {
                 .union_members()
                 .into_iter()
                 .filter_map(|m| {
-                    if m.is_mixed() {
+                    if m.is_any_mixed() {
                         Some(PhpType::string())
                     } else {
                         m.is_subtype_of(&PhpType::string()).then(|| m.clone())
@@ -1100,7 +1100,7 @@ fn class_alternatives(existing: &[ResolvedType]) -> ClassAlternatives {
                 TypeKind::Callable(c) => !c.is_closure(),
                 _ => false,
             };
-            if callable || bare.is_named_ci("mixed") || bare.is_named_ci("object") {
+            if callable || bare.is_any_mixed() || bare.is_named_ci("object") {
                 found.broad_object = true;
                 found.callable_only &= callable;
             }

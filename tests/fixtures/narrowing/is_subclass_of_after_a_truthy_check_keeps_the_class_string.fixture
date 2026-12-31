@@ -1,0 +1,14 @@
+// test: is_subclass_of() on a truthy mixed keeps the class name it may hold
+// feature: hover
+// A truthy check leaves `non-empty-mixed`, which can be a class name as
+// much as an object.
+// expect: $kept = Countable|class-string<Countable>
+---
+<?php
+
+function check(mixed $cls): void {
+    if ($cls && is_subclass_of($cls, \Countable::class)) {
+        $kept = $cls;
+        echo $ke<>pt;
+    }
+}
