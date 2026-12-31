@@ -4084,6 +4084,67 @@ final class Filter {
     assert!(messages.is_empty(), "got {messages:?}");
 }
 
+/// A comment inside a constant's array says nothing about its entries, so
+/// looping over the constant gives the keys and values it holds.
+#[test]
+fn a_comment_in_a_constant_array_keeps_its_entries() {
+    let php = r#"<?php
+namespace App;
+
+final class Renames {
+    private const array LINE = [
+        'a' => 'b', // the old name
+        // and its replacement
+        'c' => 'd',
+    ];
+    private const array HASH = [
+        'a' => 'b', # the old name
+    ];
+    private const array BLOCK = ['a' /* old */ => /* new */ 'b' /* , */];
+
+    /**
+     * @param array<string, int> $values
+     * @return array<string, int>
+     */
+    public function line(array $values): array {
+        foreach (self::LINE as $from => $to) {
+            $values[$to] = $values[$from];
+        }
+        return $values;
+    }
+
+    /**
+     * @param array<string, int> $values
+     * @return array<string, int>
+     */
+    public function hash(array $values): array {
+        foreach (self::HASH as $from => $to) {
+            $values[$to] = $values[$from];
+        }
+        return $values;
+    }
+
+    /**
+     * @param array<string, int> $values
+     * @return array<string, int>
+     */
+    public function block(array $values): array {
+        foreach (self::BLOCK as $from => $to) {
+            $values[$to] = $values[$from];
+        }
+        return $values;
+    }
+
+    /** @return key-of<self::LINE> */
+    public function unknownKey(): string {
+        return 'z';
+    }
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_return");
+    assert_eq!(messages, ["Return expects 'a'|'c', got 'z'"]);
+}
+
 /// A cast key narrowed by a check stops being narrowed once the value it
 /// casts is written.
 #[test]

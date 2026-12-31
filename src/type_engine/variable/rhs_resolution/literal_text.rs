@@ -2,7 +2,7 @@
 //! initializer, or an array literal written as a call argument.
 
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
-use crate::text_scan::split_top_level_arrow;
+use crate::text_scan::{split_top_level_arrow, trim_php_trivia};
 
 /// Resolver from an expression's source text to its type, as
 /// [`crate::Backend::resolve_arg_text_to_type`] provides.
@@ -123,15 +123,15 @@ fn literal_array_shape(inner: &str, elements: ArrayElements<'_>) -> Option<PhpTy
     let mut entries: Vec<ShapeEntry> = Vec::new();
     let mut keyed = false;
     for item in items {
-        let item = item.trim();
-        // A trailing comma leaves an empty final item.
+        let item = trim_php_trivia(item);
+        // A comment after a trailing comma leaves an empty final item.
         if item.is_empty() {
             continue;
         }
         // A spread copies a shape's entries across, keeping string keys
         // and renumbering integer ones onto the end.
         if let Some(source) = item.strip_prefix("...") {
-            let source = resolve?(source.trim())?;
+            let source = resolve?(trim_php_trivia(source))?;
             for (key, value_type) in
                 crate::type_engine::variable::raw_type_inference::spread_entries(&source)?
             {
@@ -143,7 +143,7 @@ fn literal_array_shape(inner: &str, elements: ArrayElements<'_>) -> Option<PhpTy
         let (key, value) = match split_top_level_arrow(item) {
             Some((key_text, value_text)) => {
                 keyed = true;
-                let key_text = key_text.trim();
+                let key_text = trim_php_trivia(key_text);
                 // A `Foo::class` key is recorded by its spelling, as a
                 // docblock shape writes it, so reading the keys back gives
                 // `class-string<Foo>` rather than a plain string.
@@ -157,7 +157,7 @@ fn literal_array_shape(inner: &str, elements: ArrayElements<'_>) -> Option<PhpTy
             }
             None => (None, item),
         };
-        let value_type = elements.value_type(value.trim())?;
+        let value_type = elements.value_type(trim_php_trivia(value))?;
         put_shape_entry(&mut entries, key, value_type);
     }
     Some(if keyed {
@@ -578,6 +578,34 @@ mod tests {
         assert_eq!(
             infer_type_from_constant_value("[$key => 1]"),
             Some(PhpType::array())
+        );
+    }
+
+    #[test]
+    fn a_comment_in_a_literal_array_changes_nothing() {
+        let keyed = infer_type_from_constant_value("['a' => 'b', 'c' => 'd']");
+        assert!(keyed.as_ref().is_some_and(PhpType::is_array_shape));
+        for text in [
+            "['a' => 'b', 'c' => 'd', // last\n]",
+            "['a' => 'b', # it's the first\n'c' => 'd']",
+            "[/* a, b */ 'a' => 'b', // =>\n// ]\n'c' => 'd']",
+            "['a' /* key */ => /* value */ 'b' /* end */, 'c' => 'd']",
+        ] {
+            assert_eq!(infer_type_from_constant_value(text), keyed, "{text}");
+        }
+
+        assert_eq!(
+            infer_type_from_constant_value("[[1, /* one */], // list\n]"),
+            infer_type_from_constant_value("[[1]]")
+        );
+        assert_eq!(
+            infer_type_from_constant_value("[/* none yet */]"),
+            infer_type_from_constant_value("[]")
+        );
+        // What looks like a comment inside a string is its text.
+        assert_eq!(
+            infer_type_from_constant_value("['http://a#b' /* c */]"),
+            infer_type_from_constant_value("['http://a#b']")
         );
     }
 

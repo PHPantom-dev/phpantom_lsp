@@ -6,6 +6,7 @@ use crate::Backend;
 use crate::atom::atom;
 use crate::class_lookup::{is_class_keyword, is_self_or_static};
 use crate::php_type::{PhpType, TypeKind};
+use crate::text_scan::trim_php_trivia;
 use crate::type_engine::resolver::ResolutionCtx;
 use crate::type_engine::variable::array_shape_writes::normalize_array_key_type_keeping_literals;
 use crate::type_engine::variable::iterable_elements::{IterableCtx, iteration_view};
@@ -356,7 +357,7 @@ pub(crate) fn array_literal_element_type(
     let inner = strip_array_literal(arg_text.trim())?;
     let mut members: Vec<PhpType> = Vec::new();
     for elem in crate::text_scan::split_top_level_commas(inner) {
-        let elem = elem.trim();
+        let elem = trim_php_trivia(elem);
         if elem.is_empty() {
             continue;
         }
@@ -368,7 +369,7 @@ pub(crate) fn array_literal_element_type(
             source.generalized_array().iterable_element_type()?
         } else {
             let value_text = match crate::text_scan::split_top_level_arrow(elem) {
-                Some((_, value)) => value.trim(),
+                Some((_, value)) => trim_php_trivia(value),
                 None => elem,
             };
             literal_arg_type(value_text)
@@ -394,7 +395,7 @@ pub(crate) fn array_literal_key_type(arg_text: &str, ctx: &ResolutionCtx<'_>) ->
     let any_key = || PhpType::named(atom("array-key"));
     let mut members: Vec<PhpType> = Vec::new();
     for elem in crate::text_scan::split_top_level_commas(inner) {
-        let elem = elem.trim();
+        let elem = trim_php_trivia(elem);
         if elem.is_empty() {
             continue;
         }
@@ -405,7 +406,7 @@ pub(crate) fn array_literal_key_type(arg_text: &str, ctx: &ResolutionCtx<'_>) ->
                 None => None,
             }
         } else if let Some((key_text, _)) = crate::text_scan::split_top_level_arrow(elem) {
-            let key_text = key_text.trim();
+            let key_text = trim_php_trivia(key_text);
             literal_arg_type(key_text)
                 .or_else(|| Backend::resolve_arg_text_to_type(key_text, ctx))
                 .and_then(|key| normalize_array_key_type_keeping_literals(&key))
@@ -424,7 +425,7 @@ pub(crate) fn array_literal_key_type(arg_text: &str, ctx: &ResolutionCtx<'_>) ->
 /// The type of the array or iterator a spread unpacks, `source` being the
 /// text after its `...`, with an object read as what its class iterates as.
 fn spread_source_type(source: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
-    let source = resolve_arg_iterable_raw_type(source.trim(), ctx)?;
+    let source = resolve_arg_iterable_raw_type(trim_php_trivia(source), ctx)?;
     let no_class = ClassInfo::default();
     Some(
         iteration_view(&source, &IterableCtx::from_resolution_ctx(ctx, &no_class))
@@ -521,13 +522,13 @@ pub(crate) fn array_literal_shape_type_with(
     // spread) could have been an integer.
     let mut next_index: Option<i64> = Some(0);
     for elem in crate::text_scan::split_top_level_commas(inner) {
-        let elem = elem.trim();
+        let elem = trim_php_trivia(elem);
         if elem.is_empty() {
             continue;
         }
         let (key, value_text, unkeyed) = match crate::text_scan::split_top_level_arrow(elem) {
             Some((key_text, value)) => {
-                let key = literal_array_key_text(key_text.trim());
+                let key = literal_array_key_text(trim_php_trivia(key_text));
                 match key.as_deref().map(str::parse::<i64>) {
                     Some(Ok(int_key)) => {
                         next_index = next_index.map(|next| next.max(int_key.saturating_add(1)));
@@ -535,7 +536,7 @@ pub(crate) fn array_literal_shape_type_with(
                     Some(Err(_)) => {}
                     None => next_index = None,
                 }
-                (key, value.trim(), false)
+                (key, trim_php_trivia(value), false)
             }
             None if elem.starts_with("...") => {
                 next_index = None;

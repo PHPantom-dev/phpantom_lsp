@@ -4,7 +4,7 @@
 use super::{
     NamespaceDecls, ScanStep, find_semicolon_balanced, is_whole_string_literal,
     namespace_at_offset, namespace_decl_at, scan_top_level_backward, split_top_level_commas,
-    top_level_commas, unquote_php_string,
+    top_level_commas, trim_php_trivia, unquote_php_string,
 };
 
 /// Return the namespace in force where `|` sits in `src` (the marker is
@@ -180,6 +180,19 @@ fn commas_in_comments_do_not_split() {
         split_top_level_commas("'view' /* one, two */, ['a' => 1]"),
         vec!["'view' /* one, two */", " ['a' => 1]"]
     );
+}
+
+#[test]
+fn trimming_trivia_leaves_the_code() {
+    assert_eq!(trim_php_trivia(" 'a' "), "'a'");
+    assert_eq!(trim_php_trivia("// one\n# two\n/* three */ 'a'"), "'a'");
+    assert_eq!(trim_php_trivia("'a' /* one */ // two\n# three"), "'a'");
+    assert_eq!(trim_php_trivia("1 /* one */ + 2 // two"), "1 /* one */ + 2");
+    // A comment opener inside a string is part of the string.
+    assert_eq!(trim_php_trivia("'http://a#b' // c"), "'http://a#b'");
+    assert_eq!(trim_php_trivia("'été' // c"), "'été'");
+    assert_eq!(trim_php_trivia(" // only a comment"), "");
+    assert_eq!(trim_php_trivia("'open\\"), "'open\\");
 }
 
 /// The statement ends at its own `;`, not at one in a comment, a string or
