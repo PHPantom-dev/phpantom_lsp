@@ -447,6 +447,49 @@ class MyProvider {
         );
     }
 
+    #[test]
+    fn type_alias_parameters_are_not_classes_but_the_rest_of_the_alias_is() {
+        let backend = Backend::new_test();
+        let content = concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "\n",
+            "/**\n",
+            " * @phpstan-type Pair<TKey of array-key, TItem of MissingBound> array<TKey, TItem|MissingItem>\n",
+            " */\n",
+            "class Box {}\n",
+        );
+
+        let messages: Vec<String> = collect(&backend, content)
+            .iter()
+            .map(|d| message_text(&d.message).to_string())
+            .collect();
+        assert_eq!(messages.len(), 2, "got: {messages:?}");
+        assert!(messages[0].contains("MissingBound"), "got: {messages:?}");
+        assert!(messages[1].contains("MissingItem"), "got: {messages:?}");
+    }
+
+    #[test]
+    fn named_array_key_is_not_a_class() {
+        let backend = Backend::new_test();
+        let content = concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "\n",
+            "class Box {\n",
+            "    /** @var class-string-map<TClass of MissingBound, TClass> */\n",
+            "    public array $map = [];\n",
+            "}\n",
+        );
+
+        let messages: Vec<String> = collect(&backend, content)
+            .iter()
+            .map(|d| message_text(&d.message).to_string())
+            .collect();
+        assert_eq!(messages.len(), 1, "got: {messages:?}");
+        assert!(messages[0].contains("MissingBound"), "got: {messages:?}");
+    }
+
     // ── Multiple unknown classes in one file ────────────────────────────
 
     #[test]

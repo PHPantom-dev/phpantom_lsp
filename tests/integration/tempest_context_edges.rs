@@ -1,7 +1,8 @@
 //! Scope invalidation and incomplete render sites.
 
 use crate::common::{
-    create_psr4_workspace, hover_on, message_text, open_php, template_diagnostics, workspace_uri,
+    block_on, create_psr4_workspace, hover_on, message_text, open_php, template_diagnostics,
+    with_parse_worker_stack, workspace_uri,
 };
 use tower_lsp_server::{LanguageServer, gen_lsp_types::*};
 
@@ -101,26 +102,31 @@ async fn tempest_context_component_deleted_before_its_watcher_event_is_safe() {
     assert_eq!(template_diagnostics(&backend, &uri), Vec::<String>::new());
 }
 
-#[tokio::test]
-async fn tempest_context_recursive_components_keep_inference_bounded() {
-    let (backend, dir) = create_psr4_workspace(
-        COMPOSER,
-        &[
-            ("app/page.view.php", "<x-tree :entry=\"1\" />"),
-            ("app/x-tree.view.php", "<x-tree :entry=\"[$entry]\" />"),
-        ],
-    );
-    let uri = workspace_uri(&backend, "app/page.view.php");
-    open_php(&backend, &uri, "<x-tree :entry=\"1\" />").await;
-    let child =
-        Uri::from_file_path(dunce::canonicalize(dir.path().join("app/x-tree.view.php")).unwrap())
+#[test]
+fn tempest_context_recursive_components_keep_inference_bounded() {
+    with_parse_worker_stack(|| {
+        block_on(async {
+            let (backend, dir) = create_psr4_workspace(
+                COMPOSER,
+                &[
+                    ("app/page.view.php", "<x-tree :entry=\"1\" />"),
+                    ("app/x-tree.view.php", "<x-tree :entry=\"[$entry]\" />"),
+                ],
+            );
+            let uri = workspace_uri(&backend, "app/page.view.php");
+            open_php(&backend, &uri, "<x-tree :entry=\"1\" />").await;
+            let child = Uri::from_file_path(
+                dunce::canonicalize(dir.path().join("app/x-tree.view.php")).unwrap(),
+            )
             .unwrap();
-    let lowered = backend.blade_virtual_php(child.as_str()).unwrap();
-    assert!(lowered.contains("$entry = null"));
-    assert!(
-        lowered.len() < 50_000,
-        "recursive data must not grow without a bound"
-    );
+            let lowered = backend.blade_virtual_php(child.as_str()).unwrap();
+            assert!(lowered.contains("$entry = null"));
+            assert!(
+                lowered.len() < 50_000,
+                "recursive data must not grow without a bound"
+            );
+        });
+    });
 }
 
 #[tokio::test]

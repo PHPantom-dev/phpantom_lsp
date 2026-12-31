@@ -295,7 +295,8 @@ pub(crate) fn unmodelled_refinement_base(name: &str) -> Option<&'static str> {
         "pure-callable" => "callable",
         // Fully qualified: `Closure` is a class, and a bare one would be
         // resolved against the docblock's own namespace.
-        "pure-closure" => "\\Closure",
+        "pure-closure" | "static-closure" | "static-pure-closure" => "\\Closure",
+        "class-string-map" => "array",
         _ => return None,
     })
 }
@@ -701,5 +702,11 @@ pub(crate) fn is_plain_class_name(name: &str) -> bool {
 }
 
 /// The keywords that can open a callable signature, lowercased.
-pub(crate) const CALLABLE_KEYWORDS: &[&str] =
-    &["callable", "closure", "pure-callable", "pure-closure"];
+pub(crate) const CALLABLE_KEYWORDS: &[&str] = &[
+    "callable",
+    "closure",
+    "pure-callable",
+    "pure-closure",
+    "static-closure",
+    "static-pure-closure",
+];

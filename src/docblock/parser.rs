@@ -34,7 +34,7 @@ use mago_allocator::LocalArena;
 use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_phpdoc_syntax::cst::{
-    AssertPattern, Document, Element, MethodTagValue, TagValue,
+    AssertPattern, Document, Element, MethodTagValue, MethodTemplateParameterList, TagValue,
     TemplateTagValue as CstTemplateTagValue,
 };
 use mago_span::{HasSpan, Position, Span};
@@ -464,8 +464,8 @@ fn collect_tags(document: &Document<'_>, docblock: &str, base_offset: u32) -> Do
     DocblockInfo { description, tags }
 }
 
-/// Read a generic alias, `Name<T of Bound = Default, …> Definition`, whose
-/// parameter list the grammar does not know.
+/// Read a generic alias, `Name<T of Bound = Default, …> Definition`, that
+/// the grammar could not parse, such as one declaring a parameter's variance.
 ///
 /// The definition after the list is handed back to the grammar, so it is
 /// split from any trailing prose the same way a plain alias's is.
@@ -800,7 +800,7 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
         TagValue::TypeAlias(value) => TagValueInfo::TypeAlias(TypeAliasTagInfo {
             alias: crate::atom::bytes_to_str(value.alias.value).to_owned(),
             definition: type_text(docblock, base_offset, value.r#type.span()),
-            params: Vec::new(),
+            params: template_list(value.templates, docblock, base_offset),
         }),
         TagValue::TypeAliasImport(value) => TagValueInfo::TypeAliasImport(TypeAliasImportTagInfo {
             imported: crate::atom::bytes_to_str(value.imported_alias.value).to_owned(),
@@ -860,6 +860,21 @@ fn template_tag_value(
     }
 }
 
+/// Intern the inline `<T of Bound>` list of a `@method` or type alias.
+fn template_list(
+    list: Option<&MethodTemplateParameterList<'_>>,
+    docblock: &str,
+    base_offset: u32,
+) -> Vec<TemplateTagValue> {
+    list.map(|list| {
+        list.entries
+            .iter()
+            .map(|entry| template_tag_value(&entry.template, docblock, base_offset))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 /// Intern a `@method` declaration, including its inline template list and
 /// parameter list.
 fn method_tag_info(value: &MethodTagValue<'_>, docblock: &str, base_offset: u32) -> MethodTagInfo {
@@ -869,15 +884,7 @@ fn method_tag_info(value: &MethodTagValue<'_>, docblock: &str, base_offset: u32)
         return_type: value
             .return_type
             .map(|t| type_text(docblock, base_offset, t.span())),
-        templates: value
-            .templates
-            .map(|list| {
-                list.entries
-                    .iter()
-                    .map(|entry| template_tag_value(&entry.template, docblock, base_offset))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        templates: template_list(value.templates, docblock, base_offset),
         parameters: value
             .parameters
             .entries

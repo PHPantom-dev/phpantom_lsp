@@ -543,6 +543,10 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
             &i.parameters,
         ),
 
+        // Each value is an instance of the class its key names, which only a
+        // lookup by a known key can use. The array part of it we model.
+        cst::Type::ClassStringMap(_) => PhpType::named(atom("array")),
+
         // -- Slice: T[] -------------------------------------------------------
         cst::Type::Slice(s) => convert_with_postfix(src, s.inner, &PhpType::array_of),
 
@@ -794,6 +798,8 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
         | cst::Type::CallableArray(k)
         | cst::Type::CallableObject(k)
         | cst::Type::NumericString(k)
+        | cst::Type::DecimalIntString(k)
+        | cst::Type::NonDecimalIntString(k)
         | cst::Type::NonEmptyString(k)
         | cst::Type::NonEmptyLowercaseString(k)
         | cst::Type::LowercaseString(k)
@@ -899,6 +905,11 @@ fn convert_callable(
     c: &cst::CallableType<'_>,
     return_type: Option<PhpType>,
 ) -> PhpType {
+    // A signature on `callable-object` is not modelled: a callable type would
+    // lose that the value is an object.
+    if matches!(c.kind, cst::CallableTypeKind::CallableObject) {
+        return PhpType::named(atom("callable-object"));
+    }
     // `pure-callable` / `pure-closure` name a callable whose purity we
     // do not model; the callable part of them we do.
     let written = bytes_to_str(c.keyword.value);
@@ -1122,11 +1133,23 @@ fn convert_keyword_with_optional_generics(
     let canonical = normalize_keyword_casing(keyword);
     match parameters {
         Some(params) => {
-            let args: Vec<PhpType> = params
+            let mut args: Vec<PhpType> = params
                 .entries
                 .iter()
                 .map(|e| convert(src, &e.inner))
                 .collect();
+            // `array<K of Foo, V<K>>` names its key type for the value to
+            // refer to. Which key goes with which value is not modelled, so
+            // the name reads as its bound.
+            if let Some(template) = params.entries.first().and_then(|e| e.template.as_ref())
+                && let Some((key, values)) = args.split_first_mut()
+            {
+                let name = bytes_to_str(template.name.value).to_owned();
+                let bound = std::collections::HashMap::from([(name, key.clone())]);
+                for value in values {
+                    *value = value.substitute(&bound);
+                }
+            }
             PhpType::generic(&canonical, args)
         }
         None => PhpType::named(atom(&canonical)),

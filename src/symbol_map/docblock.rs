@@ -18,8 +18,9 @@ use std::borrow::Cow;
 use mago_database::file::FileId;
 use mago_phpdoc_syntax::cst::r#type as type_ast;
 use mago_phpdoc_syntax::cst::{
-    AssertPattern, ConstantExpression, Element, MethodTagValue, PropertyTagValue, Tag, TagValue,
-    TemplateTagValue as CstTemplateTagValue, TemplateTagValueVariance, Text, TextSegment, Variable,
+    AssertPattern, ConstantExpression, Element, MethodTagValue, MethodTemplateParameterList,
+    PropertyTagValue, Tag, TagValue, TemplateTagValue as CstTemplateTagValue,
+    TemplateTagValueVariance, Text, TextSegment, Variable,
 };
 use mago_span::{HasSpan, Position, Span};
 use mago_syntax::cst::*;
@@ -214,14 +215,13 @@ pub(super) struct DocblockSymbols {
     /// `(name, offset of the name token, bound, variance)`.
     pub templates: Vec<(String, u32, Option<PhpType>, TemplateVariance)>,
     /// Inline `<T of Bound>` template parameters declared on an individual
-    /// `@method` tag.
+    /// `@method` or type alias tag.
     ///
     /// Unlike [`Self::templates`], each entry already carries its own scope
-    /// (the `@method` tag's own span) rather than deferring to the caller:
-    /// the scope must be confined to that one tag, since a different
-    /// `@method` tag in the same docblock may reuse the same template name
-    /// for something unrelated.
-    pub method_templates: Vec<TemplateParamDef>,
+    /// (the tag's own span) rather than deferring to the caller: the scope
+    /// must be confined to that one tag, since a different tag in the same
+    /// docblock may reuse the same template name for something unrelated.
+    pub inline_templates: Vec<TemplateParamDef>,
     /// The parameters this docblock names: the variable of a `@param` tag, and
     /// the subject of any conditional type (`$strict` in
     /// `($strict is true ? A : B)`).
@@ -364,7 +364,10 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
         // The alias name itself is not a class and gets no span, but the
         // definition behind it is an ordinary type, and the class an
         // import names is an ordinary reference to it.
-        TagValue::TypeAlias(value) => emit_type_symbols(value.r#type, sink),
+        TagValue::TypeAlias(value) => {
+            emit_inline_templates(value.templates, value.span(), docblock, base_offset, sink);
+            emit_type_symbols(value.r#type, sink);
+        }
         TagValue::TypeAliasImport(value) => {
             let span = value.imported_from.span();
             emit_identifier_span(
@@ -450,25 +453,7 @@ fn emit_method_tag_symbols(
         },
     });
 
-    if let Some(templates) = value.templates {
-        // Scoped to this tag's own span (return type through parameter
-        // list), not the whole class docblock: a different `@method` tag
-        // in the same docblock may declare an unrelated template under
-        // the same name.
-        let scope = value.span();
-        for entry in templates.entries.iter() {
-            let (name, name_offset, bound, variance) =
-                template_tag_value_parts(&entry.template, docblock, base_offset, sink);
-            sink.found.method_templates.push(TemplateParamDef {
-                name_offset,
-                name,
-                bound,
-                variance,
-                scope_start: scope.start.offset,
-                scope_end: scope.end.offset,
-            });
-        }
-    }
+    emit_inline_templates(value.templates, value.span(), docblock, base_offset, sink);
 
     for parameter in value.parameters.entries.iter() {
         if let Some(declared) = parameter.r#type {
@@ -526,6 +511,35 @@ fn emit_property_tag_symbols(value: &PropertyTagValue<'_>, sink: &mut DocblockSi
             is_method: false,
         },
     });
+}
+
+/// Record the inline `<T of Bound>` list of a `@method` or type alias tag.
+///
+/// Scoped to `scope`, the tag's own span, not the whole class docblock: a
+/// different tag in the same docblock may declare an unrelated template
+/// under the same name.
+fn emit_inline_templates(
+    templates: Option<&MethodTemplateParameterList<'_>>,
+    scope: Span,
+    docblock: &str,
+    base_offset: u32,
+    sink: &mut DocblockSink<'_>,
+) {
+    let Some(templates) = templates else {
+        return;
+    };
+    for entry in templates.entries.iter() {
+        let (name, name_offset, bound, variance) =
+            template_tag_value_parts(&entry.template, docblock, base_offset, sink);
+        sink.found.inline_templates.push(TemplateParamDef {
+            name_offset,
+            name,
+            bound,
+            variance,
+            scope_start: scope.start.offset,
+            scope_end: scope.end.offset,
+        });
+    }
 }
 
 /// Record a `@template` declaration and emit the spans of its bound.
@@ -1238,6 +1252,11 @@ fn emit_type_symbols(ty: &type_ast::Type<'_>, sink: &mut DocblockSink<'_>) {
                 emit_generic_params(params, sink);
             }
         }
+        type_ast::Type::ClassStringMap(m) => {
+            if let Some(params) = &m.parameters {
+                emit_generic_params(params, sink);
+            }
+        }
         type_ast::Type::List(l) => {
             if let Some(params) = &l.parameters {
                 emit_generic_params(params, sink);
@@ -1425,6 +1444,8 @@ fn emit_type_symbols(ty: &type_ast::Type<'_>, sink: &mut DocblockSink<'_>) {
         | type_ast::Type::Numeric(k)
         | type_ast::Type::Scalar(k)
         | type_ast::Type::NumericString(k)
+        | type_ast::Type::DecimalIntString(k)
+        | type_ast::Type::NonDecimalIntString(k)
         | type_ast::Type::NonEmptyString(k)
         | type_ast::Type::NonEmptyLowercaseString(k)
         | type_ast::Type::LowercaseString(k)
@@ -1554,8 +1575,24 @@ fn emit_identifier_span_in(
 
 /// Recurse into generic type parameters (`<T, U, V>`).
 fn emit_generic_params(params: &type_ast::GenericParameters<'_>, sink: &mut DocblockSink<'_>) {
+    let first_span = sink.spans.len();
     for entry in &params.entries {
         emit_type_symbols(&entry.inner, sink);
+    }
+
+    // `array<K of Foo, K>` declares `K` for the list alone, so the arguments
+    // that name it do not name a class.
+    if let Some(template) = params.entries.first().and_then(|e| e.template.as_ref()) {
+        let name = crate::atom::bytes_to_str(template.name.value);
+        let mut index = first_span;
+        while let Some(span) = sink.spans.get(index) {
+            if matches!(&span.kind, SymbolKind::ClassReference { name: written, .. } if written.as_str() == name)
+            {
+                sink.spans.remove(index);
+            } else {
+                index += 1;
+            }
+        }
     }
 }
 
@@ -1673,6 +1710,9 @@ fn tag_description<'a>(value: &TagValue<'a>) -> Option<Text<'a>> {
         TagValue::Pure(v) => Some(v.description),
         TagValue::Impure(v) => Some(v.description),
         TagValue::Readonly(v) => Some(v.description),
+        TagValue::Immutable(v) => Some(v.description),
+        TagValue::AllowPrivateMutation(v) => Some(v.description),
+        TagValue::ReadonlyAllowPrivateMutation(v) => Some(v.description),
         TagValue::MustUse(v) => Some(v.description),
         TagValue::NoNamedArguments(v) => Some(v.description),
         TagValue::NotDeprecated(v) => Some(v.description),

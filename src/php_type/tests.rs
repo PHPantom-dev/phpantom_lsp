@@ -3916,12 +3916,7 @@ fn unrecognized_hyphenated_spelling_becomes_mixed() {
     // name a class.  Keeping the spelling would send it through class
     // resolution, where it is qualified against the file's namespace and then
     // enforced as a type no value can satisfy.
-    for spelling in [
-        "static-closure",
-        "static-pure-closure",
-        "non-null-mixed",
-        "arraylike-object",
-    ] {
+    for spelling in ["non-null-mixed", "arraylike-object"] {
         assert_eq!(
             PhpType::parse(spelling),
             PhpType::mixed(),
@@ -3982,7 +3977,32 @@ fn unmodelled_refinements_widen_to_the_type_they_refine() {
     }
     // `Closure` is a class, so the widened form has to be fully qualified or
     // it would be resolved against the docblock's own namespace.
-    assert_eq!(PhpType::parse("pure-closure").to_string(), "\\Closure");
+    for spelling in ["pure-closure", "static-closure", "static-pure-closure"] {
+        assert_eq!(
+            PhpType::parse(spelling).to_string(),
+            "\\Closure",
+            "{spelling}"
+        );
+    }
+    assert_eq!(
+        PhpType::parse("static-closure(int): string").to_string(),
+        "\\Closure(int): string"
+    );
+    for spelling in ["class-string-map", "class-string-map<T as Foo, T>"] {
+        assert_eq!(PhpType::parse(spelling).to_string(), "array", "{spelling}");
+    }
+    assert_eq!(
+        PhpType::parse("callable-object(int): string").to_string(),
+        "callable-object"
+    );
+}
+
+#[test]
+fn named_array_key_reads_as_its_bound() {
+    assert_eq!(
+        PhpType::parse("array<K of 'a'|'b', list<K>>").to_string(),
+        "array<'a'|'b', list<'a'|'b'>>"
+    );
 }
 
 #[test]
