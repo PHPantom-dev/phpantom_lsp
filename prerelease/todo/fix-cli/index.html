@@ -1763,7 +1763,8 @@ assignment, so this rule needs both a code action and CLI wiring:
 remove assignments to variables that are never read, skipping
 variables with side effects in the RHS (method calls, function calls).
 When the RHS is pure (literal, property access, simple expression),
-remove the entire statement.</p>
+remove the entire statement. The diagnostic also reports a single value
+that is replaced before anything reads it (<code>Value assigned to $x is never used</code>), where only that assignment goes.</p>
 <h3 id="fx7-add_return_type-generate-return-docblocks-from-function-bodies">FX7. <code>add_return_type</code> — Generate <code>@return</code> docblocks from function bodies<a class="headerlink" href="#fx7-add_return_type-generate-return-docblocks-from-function-bodies" title="Permanent link">&para;</a></h3>
 <p>The return-type inference this needs already exists and is shared by
 two other consumers: the docblock-generation completion item (typing

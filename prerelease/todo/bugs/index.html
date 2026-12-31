@@ -1159,28 +1159,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1256. A variable bound in a partial application is reported as unused
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1261. Reassigning a variable hides that its first value was unused
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1950,28 +1928,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1256. A variable bound in a partial application is reported as unused
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1261. Reassigning a variable hides that its first value was unused
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2177,36 +2133,6 @@ selector's <code>Variable</code> and <code>Expression</code> forms.</p>
 <code>src/symbol_map/extraction/expressions/calls.rs</code> only handle an <code>Identifier</code>
 selector. They should share the other arms with
 <code>src/symbol_map/extraction/expressions/member_access.rs</code>.</p>
-<h3 id="b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused">B1256. A variable bound in a partial application is reported as unused<a class="headerlink" href="#b1256-a-variable-bound-in-a-partial-application-is-reported-as-unused" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$search = 'a';</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">return str_replace($search, ?, 'abc'); // Unused variable $search</span>
-</code></pre></div>
-<p>The same goes for <code>$this-&gt;a($x, ?)</code> and <code>static::b($x, ?)</code>. The scope
-collector's <code>PartialApplication</code> arm (<code>src/scope_collector/collector.rs</code>)
-walks the callee but never the bound arguments.</p>
-<p>Walking them as plain reads is not enough: <code>preg_match('/a/', ?, $matches)</code>
-binds <code>$matches</code> by reference, so it would then be reported as undefined. The
-arguments need the by-reference handling ordinary calls get, with
-placeholders keeping their positions. A callee on an inferred receiver
-(<code>$obj-&gt;fill(?, $out)</code>) is looked up through its call site
-(<code>ByRefCallKind::CallAt</code>), and the symbol map records none for a partial
-application, so that has to be added too.</p>
-<h3 id="b1261-reassigning-a-variable-hides-that-its-first-value-was-unused">B1261. Reassigning a variable hides that its first value was unused<a class="headerlink" href="#b1261-reassigning-a-variable-hides-that-its-first-value-was-unused" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">try {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    run();</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">} catch (Exception $e) { // never read, not reported</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$e = 'done';</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">echo $e;</span>
-</code></pre></div>
-<p>The same goes for <code>$a = 1; $a = 2; echo $a;</code>. The unused variable check
-(<code>has_reads_in_scope</code> and <code>is_caught_value_read_later</code> in
-<code>src/diagnostics/unused_variables.rs</code>) asks whether the name is read anywhere
-the value could reach, not whether another write always comes first. It has to
-know which write a read sees, on every path: a write in one branch, in a loop
-or in a <code>try</code> that may throw leaves the first value readable.</p>
 
 
 
