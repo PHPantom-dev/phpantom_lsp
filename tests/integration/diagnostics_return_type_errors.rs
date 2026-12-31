@@ -3053,6 +3053,74 @@ class Consumer {
     );
 }
 
+/// A constant named in a conditional return type is the one PHP reads where
+/// the docblock is written: the namespace's own when it declares one, the
+/// global one otherwise, whatever the caller's namespace declares.
+#[test]
+fn conditional_return_on_an_unqualified_constant_in_a_namespace() {
+    let php = r#"<?php
+namespace Lib {
+    const PHP_URL_HOST = 77;
+
+    /** @return ($c is PHP_URL_PORT ? int : string) */
+    function port(int $c = PHP_URL_PORT): int|string { return $c; }
+    /** @return ($c is not PHP_URL_PORT ? string : int) */
+    function negated(int $c): int|string { return $c; }
+    /** @return ($c is PHP_URL_PORT|PHP_URL_USER ? int : string) */
+    function either(int $c): int|string { return $c; }
+    /** @return ($c is PHP_URL_HOST ? int : string) */
+    function own(int $c): int|string { return $c; }
+
+    class Url {
+        /** @return ($c is PHP_URL_PORT ? int : string) */
+        public function port(int $c): int|string { return $c; }
+    }
+}
+
+namespace App {
+    const PHP_URL_PORT = 99;
+
+    function a(): int { return \Lib\port(\PHP_URL_PORT); }
+    function b(): int { return \Lib\port(); }
+    function c(): int { return \Lib\negated(\PHP_URL_PORT); }
+    function d(): int { return \Lib\either(PHP_URL_USER); }
+    function e(): int { return \Lib\own(\Lib\PHP_URL_HOST); }
+    function f(\Lib\Url $url): int { return $url->port(\PHP_URL_PORT); }
+
+    function g(): array { return \Lib\port(PHP_URL_PORT); }
+    function h(): array { return \Lib\own(PHP_URL_HOST); }
+    function i(\Lib\Url $url): array { return $url->port(PHP_URL_PORT); }
+}
+"#;
+    let mismatches = messages_with_code(&collect_with_stubs(php), "type_mismatch_return");
+    assert_eq!(mismatches, ["Return expects array, got string"; 3]);
+}
+
+/// `X` and `\X` name two constants when the namespace declares its own, so
+/// a call passing one says nothing about a call passing the other.
+#[test]
+fn a_call_with_a_qualified_constant_does_not_answer_for_the_unqualified_one() {
+    let php = r#"<?php
+namespace App;
+
+const PHP_URL_PORT = 99;
+
+class Url {
+    /** @return ($c is \PHP_URL_PORT ? int : string) */
+    public function get(int $c): int|string { return $c; }
+}
+
+function take(int $port): void {}
+
+function a(Url $url): int {
+    take($url->get(\PHP_URL_PORT));
+    return $url->get(PHP_URL_PORT);
+}
+"#;
+    let mismatches = messages_with_code(&collect_with_stubs(php), "type_mismatch_return");
+    assert_eq!(mismatches, ["Return expects int, got string"]);
+}
+
 // ─── Laravel now()/today() resolve to the concrete Carbon class ─────────────
 
 /// Shared Carbon-family scaffolding: the concrete `Illuminate\Support\Carbon`

@@ -778,8 +778,15 @@ fn argument_value_key(expr: &Expression<'_>) -> Option<String> {
         Expression::Literal(Literal::True(_)) => Some("true".to_string()),
         Expression::Literal(Literal::False(_)) => Some("false".to_string()),
         Expression::Literal(Literal::Null(_)) => Some("null".to_string()),
+        // Kept as written: inside a namespace `X` and `\X` may be two
+        // constants.  Only the literals mean the same either way.
         Expression::ConstantAccess(ca) => {
-            Some(crate::util::strip_fqn_prefix(bytes_to_str(ca.name.value())).to_string())
+            let name = bytes_to_str(ca.name.value());
+            let bare = crate::util::strip_fqn_prefix(name);
+            let is_literal = ["true", "false", "null"]
+                .iter()
+                .any(|literal| bare.eq_ignore_ascii_case(literal));
+            Some(if is_literal { bare } else { name }.to_string())
         }
         Expression::Access(Access::ClassConstant(cc)) => {
             let class = static_class_key(cc.class)?;

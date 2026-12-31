@@ -1275,7 +1275,7 @@ fn condition_constants_as_values(
                             && !tpl.params.contains(name)
                             && class_loader(Fqn::new(name)).is_none() =>
                     {
-                        resolve(name).filter(is_value)
+                        global_constant_value(name, tpl).filter(is_value)
                     }
                     _ => None,
                 }
@@ -1291,6 +1291,20 @@ fn condition_constants_as_values(
         Ok([single]) => single,
         Err(values) => PhpType::union(values),
     })
+}
+
+/// The type of the global constant `name`, a resolved name read out of a
+/// condition, stands for.
+///
+/// The docblock reader qualifies a bare name as a class of the namespace it
+/// was written in, but PHP reads an undeclared constant there as the global
+/// one, so the last segment is read as written in the rest of the name.
+fn global_constant_value(name: &str, tpl: &TemplateContext<'_>) -> Option<PhpType> {
+    let absolute = name.trim_start_matches('\\');
+    match (absolute.rsplit_once('\\'), tpl.default_type_resolver) {
+        (Some((namespace, short)), Some(resolve)) => resolve(short, Some(namespace)),
+        _ => tpl.arg_type_resolver?(&format!("\\{absolute}")),
+    }
 }
 
 /// A single resolved class name, or a union of them when more than one
