@@ -8,6 +8,7 @@ on:
       - 'zensical.toml'
       - 'pyproject.toml'
       - '.github/workflows/docs.yml'
+      - '.github/scripts/deploy-docs.sh'
   release:
     types: [published]
   workflow_dispatch:
@@ -15,9 +16,10 @@ on:
 permissions:
   contents: write
 
-# Both jobs push to the shared gh-pages branch via mike. Serialize runs so a
-# second deploy never builds on a gh-pages tip the first has already moved
-# past (which mike's push would then reject as non-fast-forward).
+# Serialize docs deploys so an older build never lands on top of a newer one.
+# The benchmark jobs in ci.yml push to gh-pages as well, but don't share their
+# lock: GitHub keeps only one pending job per group, so a benchmark could
+# cancel a waiting docs deploy. deploy-docs.sh retries on a moved branch.
 concurrency:
   group: docs-deploy
   cancel-in-progress: false
@@ -45,7 +47,7 @@ jobs:
         env:
           MKDOCS_SITE_NAME: "PHPantom Docs (prerelease)"
           MKDOCS_PRIMARY_COLOR: "blue grey"
-        run: uv run -- mike deploy --push --update-aliases prerelease
+        run: .github/scripts/deploy-docs.sh prerelease
 
   deploy-release:
     if: github.repository_owner == 'PHPantom-dev' && github.event_name == 'release'
@@ -64,7 +66,4 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Deploy versioned docs
-        run: |
-          version="${GITHUB_REF_NAME}"
-          uv run -- mike deploy --push --update-aliases "$version" latest
-          uv run -- mike set-default --push latest
+        run: .github/scripts/deploy-docs.sh "$GITHUB_REF_NAME" latest
