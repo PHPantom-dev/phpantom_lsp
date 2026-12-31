@@ -435,7 +435,8 @@ namespace PsalmTest_binary_operation_42 {
     assertType('int', $infiniteModulo);
     assertType('3', $modulo); // SKIP: PHPantom gives `int`
     assertType('int', $bigOr);
-    assertType('int', $infiniteAnd);
+    // PHPantom is more precise than Psalm here: a non-negative mask bounds the result.
+    assertType('int<0, 1>', $infiniteAnd);
     assertType('int', $notANumberXor);
     assertType('int', $bigShiftLeft);
     assertType('int', $bigShiftRight);

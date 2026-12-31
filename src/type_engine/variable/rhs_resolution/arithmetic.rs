@@ -223,7 +223,38 @@ pub(crate) fn bitwise_result_type(
         results.dedup();
         return PhpType::union(results.into_iter().map(literal_int).collect());
     }
-    PhpType::int()
+    non_negative_bitwise_interval(op, lhs_types, rhs_types)
+        .map_or_else(PhpType::int, IntInterval::into_type)
+}
+
+/// The range of a `&` or `>>` that cannot be negative. One non-negative
+/// operand clears the sign bit of a `&` and bounds it, whatever the other
+/// one holds. A `>>` keeps the sign of its left operand and never grows it.
+fn non_negative_bitwise_interval(
+    op: BitwiseOp,
+    lhs_types: &[ResolvedType],
+    rhs_types: &[ResolvedType],
+) -> Option<IntInterval> {
+    let non_negative = |types: &[ResolvedType]| {
+        let interval = IntInterval::hull_of(&operand_intervals(types)?);
+        interval.min.is_some_and(|min| min >= 0).then_some(interval)
+    };
+    let max = match op {
+        BitwiseOp::And => {
+            let operands = [non_negative(lhs_types), non_negative(rhs_types)];
+            if operands.iter().all(Option::is_none) {
+                return None;
+            }
+            operands.iter().flatten().filter_map(|i| i.max).min()
+        }
+        BitwiseOp::RightShift => {
+            let shift = non_negative(rhs_types).and_then(|rhs| rhs.min).unwrap_or(0);
+            let max = non_negative(lhs_types)?.max;
+            max.and_then(|max| const_fold::apply_bitwise(op, max, shift))
+        }
+        BitwiseOp::Or | BitwiseOp::Xor | BitwiseOp::LeftShift => return None,
+    };
+    Some(IntInterval { min: Some(0), max })
 }
 
 /// Every int a bitwise operand can hold once PHP converts it to one, when it
