@@ -873,23 +873,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Crashes">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1252-lists-nested-one-per-loop-cost-twice-as-much-per-level" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1252. Lists nested one per loop cost twice as much per level
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1642,23 +1625,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Crashes">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1252-lists-nested-one-per-loop-cost-twice-as-much-per-level" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1252. Lists nested one per loop cost twice as much per level
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1979,48 +1945,7 @@ task, or sweeps of the sample projects under <code>projects/</code>. Entries are
 grouped by the mechanism that has to change, not by the symptom that
 surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="crashes">Crashes<a class="headerlink" href="#crashes" title="Permanent link">&para;</a></h2>
-<h3 id="b1252-lists-nested-one-per-loop-cost-twice-as-much-per-level">B1252. Lists nested one per loop cost twice as much per level<a class="headerlink" href="#b1252-lists-nested-one-per-loop-cost-twice-as-much-per-level" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: High</strong></p>
-<p>Past about eight levels, each further loop that fills a list of its own and
-adds it to the list of the loop around it doubles the work, since the types
-themselves keep growing until they fold into a recursive one. Instructions
-executed by an optimized build (callgrind, so other load on the machine does
-not matter), analysing one file with a function of nested
-<code>while (rand(0, $x)) { $l1 = []; … $l0[] = $l1; }</code> loops:</p>
-<table>
-<thead>
-<tr>
-<th style="text-align: right;">Levels</th>
-<th style="text-align: right;">Instructions</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: right;">8</td>
-<td style="text-align: right;">0.11 G</td>
-</tr>
-<tr>
-<td style="text-align: right;">9</td>
-<td style="text-align: right;">0.18 G</td>
-</tr>
-<tr>
-<td style="text-align: right;">10</td>
-<td style="text-align: right;">0.27 G</td>
-</tr>
-<tr>
-<td style="text-align: right;">11</td>
-<td style="text-align: right;">0.57 G</td>
-</tr>
-<tr>
-<td style="text-align: right;">12</td>
-<td style="text-align: right;">1.01 G</td>
-</tr>
-</tbody>
-</table>
-<p>A nested loop goes on from where its last walk left it, which joins these large
-types more often than starting over on every pass did. Real code nested this
-deep is rare: the six-deep <code>while</code> and <code>switch</code> nest in WordPress'
-<code>wp-includes/ID3/module.audio-video.matroska.php</code> does not run into this.</p>
+<p>No outstanding items.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
