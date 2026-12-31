@@ -150,6 +150,12 @@
 //!     documented type as its `@param-out`, in functions and methods alike.
 //!     The few that do read the argument are listed next to the patch.
 //!
+//! 16. **Parameters documented too narrowly** -- the `@param` tags of
+//!     `strpos`, `mb_strpos`, `time_nanosleep`, `gmp_pow` and `bzread` rule
+//!     out integers PHP accepts, and those of `exif_read_data`, `bzopen` and
+//!     the GD image writers leave out the open stream they take in place of
+//!     a path. Each gets the type php-src checks for.
+//!
 //! ### Third-party patches
 //!
 //! [`apply_third_party_class_patches`] and

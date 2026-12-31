@@ -18828,6 +18828,51 @@ function rewritten(string $delay, string $other): void {
     assert_eq!(lines, vec![25, 32, 38], "got: {diags:?}");
 }
 
+/// Built-ins take the integers and open streams PHP accepts, and still
+/// reject what it does not.
+#[test]
+fn builtin_parameters_accept_what_php_accepts() {
+    let php = r#"<?php
+namespace App;
+
+/** @param resource $stream */
+function streams($stream, \GdImage $image): void {
+    exif_read_data($stream);
+    bzopen($stream, 'r');
+    imagepng($image, $stream);
+    imagegif($image, $stream);
+    imagejpeg($image, $stream);
+    imagewbmp($image, $stream);
+    imageavif($image, $stream);
+    imagepng($image, null);
+    bzread($stream, 100);
+}
+
+function numbers(string $data, int $offset): void {
+    strpos($data, 'a', $offset);
+    mb_strpos($data, 'a', -3);
+    time_nanosleep(0, 500);
+    time_nanosleep(1, 0);
+    gmp_pow(2, 0);
+}
+
+function rejected(\GdImage $image): void {
+    strpos('a', 'a', 'x');
+    time_nanosleep(-1, 0);
+    gmp_pow(2, -1);
+    exif_read_data([]);
+    imageavif($image, []);
+}
+"#;
+    let diags = collect_slow_with_full_stubs(php);
+    let lines: Vec<u32> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(s)) if s == "type_mismatch_argument"))
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, vec![25, 26, 27, 28, 29], "got: {diags:?}");
+}
+
 /// Converting an expression that is already an integer keeps its range,
 /// whether the operand is a call, a property or an arithmetic expression.
 #[test]

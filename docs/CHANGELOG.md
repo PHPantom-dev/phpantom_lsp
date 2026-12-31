@@ -687,6 +687,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Redis::pipeline()` and `multi()` never return `true`.** They return the client or `false`, so checking the result for `false` leaves a `Redis`.
 - **More built-ins say which PHP version they need.** A method or function the project's PHP version does not have yet, such as `ReflectionClass::isEnum()` or `mysqli_fetch_column()` on PHP 8.0, is reported with the version it requires instead of as not found.
 - **Output arguments of built-ins can start as anything.** `$signature = null; openssl_sign($data, $signature, $key);` is no longer reported, and neither are other built-in functions and methods that only write to an argument, such as `socket_recv()` and `curl_multi_exec()`. After the call the variable has the type the function writes.
+- **Built-ins accept every argument PHP does.** A negative offset for `strpos()` and `mb_strpos()`, an open stream for `exif_read_data()`, `bzopen()` and image functions such as `imagepng()`, and a zero for `time_nanosleep()` and `gmp_pow()` are no longer reported. Reported by @giuscris.
 - **`IntlGregorianCalendar` takes a timezone and a locale.** `new IntlGregorianCalendar($timezone, 'en')` is no longer reported, and all of the constructor's arguments are optional.
 
 #### PHPDoc and attributes

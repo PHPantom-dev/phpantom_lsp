@@ -155,6 +155,26 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         | "array_intersect_ukey"
         | "array_intersect_uassoc" => patch_callback_terminated_rest(func),
         name if name.starts_with("ctype_") => widen_parameter_to_mixed(func, "$text"),
+        // A negative offset counts from the end of the string.
+        "strpos" | "mb_strpos" => retype_parameter(func, "$offset", "int"),
+        // PHP rejects a negative number here, but takes zero.
+        "time_nanosleep" => {
+            retype_parameter(func, "$seconds", "int<0, max>");
+            retype_parameter(func, "$nanoseconds", "int<0, max>");
+        }
+        "gmp_pow" => retype_parameter(func, "$exponent", "int<0, max>"),
+        // The documented range is the default and the most one read returns,
+        // not a limit on what may be asked for.
+        "bzread" => retype_parameter(func, "$length", "int<0, max>"),
+        // An open stream does as well as a path.
+        "exif_read_data" | "bzopen" => retype_parameter(func, "$file", "string|resource"),
+        "imagepng" | "imagegif" | "imagejpeg" | "imagewbmp" => {
+            retype_parameter(func, "$file", "string|resource|null")
+        }
+        "imageavif" => {
+            drop_native_type(func.parameters.make_mut(), &["$file"]);
+            retype_parameter(func, "$file", "string|resource|null");
+        }
         // The stubs type these natively; php-src leaves them untyped.
         "oci_fetch_all" => drop_native_type(func.parameters.make_mut(), &["$output"]),
         "odbc_fetch_into" => drop_native_type(func.parameters.make_mut(), &["$array"]),
@@ -290,6 +310,16 @@ fn widen_parameter_to_mixed(func: &mut FunctionInfo, param_name: &str) {
         if param.name == param_name {
             param.type_hint = Some(PhpType::mixed());
             param.native_type_hint = Some(PhpType::mixed());
+        }
+    }
+}
+
+/// Replace the documented type of a parameter whose `@param` tag rules out
+/// arguments PHP accepts, leaving its native type alone.
+fn retype_parameter(func: &mut FunctionInfo, param_name: &str, ty: &str) {
+    for param in func.parameters.make_mut() {
+        if param.name == param_name {
+            param.type_hint = Some(PhpType::parse(ty));
         }
     }
 }
