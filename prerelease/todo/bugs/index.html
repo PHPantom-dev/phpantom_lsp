@@ -961,23 +961,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Laravel">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1253-find-references-misses-calls-made-through-a-contracts-concrete-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1253. Find references misses calls made through a contract's concrete class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1623,23 +1606,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Laravel">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1253-find-references-misses-calls-made-through-a-contracts-concrete-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1253. Find references misses calls made through a contract's concrete class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1781,18 +1747,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="enums">Enums<a class="headerlink" href="#enums" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
-<h3 id="b1253-find-references-misses-calls-made-through-a-contracts-concrete-class">B1253. Find references misses calls made through a contract's concrete class<a class="headerlink" href="#b1253-find-references-misses-calls-made-through-a-contracts-concrete-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<p>A value typed as <code>Illuminate\Contracts\Cache\Repository</code>,
-<code>Contracts\View\View</code> or <code>Contracts\Auth\Factory</code> has the members of the
-framework's concrete class (<code>contract_concrete_mixin()</code>), and completion,
-diagnostics and go-to-definition see them. Find references does not: on
-<code>LockProvider::lock()</code> it lists <code>$concrete-&gt;lock()</code> for an
-<code>Illuminate\Cache\Repository</code>, but not <code>$cache-&gt;lock()</code> for the contract.
-The member scope in <code>references/member_scope.rs</code>, and the class descendants
-it reads from the reference index, follow only the mixins a class declares.
-A class that implements the contract must stay out of the scope, since it
-does not get the concrete's members.</p>
+<p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
