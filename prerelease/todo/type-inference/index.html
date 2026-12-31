@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../assets/spookaphant.svg">
-      <meta name="generator" content="zensical-0.1.7">
+      <meta name="generator" content="zensical-0.1.8">
     
     
       
@@ -36,7 +36,7 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.537d608f.min.css">
       
         
           
@@ -3071,8 +3071,7 @@ passing the variable to a typed or generic callable parameter (<code>usort</code
 <code>array_map</code>, <code>array_filter</code>, <code>$collection-&gt;map($f)</code>, taking the parameter
 type after template resolution), aliases and ternaries (<code>$d = $f; $d(1);</code>),
 closures stored in array offsets or lists and called from there, and
-<code>return $f</code> / a typed property / <code>@var</code> against a declared <code>Closure(int):
-void</code>. All observed argument types are unioned. If the closure escapes
+<code>return $f</code> / a typed property / <code>@var</code> against a declared <code>Closure(int): void</code>. All observed argument types are unioned. If the closure escapes
 (passed to <code>mixed</code>, bare <code>callable</code> or <code>Closure</code>, <code>call_user_func</code>, a
 by-ref parameter, <code>global</code>, <code>compact</code>/<code>extract</code>/<code>get_defined_vars</code>, <code>$$</code>),
 or the union doesn't fit the declared type, the declared type stands. A
@@ -3756,8 +3755,7 @@ leaves the rest unbound, where each should take its <code>= default</code>
 arguments from the defaults when the type is resolved, and from the bound
 when there is none. A default that names an earlier template
 (<code>@template T</code>, <code>@template U = T</code>) is part of this: it takes whatever <code>T</code>
-was given. Marked <code>// SKIP: a template's default is not applied
-when a generic type omits it</code>. PHPStan's <code>template-default-substitution.php</code>
+was given. Marked <code>// SKIP: a template's default is not applied when a generic type omits it</code>. PHPStan's <code>template-default-substitution.php</code>
 (4 of 13 lines pass) is the fixture to port with it.</p>
 <hr />
 <h2 id="t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound">T86. A method template bound through <code>class-string&lt;T&gt;</code> resolves to its bound<a class="headerlink" href="#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound" title="Permanent link">&para;</a></h2>
@@ -4833,7 +4831,7 @@ writes one entry of a nullable array property leaves it non-null.</p>
       <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","content.tabs.link","navigation.instant","navigation.top","search.highlight","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      <script src="../../assets/javascripts/bundle.3509a7a6.min.js"></script>
       
       
     

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/spookaphant.svg">
-      <meta name="generator" content="zensical-0.1.7">
+      <meta name="generator" content="zensical-0.1.8">
     
     
       
@@ -34,7 +34,7 @@
       
         
       
-      <link rel="stylesheet" href="../assets/stylesheets/modern/main.eb881c21.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.537d608f.min.css">
       
         
           
@@ -7505,7 +7505,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Globals typed from what they are assigned.</strong> A global no <code>@global</code> tag documents now takes the type the project assigns it, at the top level of a file or in a function that imports it with <code>global</code>, such as Moodle's <code>$CFG</code> and <code>$DB</code>. A tag still wins where there is one.</li>
 <li><strong>Loosely declared properties typed from what their class assigns.</strong> A property declared as <code>object</code>, <code>mixed</code>, a union of those, or with no type at all now also reads as the classes its class and its parents assign to it in their methods, as each method sees the value it assigns. Every WooCommerce email's <code>$object</code> now reads as the order its <code>trigger()</code> stores there, so members complete on it in the email's other methods and in its templates. A property declared with a class keeps its declared type.</li>
 <li><strong><code>@phpstan-assert</code> on property hooks.</strong> Reading a hooked property in a condition now narrows what its <code>get</code> hook's <code>@phpstan-assert-if-true</code> and <code>@phpstan-assert-if-false</code> tags name, as calling an asserting method does. The tags can sit above the hook or above the property, including on an interface's property.</li>
-<li><strong>Generic type aliases.</strong> A <code>@phpstan-type</code> or <code>@psalm-type</code> alias can take parameters, such as <code>@phpstan-type Pair&lt;A, B = A&gt; array{A, B}</code>, and <code>Pair&lt;int, string&gt;</code> stands for the alias with the arguments in their place, a missing one taking its default. This works for imported aliases too, and with a method's own template as an argument.</li>
+<li><strong>Generic type aliases.</strong> A <code>@phpstan-type</code> or <code>@psalm-type</code> alias can take parameters, such as <code>@phpstan-type Pair&lt;A, B = A&gt; array{A, B}</code>, and <code>Pair&lt;int, string&gt;</code> stands for the alias with the arguments in their place, a missing one taking its default. This works for imported aliases too, and with a method's own template as an argument. The classes named in such an alias can be navigated to, and one that does not exist is reported.</li>
 </ul>
 <h4 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h4>
 <ul>
@@ -8145,6 +8145,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h4 id="phpdoc-and-attributes">PHPDoc and attributes<a class="headerlink" href="#phpdoc-and-attributes" title="Permanent link">&para;</a></h4>
 <ul>
+<li><strong>More PHPDoc type spellings.</strong> <code>static-closure</code> and <code>static-pure-closure</code> now read as a <code>Closure</code>, with their signature when one is written, and <code>class-string-map&lt;T of Foo, T&gt;</code> reads as an array, with the class in its bound navigable.</li>
 <li><strong><code>{@see}</code> and <code>{@link}</code> after an apostrophe.</strong> In <code>It's a {@see Gadget}</code>, the class now navigates, is renamed, and counts as a use of its import, like a tag on a line without an apostrophe. Contributed by @saeedhosseiinii.</li>
 <li><strong><code>@param</code> tags that name what a variadic collects.</strong> On <code>function event(...$args)</code> documented with <code>@param string|object $event</code> and <code>@param mixed $payload</code>, as Laravel's <code>event()</code> is, the tags now describe the first and second argument. The first tag was checked against the second argument, so <code>event('orders.created', ['id' =&gt; 1])</code> was reported. Arguments are no longer checked against a tag that names no parameter of the signature, only against the variadic's own type. An override declared as <code>foo(...$args)</code> also no longer takes the type of the parent's first parameter for every argument. Contributed by @saeedhosseiinii.</li>
 <li><strong>Methods reached through <code>@mixin</code> keep their own return type.</strong> A mixin method whose return type names no class, such as <code>int</code> or a template the class leaves open, no longer takes the return type of the class's <code>__call()</code> instead.</li>
@@ -11054,7 +11055,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
       <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.action.edit","content.code.copy","content.tabs.link","navigation.instant","navigation.top","search.highlight","search.suggest","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
     
     
-      <script src="../assets/javascripts/bundle.40ef154a.min.js"></script>
+      <script src="../assets/javascripts/bundle.3509a7a6.min.js"></script>
       
       
     
