@@ -917,6 +917,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1264-a-mixed-value-checked-with-property_exists-is-rejected-as-an-object-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1264. A <code>mixed</code> value checked with <code>property_exists()</code> is rejected as an object argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1579,6 +1596,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1264-a-mixed-value-checked-with-property_exists-is-rejected-as-an-object-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1264. A <code>mixed</code> value checked with <code>property_exists()</code> is rejected as an object argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1773,7 +1807,25 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1264-a-mixed-value-checked-with-property_exists-is-rejected-as-an-object-argument">B1264. A <code>mixed</code> value checked with <code>property_exists()</code> is rejected as an object argument<a class="headerlink" href="#b1264-a-mixed-value-checked-with-property_exists-is-rejected-as-an-object-argument" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param mixed $node */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function visit($node): void</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">{</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    if (property_exists($node, 'tagName')) {</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        report($node); // expects object|null, got object|string</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    }</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
+</code></pre></div>
+<p>The check narrows <code>mixed</code> to <code>object|string</code>
+(<code>narrow_to_member_check_domain</code> in
+<code>forward_walk/cond_narrowing/member_exists.rs</code>), and the argument check
+then rejects the <code>string</code> half. Without the guard the call is accepted, so
+checking the value is what makes it an error. 1.1.0 reports nothing here.
+Moodle has four such reports: three in <code>grade_category.php</code>, one in
+<code>brickfield_accessibility_header_test.php</code>. PHPStan leaves <code>mixed</code> alone for
+<code>property_exists()</code>. For <code>method_exists()</code> it narrows to
+<code>class-string|object&amp;hasMethod(name)</code>, and reports the call from level 7.</p>
 <h2 id="generics">Generics<a class="headerlink" href="#generics" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
