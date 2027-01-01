@@ -89,7 +89,7 @@ impl Backend {
         let target = self.php_callable_from_item(&mut cache, item)?;
         let (content, _) = self.cached_file(&mut cache, target.item.uri.as_str())?;
         let references = self
-            .find_references(
+            .find_declared_symbol_references(
                 target.item.uri.as_str(),
                 &content,
                 target.item.selection_range.start,

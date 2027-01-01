@@ -808,7 +808,9 @@ impl Backend {
         // the buffer without copying it.
         let locations =
             self.with_file_content("codeLens/resolve", uri, None, |content, _| match kind {
-                "phpReferences" => self.find_references(uri, content, position, false),
+                "phpReferences" => {
+                    self.find_declared_symbol_references(uri, content, position, false)
+                }
                 "phpMemberReferences" => {
                     let offset = data
                         .get("offset")

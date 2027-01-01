@@ -181,8 +181,13 @@ async fn a_procedural_function_implements_the_hook_its_name_says() {
     // A legacy function and anything after the scan stop implement nothing.
     let found = references_at(&backend, &api, position_in(FORM_API, "cron", 1)).await;
     assert_eq!(found, vec![(api.clone(), 7)], "{found:?}");
-    let found = references_at(&backend, &api, position_in(FORM_API, "form_alter", 1)).await;
-    assert_eq!(found, vec![(api, 4), (php, 5)], "{found:?}");
+    // The whole name of a documentation function means the hook, its `hook_`
+    // included.
+    for at in [0, 1, 6] {
+        let position = position_in(FORM_API, "hook_form_alter", at);
+        let found = references_at(&backend, &api, position).await;
+        assert_eq!(found, vec![(api.clone(), 4), (php.clone(), 5)], "{at}");
+    }
 }
 
 /// Install files, themes, and another extension's name all implement
@@ -426,7 +431,9 @@ async fn computed_hook_names_reach_their_documented_pattern() {
         position_in(PATTERN_API, "ENTITY_TYPE_presave", 1),
     )
     .await;
-    assert_eq!(found, vec![(api, 3), (module, 3)], "{found:?}");
+    assert_eq!(found, vec![(api.clone(), 3), (module, 3)], "{found:?}");
+    let on_prefix = position_in(PATTERN_API, "hook_ENTITY_TYPE_presave", 1);
+    assert_eq!(references_at(&backend, &api, on_prefix).await, found);
 }
 
 /// A documented pattern lists the hooks an installed core implements, whose

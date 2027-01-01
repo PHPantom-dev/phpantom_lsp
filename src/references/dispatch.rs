@@ -35,6 +35,22 @@ impl Backend {
         position: Position,
         include_declaration: bool,
     ) -> Option<Vec<Location>> {
+        let position = self
+            .documented_drupal_hook_position(uri, content, position)
+            .unwrap_or(position);
+        self.find_declared_symbol_references(uri, content, position, include_declaration)
+    }
+
+    /// Like [`Self::find_references`], but a function declared at `position`
+    /// is always searched for as the function, even when it documents a
+    /// Drupal hook: what a code lens counts and a call hierarchy follows.
+    pub(crate) fn find_declared_symbol_references(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+        include_declaration: bool,
+    ) -> Option<Vec<Location>> {
         self.ensure_workspace_index_ready_for_request();
         self.find_references_inner(
             uri,
@@ -43,6 +59,36 @@ impl Backend {
             include_declaration,
             ReferenceSearchMode::References,
         )
+    }
+
+    /// Where the hook is named in the `hook_*()` documentation function whose
+    /// name `position` is on.  The symbol map gives only the part after
+    /// `hook_` the hook's span, but the whole name means the hook.
+    fn documented_drupal_hook_position(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<Position> {
+        if !self.is_drupal_project() {
+            return None;
+        }
+        let symbol = self.lookup_symbol_at_position(uri, content, position)?;
+        if !matches!(
+            symbol.kind,
+            SymbolKind::FunctionCall {
+                is_definition: true,
+                ..
+            }
+        ) {
+            return None;
+        }
+        let map = self.symbol_map_for(uri)?;
+        let hook = self.drupal_hook_of_function(&map, &symbol)?;
+        // Any other hook span is a procedural implementation's, whose
+        // extension prefix stays the function's own.
+        matches!(hook.kind, SymbolKind::StringKey { is_write: true, .. })
+            .then(|| offset_to_position(content, hook.start as usize))
     }
 
     /// Like [`find_references`], but kept separate for rename-specific call

@@ -65,7 +65,17 @@ No outstanding items.
 
 ## Framework names in strings
 
-No outstanding items.
+### B1266. The hook a Drupal `#[ReorderHook]` or `#[RemoveHook]` names is a plain string
+
+**Impact: Low · Complexity: Low**
+
+`#[ReorderHook('entity_presave', class: …, method: …, order: …)]` and
+`#[RemoveHook('entity_presave', class: …, method: …)]` name a hook as
+`#[Hook]` does, but only `#[Hook]` is read
+(`emit_drupal_hook_attribute_spans()`). Find references on the hook misses
+them, as with the one in core's `workspaces` module
+(`src/Hook/EntityOperations.php`). They do not implement the hook, so they
+must not be listed as implementations.
 
 ## Name resolution
 
