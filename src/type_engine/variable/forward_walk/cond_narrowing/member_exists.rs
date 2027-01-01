@@ -119,17 +119,23 @@ fn is_member_exists_call(expr: &Expression<'_>) -> bool {
 /// `mixed` becomes `object|string`, `scalar` and `array-key` become
 /// `string`, and the alternatives no call could have been handed (`int`,
 /// `null`, an array) drop out.
+///
+/// The `object|string` read out of `mixed` is benevolent: the alternatives
+/// come from what the call accepts, not from anything the code declared, so
+/// checking a value must not make it fit fewer parameters than the unchecked
+/// `mixed` did. An `object|string` the code spelled out stays strict.
 fn narrow_to_member_check_domain(var_name: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     fn domain(ty: &PhpType) -> Option<PhpType> {
         match ty.kind() {
             TypeKind::Union(members) => {
                 let kept: Vec<PhpType> = members.iter().filter_map(domain).collect();
-                (!kept.is_empty()).then(|| PhpType::union(kept))
+                (!kept.is_empty()).then(|| PhpType::union(kept).with_benevolence_of(ty))
             }
             TypeKind::Nullable(inner) => domain(inner),
-            _ if ty.is_any_mixed() => {
-                Some(PhpType::union(vec![PhpType::object(), PhpType::string()]))
-            }
+            _ if ty.is_any_mixed() => Some(PhpType::benevolent(PhpType::union(vec![
+                PhpType::object(),
+                PhpType::string(),
+            ]))),
             _ if ty.is_named("scalar") || ty.is_array_key() => Some(PhpType::string()),
             _ if ty.is_null()
                 || ty.is_bool()

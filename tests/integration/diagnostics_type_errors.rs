@@ -16985,6 +16985,63 @@ final class Holder
 }
 
 #[test]
+fn a_member_check_on_mixed_keeps_it_passable_as_an_object() {
+    let php = r#"<?php
+function report(?object $node): void {}
+
+/** @param mixed $node */
+function visit($node): void {
+    if (property_exists($node, 'tagName')) {
+        report($node);
+    }
+    if (method_exists($node, 'getName')) {
+        report($node);
+    }
+    report($node);
+}
+function exits(mixed $node): void {
+    if (!property_exists($node, 'tagName')) {
+        return;
+    }
+    report($node);
+}
+"#;
+    let diags = collect_slow_with_full_stubs(php);
+    assert!(
+        !has_type_error(&diags),
+        "checking a mixed value should not make it an error to pass: {:?}",
+        messages_with_code(&diags, "type_mismatch_argument")
+    );
+}
+
+#[test]
+fn a_member_check_still_rejects_what_it_rules_out() {
+    let php = r#"<?php
+function report(?object $node): void {}
+function number(int $n): void {}
+
+function wrong(mixed $node): void {
+    if (property_exists($node, 'tagName')) {
+        number($node);
+    }
+}
+/** @param object|string $node */
+function declared($node): void {
+    if (property_exists($node, 'tagName')) {
+        report($node);
+    }
+}
+"#;
+    let diags = collect_slow_with_full_stubs(php);
+    let messages = messages_with_code(&diags, "type_mismatch_argument");
+    assert_eq!(
+        messages.len(),
+        2,
+        "neither an object nor a string is an int, and a declared object|string is not an object: {messages:?}"
+    );
+}
+
+#[test]
 fn a_class_named_like_a_template_does_not_shadow_the_template() {
     let php = r#"<?php
 namespace {
