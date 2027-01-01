@@ -37,29 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1264. A `mixed` value checked with `property_exists()` is rejected as an object argument
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param mixed $node */
-function visit($node): void
-{
-    if (property_exists($node, 'tagName')) {
-        report($node); // expects object|null, got object|string
-    }
-}
-```
-
-The check narrows `mixed` to `object|string`
-(`narrow_to_member_check_domain` in
-`forward_walk/cond_narrowing/member_exists.rs`), and the argument check
-then rejects the `string` half. Without the guard the call is accepted, so
-checking the value is what makes it an error. 1.1.0 reports nothing here.
-Moodle has four such reports: three in `grade_category.php`, one in
-`brickfield_accessibility_header_test.php`. PHPStan leaves `mixed` alone for
-`property_exists()`. For `method_exists()` it narrows to
-`class-string|object&hasMethod(name)`, and reports the call from level 7.
+No outstanding items.
 
 ## Generics
 
