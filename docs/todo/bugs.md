@@ -37,7 +37,28 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1267. `is_a($name, Missing::class, true)` turns a string into an object
+
+**Impact: Low · Complexity: Low**
+
+```php
+function f(string $name): void
+{
+    if (is_a($name, \Vendor\NotInstalled::class, true)) {
+        takesString($name); // $name is read as NotInstalled
+    }
+}
+```
+
+When the checked class cannot be loaded, the whole subject is replaced by
+an instance of it, though the third argument lets a class name pass and a
+`string` can only be one. The same call with an installed class gives
+`class-string<Foo>`, and `is_subclass_of()` gives
+`class-string<NotInstalled>` even for a missing class. The path
+`instanceof` takes for a class no loader knows, in
+`forward_walk/cond_narrowing/instanceof.rs`, has to keep the string half
+(`string_alternatives`) when the check accepts names, as
+`narrow_to_subclass_of` does.
 
 ## Generics
 

@@ -18,6 +18,27 @@ impl PhpType {
         }
     }
 
+    /// The strings among this type's values, or `None` when it names none:
+    /// `string` for `mixed`, `scalar`, `array-key` and `int|string`, and
+    /// `class-string<Foo>` for `class-string<Foo>|null`.
+    ///
+    /// A `callable` or `numeric` that may be a string is not read as one.
+    pub(crate) fn string_half(&self) -> Option<PhpType> {
+        if self.is_subtype_of(&PhpType::string()) {
+            return Some(self.clone());
+        }
+        match self.kind() {
+            TypeKind::Union(members) => {
+                let strings: Vec<PhpType> =
+                    members.iter().filter_map(PhpType::string_half).collect();
+                (!strings.is_empty()).then(|| PhpType::union(strings))
+            }
+            TypeKind::Nullable(inner) => inner.string_half(),
+            _ => (self.is_any_mixed() || self.is_array_key() || self.is_named_ci("scalar"))
+                .then(PhpType::string),
+        }
+    }
+
     /// Return the top-level intersection members if this is an intersection
     /// type, or a single-element slice containing `self` otherwise.
     pub fn intersection_members(&self) -> Vec<&PhpType> {

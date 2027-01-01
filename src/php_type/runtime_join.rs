@@ -251,6 +251,9 @@ pub(crate) fn is_runtime_value_subtype(subtype: &PhpType, supertype: &PhpType) -
     if let TypeKind::Union(members) = supertype.kind() {
         return members.iter().any(|m| is_runtime_value_subtype(subtype, m));
     }
+    if let TypeKind::Nullable(inner) = supertype.kind() {
+        return subtype.is_null() || is_runtime_value_subtype(subtype, inner);
+    }
 
     // A value lies in `A&B` when it lies in each of them, so a literal
     // satisfying every accessory of `literal-string&non-falsy-string`
