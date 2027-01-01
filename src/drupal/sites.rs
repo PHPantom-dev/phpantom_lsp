@@ -25,6 +25,9 @@ pub(crate) enum HookRole {
     },
     /// An invocation, limited to `extension` when it names one.
     Invocation { extension: Option<Atom> },
+    /// The hook whose implementation, another class's, a `#[ReorderHook]`
+    /// moves or a `#[RemoveHook]` removes.
+    Target,
 }
 
 /// An invoking call inside one of the core methods that fire hooks under

@@ -9,6 +9,21 @@ use crate::symbol_map::{ReceiverClass, StringKeyKind, TypedReceiverSite};
 
 const HOOK_ATTRIBUTE: &str = "Drupal\\Core\\Hook\\Attribute\\Hook";
 
+/// The attributes that change an implementation declared elsewhere.
+const HOOK_TARGET_ATTRIBUTES: [&str; 2] = [
+    "Drupal\\Core\\Hook\\Attribute\\ReorderHook",
+    "Drupal\\Core\\Hook\\Attribute\\RemoveHook",
+];
+
+/// Whether the first parameter, `hook`, of the attribute class `attribute`
+/// names a hook.
+pub(crate) fn is_hook_attribute(attribute: &str) -> bool {
+    let attribute = attribute.trim_start_matches('\\');
+    std::iter::once(&HOOK_ATTRIBUTE)
+        .chain(&HOOK_TARGET_ATTRIBUTES)
+        .any(|known| known.eq_ignore_ascii_case(attribute))
+}
+
 /// Record the hook a `hook_<name>()` function of an `*.api.php` file
 /// documents.  The span covers the name after `hook_`, so the function's
 /// own span still answers on `hook_`.
@@ -145,8 +160,10 @@ fn starts_with_update_number(hook: &str) -> bool {
 /// for `__invoke()` or the `method:` it names.  Drupal discovers hook
 /// classes under an extension's `src/Hook`, whose namespace is
 /// `Drupal\<extension>\Hook`; a `module:` argument implements the hook for
-/// that extension instead.
+/// that extension instead.  The `#[ReorderHook]` and `#[RemoveHook]` beside
+/// them name a hook without implementing it.
 pub(crate) fn emit_drupal_hook_attribute_spans(class: &Class<'_>, ctx: &mut ExtractionCtx<'_>) {
+    use crate::drupal::sites::HookRole;
     if !ctx.drupal || ctx.drupal_state.file == crate::drupal::hooks::DrupalFile::Test {
         return;
     }
@@ -178,19 +195,30 @@ pub(crate) fn emit_drupal_hook_attribute_spans(class: &Class<'_>, ctx: &mut Extr
                 let extension = module
                     .map(|(module, _, _)| crate::atom::atom(module))
                     .unwrap_or(extension);
-                found.push((key.to_string(), start as u32, end as u32, extension));
+                let role = HookRole::Implementation {
+                    extension,
+                    is_theme: None,
+                    collected: true,
+                };
+                found.push((key.to_string(), start as u32, end as u32, role));
+            }
+        }
+        for target in HOOK_TARGET_ATTRIBUTES {
+            for attribute in attributes_named(attribute_lists, target, ctx) {
+                let hook = attribute_arguments(attribute, &["hook"])
+                    .into_iter()
+                    .find(|(parameter, _)| *parameter == "hook")
+                    .and_then(|(_, value)| resolved_string_literal(value, ctx.content));
+                if let Some((key, start, end)) = hook.filter(|(key, _, _)| !key.is_empty()) {
+                    found.push((key.to_string(), start as u32, end as u32, HookRole::Target));
+                }
             }
         }
     }
-    for (key, start, end, extension) in found {
-        ctx.drupal_state.hooks.push(crate::drupal::sites::HookSite {
-            start,
-            role: crate::drupal::sites::HookRole::Implementation {
-                extension,
-                is_theme: None,
-                collected: true,
-            },
-        });
+    for (key, start, end, role) in found {
+        ctx.drupal_state
+            .hooks
+            .push(crate::drupal::sites::HookSite { start, role });
         ctx.spans.push(SymbolSpan {
             start,
             end,

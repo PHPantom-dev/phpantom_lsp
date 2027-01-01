@@ -101,7 +101,7 @@ pub(crate) use extraction::{
     emit_drupal_requirement_permission_spans, emit_drupal_route_attribute_spans,
     emit_drupal_route_builder_spans, emit_drupal_route_permission_spans, emit_drupal_route_span,
     emit_drupal_static_permission_spans, emit_drupal_static_plugin_span, emit_drupal_url_spans,
-    hook_invocation, is_entity_type_attribute, record_drupal_config_key_sites,
+    hook_invocation, is_entity_type_attribute, is_hook_attribute, record_drupal_config_key_sites,
     record_drupal_config_list_sites, record_drupal_field_name_sites,
     record_drupal_hook_invocations, record_drupal_plugin_sites,
     record_drupal_route_parameter_sites,

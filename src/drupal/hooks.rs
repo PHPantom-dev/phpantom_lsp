@@ -501,6 +501,8 @@ enum Occurrence {
         is_theme: bool,
         collected: bool,
     },
+    /// A hook one of whose implementations is reordered or removed.
+    Target,
 }
 
 impl Occurrence {
@@ -577,6 +579,7 @@ impl Backend {
                             .unwrap_or(false),
                         collected: *collected,
                     },
+                    Some(HookRole::Target) => Occurrence::Target,
                     Some(HookRole::Invocation { extension }) => {
                         // A method both have is asked about again as the
                         // theme manager's.
@@ -648,7 +651,8 @@ impl Backend {
 
     /// Where go-to-definition on the hook `key`, named at `start` in `uri`,
     /// leads: from an invocation, the implementations it reaches; from an
-    /// implementation, the invocations that reach it; from the
+    /// implementation, the invocations that reach it; from an attribute
+    /// that reorders or removes one, the implementations; from the
     /// documentation, the implementations, those of every hook a documented
     /// pattern stands for included; then the documentation, the patterns
     /// the hook matches when none documents it by name.
@@ -712,6 +716,7 @@ impl Backend {
                 (Occurrence::Implementation { .. }, Occurrence::Invocation { .. }) => {
                     Occurrence::reaches(&other.role, &here)
                 }
+                (Occurrence::Target, Occurrence::Implementation { collected, .. }) => *collected,
                 _ => false,
             })
             .chain(computed.iter())
@@ -986,7 +991,8 @@ impl Backend {
             .symbol_map_for(&uri)
             .filter(|map| map.matches_source(content))?;
         // A procedural function names its hook after its extension; a
-        // method's `#[Hook]` stands among the attributes before its name.
+        // method's `#[Hook]` stands among the attributes before its name,
+        // where a `#[ReorderHook]` may name a hook it does not implement.
         let (from, to) = match method {
             None => (name_start as u32, (name_start + name_len) as u32),
             Some(_) => (decl_start, name_start as u32),
@@ -1001,7 +1007,16 @@ impl Backend {
                     key,
                     is_write: false,
                     ..
-                } => Some(key.clone()),
+                } if !map
+                    .drupal
+                    .hooks
+                    .binary_search_by_key(&span.start, |site| site.start)
+                    .is_ok_and(|at| {
+                        map.drupal.hooks[at].role == crate::drupal::sites::HookRole::Target
+                    }) =>
+                {
+                    Some(key.clone())
+                }
                 _ => None,
             })?;
         let (function, entity_type) = self.hook_documentation_target(&hook)?;

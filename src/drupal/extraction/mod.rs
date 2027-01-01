@@ -34,7 +34,8 @@ pub(crate) use config_spans::{
 pub(crate) use entity_type_spans::{emit_drupal_entity_type_spans, is_entity_type_attribute};
 pub(crate) use hook_spans::{
     emit_drupal_computed_hook_sites, emit_drupal_hook_attribute_spans, emit_drupal_hook_doc_span,
-    emit_drupal_procedural_hook_span, hook_invocation, record_drupal_hook_invocations,
+    emit_drupal_procedural_hook_span, hook_invocation, is_hook_attribute,
+    record_drupal_hook_invocations,
 };
 pub(crate) use permission_spans::{
     emit_drupal_function_permission_spans, emit_drupal_requirement_permission_spans,

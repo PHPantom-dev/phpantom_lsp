@@ -560,6 +560,108 @@ async fn hooks_complete_with_their_documented_signature() {
     }
 }
 
+/// `#[ReorderHook]` and `#[RemoveHook]` name the hook of an implementation
+/// declared elsewhere: they are references to it that lead to its
+/// implementations, and implement nothing themselves.
+#[tokio::test]
+async fn reordering_and_removing_attributes_name_a_hook_without_implementing_it() {
+    let order = r#"<?php
+namespace Drupal\acme\Hook;
+
+use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\Hook\Attribute\RemoveHook;
+use Drupal\Core\Hook\Attribute\ReorderHook;
+use Drupal\Core\Hook\Order\Order;
+
+final class OrderHooks {
+    #[ReorderHook('form_alter', class: AcmeHooks::class, method: 'formAlter', order: Order::Last)]
+    #[RemoveHook(class: AcmeHooks::class, method: 'cron', hook: 'cron')]
+    #[Hook('help')]
+    public function help($route_name): void {
+        $route_name;
+    }
+
+    #[RemoveHook('', class: AcmeHooks::class, method: 'cron')]
+    #[ReorderHook('', class: AcmeHooks::class, method: 'cron', order: Order::Last)]
+    public function other(): void {}
+}
+"#;
+    let order_path = "web/modules/custom/acme/src/Hook/OrderHooks.php";
+    let help_api =
+        "<?php\n/**\n * @param string $route_name\n */\nfunction hook_help($route_name) {\n}\n";
+    let (backend, dir) = drupal(
+        &[
+            (FORM_API_PATH, FORM_API),
+            HOOK_ATTRIBUTE,
+            ("web/core/modules/help/help.api.php", help_api),
+        ],
+        &[(HOOKS_PATH, HOOKS), (order_path, order)],
+    )
+    .await;
+    let php = uri_for(&dir, HOOKS_PATH);
+    let api = uri_for(&dir, FORM_API_PATH);
+    let ordering = uri_for(&dir, order_path);
+
+    // References list them, from either end.
+    for (uri, content, needle) in [
+        (&api, FORM_API, "cron"),
+        (&ordering, order, "cron')]\n    #[Hook"),
+    ] {
+        let found = references_at(&backend, uri, position_in(content, needle, 1)).await;
+        assert_eq!(
+            found,
+            vec![
+                (api.clone(), 7),
+                (php.clone(), 9),
+                (php.clone(), 13),
+                (ordering.clone(), 10),
+            ],
+            "{found:?}"
+        );
+    }
+
+    let lines = |found: Vec<tower_lsp_server::gen_lsp_types::Location>| {
+        found
+            .into_iter()
+            .map(|location| (location.uri, location.range.start.line))
+            .collect::<Vec<_>>()
+    };
+    // They lead to the implementations and the documentation.
+    let found =
+        lines(definitions_at(&backend, &ordering, position_in(order, "'form_alter'", 2)).await);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.contains(&(php.clone(), 6)), "{found:?}");
+    assert!(found.contains(&(api.clone(), 4)), "{found:?}");
+    // The documentation leads to the implementations only.
+    let found = lines(definitions_at(&backend, &api, position_in(FORM_API, "form_alter", 1)).await);
+    assert_eq!(found, vec![(php.clone(), 6)], "{found:?}");
+
+    // The method's parameters are those of the hook it implements.
+    let position = position_in(order, "$route_name;", 2);
+    let hover = hover_text_at(&backend, &ordering, position.line, position.character)
+        .await
+        .unwrap_or_default();
+    assert!(hover.contains("string"), "{hover}");
+
+    for needle in ["RemoveHook(''", "ReorderHook(''"] {
+        let position = position_in(order, needle, needle.len() - 1);
+        let labels = crate::common::response_labels(
+            crate::common::completion_response(
+                &backend,
+                &ordering,
+                position.line,
+                position.character,
+                None,
+            )
+            .await,
+        );
+        assert!(
+            labels.contains(&"form_alter".to_string()),
+            "{needle}: {labels:?}"
+        );
+    }
+}
+
 /// The completion labels right after `typed` in `acme.module`, whose
 /// content is `module`, once the documented hooks are known.
 async fn module_completion_labels(module: &str, typed: &str) -> Vec<String> {

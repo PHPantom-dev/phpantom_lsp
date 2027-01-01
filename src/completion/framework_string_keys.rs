@@ -569,7 +569,7 @@ fn attribute_key(
         )
         .then_some((StringKeyKind::YiiRouteArgument, literal_start));
     }
-    if attribute.trim_start_matches('\\') == "Drupal\\Core\\Hook\\Attribute\\Hook" {
+    if crate::drupal::is_hook_attribute(&attribute) {
         return matches!(
             slot,
             ArgumentSlot::Named("hook") | ArgumentSlot::Positional(0)

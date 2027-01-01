@@ -991,6 +991,10 @@ pub(crate) fn is_entity_type_attribute(_attribute: &str) -> bool {
     false
 }
 
+pub(crate) fn is_hook_attribute(_attribute: &str) -> bool {
+    false
+}
+
 pub(crate) fn is_service_lookup(_class: &str, _method: &str) -> bool {
     false
 }
