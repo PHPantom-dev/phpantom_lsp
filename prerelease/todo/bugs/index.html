@@ -917,6 +917,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1267-is_aname-missingclass-true-turns-a-string-into-an-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1267. <code>is_a($name, Missing::class, true)</code> turns a string into an object
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1562,6 +1579,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1267-is_aname-missingclass-true-turns-a-string-into-an-object" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1267. <code>is_a($name, Missing::class, true)</code> turns a string into an object
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1739,7 +1773,24 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1267-is_aname-missingclass-true-turns-a-string-into-an-object">B1267. <code>is_a($name, Missing::class, true)</code> turns a string into an object<a class="headerlink" href="#b1267-is_aname-missingclass-true-turns-a-string-into-an-object" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f(string $name): void</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">{</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    if (is_a($name, \Vendor\NotInstalled::class, true)) {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        takesString($name); // $name is read as NotInstalled</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    }</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">}</span>
+</code></pre></div>
+<p>When the checked class cannot be loaded, the whole subject is replaced by
+an instance of it, though the third argument lets a class name pass and a
+<code>string</code> can only be one. The same call with an installed class gives
+<code>class-string&lt;Foo&gt;</code>, and <code>is_subclass_of()</code> gives
+<code>class-string&lt;NotInstalled&gt;</code> even for a missing class. The path
+<code>instanceof</code> takes for a class no loader knows, in
+<code>forward_walk/cond_narrowing/instanceof.rs</code>, has to keep the string half
+(<code>string_alternatives</code>) when the check accepts names, as
+<code>narrow_to_subclass_of</code> does.</p>
 <h2 id="generics">Generics<a class="headerlink" href="#generics" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
