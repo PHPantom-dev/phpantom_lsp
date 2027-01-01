@@ -1011,23 +1011,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Framework names in strings">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1266-the-hook-a-drupal-reorderhook-or-removehook-names-is-a-plain-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1266. The hook a Drupal <code>#[ReorderHook]</code> or <code>#[RemoveHook]</code> names is a plain string
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1690,23 +1673,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Framework names in strings">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b1266-the-hook-a-drupal-reorderhook-or-removehook-names-is-a-plain-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1266. The hook a Drupal <code>#[ReorderHook]</code> or <code>#[RemoveHook]</code> names is a plain string
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1839,15 +1805,7 @@ Moodle has four such reports: three in <code>grade_category.php</code>, one in
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
-<h3 id="b1266-the-hook-a-drupal-reorderhook-or-removehook-names-is-a-plain-string">B1266. The hook a Drupal <code>#[ReorderHook]</code> or <code>#[RemoveHook]</code> names is a plain string<a class="headerlink" href="#b1266-the-hook-a-drupal-reorderhook-or-removehook-names-is-a-plain-string" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>#[ReorderHook('entity_presave', class: …, method: …, order: …)]</code> and
-<code>#[RemoveHook('entity_presave', class: …, method: …)]</code> name a hook as
-<code>#[Hook]</code> does, but only <code>#[Hook]</code> is read
-(<code>emit_drupal_hook_attribute_spans()</code>). Find references on the hook misses
-them, as with the one in core's <code>workspaces</code> module
-(<code>src/Hook/EntityOperations.php</code>). They do not implement the hook, so they
-must not be listed as implementations.</p>
+<p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
