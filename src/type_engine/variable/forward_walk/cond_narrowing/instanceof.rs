@@ -973,14 +973,18 @@ fn narrow_to_subclass_of(
             [single] => single.class_name(),
             _ => None,
         };
-        narrow_string_half_to_class_string(var_name, &class_string, checked_fqn, scope, ctx);
+        narrow_string_half_to_class_string(var_name, &class_string, checked_fqn, true, scope, ctx);
     }
 }
 
-/// Write a passed subclass check against a class nothing names into
-/// `var_name`'s type: an object stays an object, a class name becomes a
+/// Write a passed subclass check (or `is_a()`) against a class nothing names
+/// into `var_name`'s type: an object stays an object, a class name becomes a
 /// `class-string`, and everything that can be neither drops out.
-fn narrow_to_subclass_of_some_class(var_name: &str, allow_string: bool, scope: &mut ScopeState) {
+pub(super) fn narrow_to_subclass_of_some_class(
+    var_name: &str,
+    allow_string: bool,
+    scope: &mut ScopeState,
+) {
     let class_string = || ResolvedType::from_type_string(PhpType::class_string(None));
     let existing = scope.get(var_name);
     if existing.is_empty() {
@@ -999,21 +1003,21 @@ fn narrow_to_subclass_of_some_class(var_name: &str, allow_string: bool, scope: &
         }
         for member in rt.type_string.union_members() {
             let mixed = member.is_any_mixed();
-            let stringy = member.is_subtype_of(&PhpType::string());
+            let strings = member.string_half();
             if mixed {
                 ResolvedType::push_unique(
                     &mut kept,
                     ResolvedType::from_type_string(PhpType::object()),
                 );
-            } else if !stringy && !crate::types::never_an_object(member) {
+            } else if strings.is_none() && !crate::types::never_an_object(member) {
                 ResolvedType::push_unique(
                     &mut kept,
                     ResolvedType::from_type_string(member.clone()),
                 );
             }
-            if allow_string && (mixed || stringy) {
-                let narrowed = if member.unwrap_class_string_inner().is_some() {
-                    ResolvedType::from_type_string(member.clone())
+            if allow_string && let Some(strings) = strings {
+                let narrowed = if strings.unwrap_class_string_inner().is_some() {
+                    ResolvedType::from_type_string(strings)
                 } else {
                     class_string()
                 };
@@ -1031,34 +1035,18 @@ fn narrow_to_subclass_of_some_class(var_name: &str, allow_string: bool, scope: &
 /// be a whole entry (`string`) or one member of a broader union carried by
 /// a single entry (`object|string`), so it is pulled out at the
 /// union-member level rather than requiring the whole entry to be
-/// string-only.
+/// string-only.  A `mixed` value may be a class name as much as an object,
+/// so it has a string half too.
 fn string_alternatives(existing: &[ResolvedType]) -> Vec<ResolvedType> {
     existing
         .iter()
-        .filter(|rt| rt.class_info.is_none())
-        .filter_map(|rt| {
-            // A `mixed` value may be a class name as much as an object,
-            // so it keeps a string half for the class-string pass too.
-            let stringy: Vec<PhpType> = rt
-                .type_string
-                .union_members()
-                .into_iter()
-                .filter_map(|m| {
-                    if m.is_any_mixed() {
-                        Some(PhpType::string())
-                    } else {
-                        m.is_subtype_of(&PhpType::string()).then(|| m.clone())
-                    }
-                })
-                .collect();
-            match stringy.len() {
-                0 => None,
-                1 => Some(ResolvedType::from_type_string(
-                    stringy.into_iter().next().unwrap(),
-                )),
-                _ => Some(ResolvedType::from_type_string(PhpType::union(stringy))),
-            }
+        .filter(|rt| {
+            // A `class-string<Foo>` entry that carries `Foo` is filtered as
+            // that class.
+            rt.class_info.is_none() || !rt.type_string.is_subtype_of(&PhpType::string())
         })
+        .filter_map(|rt| rt.type_string.string_half())
+        .map(ResolvedType::from_type_string)
         .collect()
 }
 

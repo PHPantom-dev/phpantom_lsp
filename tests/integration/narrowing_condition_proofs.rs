@@ -5898,3 +5898,108 @@ function f(array $row): void {
         ],
     );
 }
+
+/// `class_exists()` and `is_subclass_of()` prove a value that may be an
+/// int or a string (an `array-key`) is a class name.
+#[test]
+fn class_exists_narrows_an_array_key_to_a_class_string() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///array_key_class_exists.php";
+    let content = r#"<?php
+namespace Demo;
+
+use Countable;
+use InvalidArgumentException;
+
+/**
+ * @param array<mixed> $classes
+ *
+ * @return list<class-string<Countable>>
+ */
+function fromArrayKeys(array $classes): array
+{
+    $result = [];
+    foreach (array_keys($classes) as $class) {
+        if (!class_exists($class) || !is_subclass_of($class, Countable::class)) {
+            throw new InvalidArgumentException('Invalid class');
+        }
+        $result[] = $class;
+    }
+    return $result;
+}
+"#;
+    let errors = slow_diagnostic_messages(&backend, uri, content, "type_mismatch_return");
+    assert!(errors.is_empty(), "got: {errors:?}");
+}
+
+/// Narrowing keeps the class a name is already known to name, and the
+/// object half of a value whose guard accepts objects too. Each call
+/// expects an `int`, so the message spells out the narrowed type.
+#[test]
+fn a_class_name_guard_narrows_only_the_string_half() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///class_name_guard_halves.php";
+    let content = r#"<?php
+class Foo {}
+class Bar extends Foo {}
+function want(int $v): void {}
+
+/** @param int|class-string<Bar> $x */
+function named($x): void {
+    if (class_exists($x)) { want($x); }
+    if (is_a($x, Foo::class, true)) { want($x); }
+}
+/** @param array-key $x */
+function key_($x, string $class): void {
+    if (class_exists($x)) { want($x); }
+    if (is_subclass_of($x, Foo::class)) { want($x); }
+    if (is_subclass_of($x, $class)) { want($x); }
+}
+/** @param ?string $x */
+function nullable($x): void {
+    if (is_a($x, Foo::class, true)) { want($x); }
+    want($x);
+}
+/** @param Foo|string $x */
+function either($x): void {
+    if (is_a($x, Foo::class, true)) { want($x); }
+}
+/** @param object|string $x */
+function any($x, string $class): void {
+    if (is_a($x, $class, true)) { want($x); }
+    if (interface_exists($x)) { want($x); }
+}
+function branches(bool $b, string $s, Foo $f): void {
+    $x = $b ? 5 : $s;
+    if (class_exists($x)) { want($x); }
+    if ($b) { $y = $f; } elseif ($s) { $y = 5; } else { $y = $s . 'x'; }
+    if (is_a($y, Foo::class, true)) { want($y); }
+    if (class_exists($y)) { want($y); }
+}
+"#;
+    let errors = slow_diagnostic_messages(&backend, uri, content, "type_mismatch_argument");
+    let got: Vec<&str> = errors
+        .iter()
+        .filter(|e| e.starts_with("Argument 1 ($v)"))
+        .filter_map(|e| e.split_once(" got ").map(|(_, ty)| ty))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            "class-string<Bar>",
+            "class-string<Bar>",
+            "class-string",
+            "class-string<Foo>",
+            "class-string",
+            "class-string<Foo>",
+            "?string",
+            "Foo|class-string<Foo>",
+            "object|class-string",
+            "class-string",
+            "class-string",
+            "Foo|class-string<Foo>",
+            "class-string",
+        ],
+        "{errors:?}"
+    );
+}

@@ -344,6 +344,15 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
                     }
                     continue;
                 }
+                // A class nothing names still proves `$x` is an object or
+                // the name of a class.
+                if is_a && target.is_none() {
+                    seed_synthetic_key_if_needed(var_name, scope, ctx);
+                    if !scope.get(var_name).is_empty() {
+                        narrow_to_subclass_of_some_class(var_name, true, scope);
+                    }
+                    continue;
+                }
                 let resolved_fqn = target
                     .as_deref()
                     .map(|name| ctx.written_names().resolve_class(name));
@@ -355,6 +364,7 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
                     var_name,
                     &class_string_type,
                     resolved_fqn.as_deref(),
+                    is_a,
                     scope,
                     ctx,
                 );
@@ -420,16 +430,19 @@ fn exclude_class_strings_below(
     }
 }
 
-/// Narrow the string half of what `var_name` could hold (and a `mixed`) to
-/// `class_string_type`, the class names a guard proved it holds.
+/// Narrow the string half of what `var_name` could hold (the `string` of an
+/// `int|string`, an `array-key` or a `mixed`) to `class_string_type`, the
+/// class names a guard proved it holds.
 ///
 /// `checked_fqn` is the class the guard names, when it names exactly one.
-/// Object-typed entries (with `class_info` set) are left untouched; the
-/// instanceof-style handling narrows those.
+/// `accepts_objects` says an object passes the guard too (`is_a()`), so
+/// object-typed entries (with `class_info` set) are left to the
+/// instanceof-style handling. The `*_exists()` guards only pass a name.
 pub(super) fn narrow_string_half_to_class_string(
     var_name: &str,
     class_string_type: &PhpType,
     checked_fqn: Option<&str>,
+    accepts_objects: bool,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
@@ -447,8 +460,19 @@ pub(super) fn narrow_string_half_to_class_string(
     for rt in results.iter_mut() {
         // A `class-string<Foo>` entry carries `Foo` for `new $x` to read,
         // but is still a name; an object entry is narrowed elsewhere.
-        if rt.class_info.is_some() && !rt.type_string.is_subtype_of(&PhpType::string()) {
+        let only_names = rt.type_string.is_subtype_of(&PhpType::string());
+        if accepts_objects && rt.class_info.is_some() && !only_names {
             continue;
+        }
+        // Whatever shares the entry with a string (`int`, `null`) is no
+        // class name.  Dropping it first lets the checks below see a name
+        // that is already more specific than the guard's result.
+        if !only_names {
+            let Some(strings) = rt.type_string.string_half() else {
+                continue;
+            };
+            *rt = ResolvedType::from_type_string(strings);
+            changed = true;
         }
         // Never widen a type that is already at least as
         // specific as the guard's result. The generic
@@ -492,10 +516,22 @@ pub(super) fn narrow_string_half_to_class_string(
             changed = true;
             continue;
         }
-        if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_any_mixed() {
-            *rt = ResolvedType::from_type_string(class_string_type.clone());
-            changed = true;
-        }
+        *rt = ResolvedType::from_type_string(class_string_type.clone());
+        changed = true;
+    }
+    // An alternative in an entry of its own (the `int` one branch assigned)
+    // is ruled out the same way, as long as a name is left.
+    let is_name = |rt: &ResolvedType| rt.type_string.is_subtype_of(&PhpType::string());
+    if results.len() > 1 && results.iter().any(is_name) {
+        let before = results.len();
+        results.retain(|rt| {
+            is_name(rt)
+                || match rt.class_info {
+                    Some(_) => accepts_objects,
+                    None => !crate::types::never_an_object(&rt.type_string),
+                }
+        });
+        changed |= results.len() != before;
     }
     if changed {
         scope.set_narrowed(var_name, results);
